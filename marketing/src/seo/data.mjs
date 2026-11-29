@@ -363,7 +363,7 @@ export const ORMS = [
     body: "const users = await db.user.findMany({ take: 20 });",
     migrate: "npx prisma migrate dev --name init\nnpx prisma migrate deploy",
     build: "npx prisma generate && npm run build",
-    note: "`prisma migrate dev` needs a shadow database. Set `SHADOW_DATABASE_URL` locally to `shadowConnectionString` from `ezhst db info --json`. These steps use the schema-based Prisma setup, so check the Prisma docs if your major version configures its datasource elsewhere.",
+    note: "Run migrations over the direct connection: set `DIRECT_URL` to `directConnectionString` and point `directUrl` at it, since `DATABASE_URL` goes through a connection pooler. `prisma migrate dev` also needs a shadow database, so set `SHADOW_DATABASE_URL` locally to `shadowConnectionString` from `ezhst db info --json`. These steps use the schema-based Prisma setup, so check the Prisma docs if your major version configures its datasource elsewhere.",
   },
 ];
 

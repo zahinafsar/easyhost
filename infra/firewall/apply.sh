@@ -45,7 +45,7 @@ iptables -C DOCKER-USER -j "$FORWARD_CHAIN" 2>/dev/null || iptables -I DOCKER-US
 
 iptables -N "$INPUT_CHAIN" 2>/dev/null || iptables -F "$INPUT_CHAIN"
 iptables -A "$INPUT_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-iptables -A "$INPUT_CHAIN" -p tcp -m multiport --dports 80,443,5432 -j RETURN
+iptables -A "$INPUT_CHAIN" -p tcp -m multiport --dports 80,443,5432,5433 -j RETURN
 iptables -A "$INPUT_CHAIN" -j DROP
 iptables -C INPUT -i "$BRIDGE" -j "$INPUT_CHAIN" 2>/dev/null || iptables -I INPUT 1 -i "$BRIDGE" -j "$INPUT_CHAIN"
 

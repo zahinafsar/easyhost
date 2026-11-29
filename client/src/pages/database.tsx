@@ -411,6 +411,7 @@ export const DatabasePage = () => {
 
   const connections = [
     { label: "Database URL", value: database.connectionString },
+    { label: "Direct URL for migrations", value: database.directConnectionString },
     { label: "Shadow database URL", value: database.shadowConnectionString },
   ];
 

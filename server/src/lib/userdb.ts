@@ -5,6 +5,13 @@ import { env } from "./env.js";
 const CONNECTION_LIMIT = 20;
 const MAX_ROWS = 1000;
 const STATEMENT_TIMEOUT_MS = 15_000;
+const ROLE_SETTINGS = {
+  statement_timeout: "30s",
+  lock_timeout: "10s",
+  idle_in_transaction_session_timeout: "60s",
+  work_mem: "4MB",
+  temp_file_limit: "512MB",
+};
 
 const adminUrl = new URL(env.userdb.url);
 const adminConfig: pg.ClientConfig = {
@@ -58,9 +65,16 @@ export const generateCredentials = (): DatabaseCredentials => {
 
 const shadowName = (dbName: string) => `${dbName}_shadow`;
 
+const applyRoleSettings = async (client: pg.Client, roleName: string) => {
+  for (const [name, value] of Object.entries(ROLE_SETTINGS)) {
+    await client.query(`ALTER ROLE "${roleName}" SET ${name} = '${value}'`);
+  }
+};
+
 export const createUserDatabase = async ({ dbName, roleName, password }: DatabaseCredentials) => {
   await asAdmin(async (client) => {
     await client.query(`CREATE ROLE "${roleName}" LOGIN PASSWORD '${password}' CONNECTION LIMIT ${CONNECTION_LIMIT}`);
+    await applyRoleSettings(client, roleName);
     for (const name of [dbName, shadowName(dbName)]) {
       await client.query(`CREATE DATABASE "${name}" OWNER "${roleName}"`);
       await client.query(`REVOKE ALL ON DATABASE "${name}" FROM PUBLIC`);
@@ -76,6 +90,7 @@ export const restoreUserDatabase = async ({ dbName, roleName, password }: Databa
     } else {
       await client.query(`ALTER ROLE "${roleName}" LOGIN PASSWORD '${password}'`);
     }
+    await applyRoleSettings(client, roleName);
     for (const name of [dbName, shadowName(dbName)]) {
       const existing = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [name]);
       if (!existing.rowCount) {
@@ -275,10 +290,14 @@ export const updateTableCell = (
   });
 };
 
-export const connectionString = ({ dbName, roleName, password }: DatabaseCredentials) => {
-  return `postgresql://${roleName}:${password}@${env.userdb.publicHost}:${env.userdb.publicPort}/${dbName}?sslmode=${env.userdb.publicSslMode}`;
+const buildConnectionString = ({ dbName, roleName, password }: DatabaseCredentials, port: number) => {
+  return `postgresql://${roleName}:${password}@${env.userdb.publicHost}:${port}/${dbName}?sslmode=${env.userdb.publicSslMode}`;
 };
 
+export const connectionString = (credentials: DatabaseCredentials) => buildConnectionString(credentials, env.userdb.publicPort);
+
+export const directConnectionString = (credentials: DatabaseCredentials) => buildConnectionString(credentials, env.userdb.publicDirectPort);
+
 export const shadowConnectionString = (credentials: DatabaseCredentials) => {
-  return connectionString({ ...credentials, dbName: shadowName(credentials.dbName) });
+  return buildConnectionString({ ...credentials, dbName: shadowName(credentials.dbName) }, env.userdb.publicDirectPort);
 };

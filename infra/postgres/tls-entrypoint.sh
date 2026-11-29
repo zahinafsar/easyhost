@@ -49,4 +49,4 @@ case "$POSTGRES_TLS_MODE" in
     ;;
 esac
 
-exec docker-entrypoint.sh postgres -c ssl=on -c "ssl_cert_file=$CERT" -c "ssl_key_file=$KEY"
+exec docker-entrypoint.sh postgres -c ssl=on -c "ssl_cert_file=$CERT" -c "ssl_key_file=$KEY" "$@"

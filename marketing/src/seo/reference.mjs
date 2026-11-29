@@ -46,7 +46,7 @@ export const CLI_COMMANDS = [
   ["storage", "storage download", "ezhst storage download <key> [output]", "Download a file from the bucket.", "`output` sets the local path."],
   ["storage", "storage rm", "ezhst storage rm <key>", "Delete a file.", "This removes one object by key."],
   ["storage", "storage delete", "ezhst storage delete --yes", "Delete the bucket.", "This removes the bucket and its files."],
-  ["database", "db info", "ezhst db info", "Show the connection string, shadow connection string and tables.", "Use `--json` to read `connectionString` and `shadowConnectionString`."],
+  ["database", "db info", "ezhst db info", "Show the pooled, direct and shadow connection strings and the tables.", "Use `--json` to read `connectionString`, `directConnectionString` and `shadowConnectionString`."],
   ["database", "db create", "ezhst db create <name>", "Create the project's Postgres database.", "Each project has one database."],
   ["database", "db query", 'ezhst db query "<sql>" | --file <file.sql>', "Run a SQL statement or file.", "Statements run through the CLI time out after 15 seconds."],
   ["database", "db rows", "ezhst db rows <table> [--page <n>]", "Browse rows in a table.", "Agents can use `--json` to inspect data."],

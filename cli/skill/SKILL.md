@@ -97,7 +97,7 @@ Storage (S3 compatible, one bucket per project, files are public by URL):
 
 Database (Postgres, one per project):
 - `db create <name> | info | query "<sql>" | query --file <file.sql> | rows <table> [--page n] | reset-password | delete --yes`
-- `db info --json` returns `connectionString` and `shadowConnectionString` (for `prisma migrate dev`). Set `DATABASE_URL` with `env set`, and run migrations from the local machine against it (for Prisma: `prisma migrate deploy`).
+- `db info --json` returns `connectionString` (pooled, for the app), `directConnectionString` (for migrations) and `shadowConnectionString` (for `prisma migrate dev`). Set `DATABASE_URL` to `connectionString` with `env set`. Run migrations against `directConnectionString` (for Prisma set `directUrl = env("DIRECT_URL")` and run `prisma migrate deploy`). The pooled URL runs in transaction mode, so `LISTEN/NOTIFY`, session `SET`, advisory locks and temp tables need the direct URL.
 
 Members:
 - `members list | invite <email> | revoke <email> | remove <email> --yes | leave --yes`. Only the owner can invite, revoke, remove, rename or delete the project. Members can do everything else.

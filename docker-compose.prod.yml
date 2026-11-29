@@ -11,8 +11,25 @@ services:
       POSTGRES_TLS_MODE: files
       POSTGRES_TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
       POSTGRES_TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
-    ports:
-      - "5432:5432"
+    command:
+      - -c
+      - max_connections=300
+      - -c
+      - superuser_reserved_connections=20
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=5GB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+    shm_size: 1gb
+    cpu_shares: 2048
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
@@ -21,6 +38,42 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  pgbouncer:
+    build: ./infra/pgbouncer
+    image: easyhost/pgbouncer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POOL_MODE: transaction
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
+      TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
+    ports:
+      - "5432:6432"
+    cpu_shares: 2048
+    volumes:
+      - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
+
+  pgbouncer-direct:
+    build: ./infra/pgbouncer
+    image: easyhost/pgbouncer
+    restart: unless-stopped
+    depends_on:
+      pgbouncer:
+        condition: service_started
+    environment:
+      POOL_MODE: session
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
+      TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
+    ports:
+      - "5433:6432"
+    cpu_shares: 2048
+    volumes:
+      - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
 
   minio:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z

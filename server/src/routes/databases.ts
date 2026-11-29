@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import {
   clearTable,
   connectionString,
+  directConnectionString,
   createUserDatabase,
   databaseSizes,
   dropUserDatabase,
@@ -93,6 +94,7 @@ export const databaseRoutes = new Hono<UserEnv>()
         limitBytes: entitlement.limits.dbBytes,
         blocked: database.blocked,
         connectionString: connectionString(database),
+        directConnectionString: directConnectionString(database),
         shadowConnectionString: shadowConnectionString(database),
       },
       tables,
