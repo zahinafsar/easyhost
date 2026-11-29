@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, ExternalLink, FileText, Globe, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import {
   Alert,
   Button,
@@ -13,13 +12,10 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   EmptyState,
   Field,
   Form,
@@ -32,6 +28,11 @@ import {
   Link,
   Pre,
   SegmentedControl,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Stack,
   Table,
@@ -44,7 +45,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  Textarea,
+  Text,
 } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -52,7 +53,10 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Facts } from "@/components/facts";
 import { SelectableList, SelectableListItem } from "@/components/ui/selectable-list";
 import { Box } from "@/components/ui/box";
-import { MonacoEditor } from "@/components/monaco-editor";
+import { CodeEditor } from "@/components/code-editor";
+import { TemplateGrid, type DockerfileTemplate } from "@/components/dockerfile-templates";
+import { CopyButton } from "@/components/ui/copy-button";
+import { selectedProjectId } from "@/lib/project";
 import { api, unwrap } from "@/lib/api";
 import { appsQuery, projectsQuery, userQuery } from "@/lib/queries";
 import { formatDate } from "@/lib/format";
@@ -157,12 +161,14 @@ const EnvEditor = ({ appId, initial }: { appId: string; initial: Record<string, 
       <CardContent>
         <Stack gap={4}>
           {mode === "text" && (
-            <Textarea
+            <CodeEditor
+              language="dotenv"
+              label="Environment variables"
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={setText}
+              onSave={() => save.mutate(undefined)}
               placeholder="KEY=value"
-              className="min-h-72 font-mono text-xs"
-              spellCheck={false}
+              className="h-72 rounded-md border border-input"
               autoFocus
             />
           )}
@@ -203,33 +209,10 @@ const EnvEditor = ({ appId, initial }: { appId: string; initial: Record<string, 
   );
 };
 
-type Template = { id: string; group: string; label: string; content: string };
-
-const TEMPLATE_ICONS: Record<string, string> = {
-  node: "nodejs",
-  static: "html5",
-  "Node.js": "nodejs",
-  Bun: "bun",
-  Python: "python",
-  Ruby: "ruby",
-  PHP: "php",
-  Go: "go",
-  Rust: "rust",
-  Zig: "zig",
-  Static: "html5",
-};
-
-const DARK_ICONS = ["bun", "django", "elysia", "express", "fastify", "flask", "nextjs", "rust"];
-
-const TemplateIcon = ({ name }: { name: string }) => {
-  const icon = TEMPLATE_ICONS[name] ?? name;
-  return <img src={`/templates/${icon}.svg`} alt="" className={cn("size-4 shrink-0", DARK_ICONS.includes(icon) && "dark:invert")} />;
-};
-
 const BuildSettings = ({ appId, initial }: { appId: string; initial: { rootDir: string | null; dockerfile: string | null } }) => {
   const [rootDir, setRootDir] = useState(initial.rootDir ?? "");
   const [dockerfile, setDockerfile] = useState(initial.dockerfile ?? "");
-  const templates = useQuery(appsQuery().dockerfileTemplates());
+  const [picking, setPicking] = useState(false);
 
   const save = useApiMutation({
     mutationFn: () => {
@@ -239,21 +222,9 @@ const BuildSettings = ({ appId, initial }: { appId: string; initial: { rootDir: 
     success: "Build settings saved. Redeploy to apply.",
   });
 
-  const [selected, setSelected] = useState<Template | null>(null);
-
-  const groups: { name: string; items: Template[] }[] = [];
-  for (const template of templates.data?.templates ?? []) {
-    const group = groups.find((item) => item.name === template.group);
-    if (group) {
-      group.items.push(template);
-    } else {
-      groups.push({ name: template.group, items: [template] });
-    }
-  }
-
-  const applyTemplate = (template: Template) => {
+  const applyTemplate = (template: DockerfileTemplate) => {
     setDockerfile(template.content);
-    setSelected(template);
+    setPicking(false);
   };
 
   return (
@@ -261,75 +232,37 @@ const BuildSettings = ({ appId, initial }: { appId: string; initial: { rootDir: 
       <CardHeader>
         <CardTitle>Build</CardTitle>
         <CardAction>
-          <Button size="sm" loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Save
-          </Button>
+          <HStack gap={2}>
+            <Button size="sm" variant="secondary" onClick={() => setPicking(true)}>
+              <LayoutGrid />
+              Templates
+            </Button>
+            <Button size="sm" loading={save.isPending} onClick={() => save.mutate(undefined)}>
+              Save
+            </Button>
+          </HStack>
         </CardAction>
       </CardHeader>
       <CardContent>
         <Form onSubmit={() => save.mutate(undefined)}>
-          <Grid cols={2} gap={4}>
-            <Field label="Root directory" htmlFor="rootDir">
-              <Input id="rootDir" className="font-mono" placeholder="/" value={rootDir} onChange={(event) => setRootDir(event.target.value)} spellCheck={false} />
-            </Field>
-            <Field label="Template" htmlFor="template">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild disabled={!templates.data}>
-                  <button
-                    id="template"
-                    type="button"
-                    className="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-surface px-3.5 text-sm text-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-accent-green/60 focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-2"
-                  >
-                    {selected ? (
-                      <span className="flex items-center gap-2.5">
-                        <TemplateIcon name={selected.id} />
-                        {selected.label}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">Select</span>
-                    )}
-                    <ChevronDown className="size-4 text-muted-foreground opacity-60" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-                  {groups.map((group) => {
-                    if (group.items.length === 1) {
-                      const template = group.items[0];
-                      return (
-                        <DropdownMenuItem key={template.id} onSelect={() => applyTemplate(template)}>
-                          <TemplateIcon name={template.id} />
-                          {template.label}
-                        </DropdownMenuItem>
-                      );
-                    }
-                    return (
-                      <DropdownMenuSub key={group.name}>
-                        <DropdownMenuSubTrigger>
-                          <TemplateIcon name={group.name} />
-                          {group.name}
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                          {group.items.map((template) => (
-                            <DropdownMenuItem key={template.id} onSelect={() => applyTemplate(template)}>
-                              <TemplateIcon name={template.id} />
-                              {template.label}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </Field>
-          </Grid>
+          <Field label="Root directory" htmlFor="rootDir">
+            <Input id="rootDir" className="font-mono" placeholder="/" value={rootDir} onChange={(event) => setRootDir(event.target.value)} spellCheck={false} />
+          </Field>
           <Field label="Dockerfile">
             <Box className="h-[560px] overflow-hidden rounded-lg border border-input">
-              <MonacoEditor path="Dockerfile" value={dockerfile} readOnly={false} onChange={setDockerfile} onSave={() => save.mutate(undefined)} />
+              <CodeEditor language="dockerfile" label="Dockerfile" className="h-full" value={dockerfile} onChange={setDockerfile} onSave={() => save.mutate(undefined)} />
             </Box>
           </Field>
         </Form>
       </CardContent>
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent size="xl">
+          <DialogHeader>
+            <DialogTitle>Choose a Dockerfile template</DialogTitle>
+          </DialogHeader>
+          <TemplateGrid onSelect={applyTemplate} />
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 };
@@ -457,12 +390,104 @@ const DomainsPanel = ({
   );
 };
 
+type ProjectOption = { id: string; name: string; role: string };
+
+const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; name: string; parentProjectId: string | null }; projects: ProjectOption[]; currentProjectId: string | null }) => {
+  const navigate = useNavigate();
+  const [name, setName] = useState(app.name);
+  const [target, setTarget] = useState("");
+  const current = projects.find((item) => item.id === currentProjectId);
+  const targets = projects.filter((item) => item.role === "owner" && item.id !== currentProjectId);
+  const targetProject = targets.find((item) => item.id === target);
+
+  const rename = useApiMutation({
+    mutationFn: () => unwrap(api.apps[":id"].$put({ param: { id: app.id }, json: { name: name.trim() } })),
+    invalidate: [appsQuery().all],
+    success: "App renamed",
+  });
+  const transfer = useApiMutation({
+    mutationFn: () => unwrap(api.apps[":id"].transfer.$post({ param: { id: app.id }, json: { projectId: target } })),
+    invalidate: [appsQuery().all, projectsQuery().all, userQuery().all],
+    onSuccess: (result) => {
+      toast.success(result.message);
+      navigate("/apps");
+    },
+  });
+
+  let saveLabel = "Save changes";
+  if (rename.isPending) {
+    saveLabel = "Saving...";
+  }
+  let transferLabel = "Transfer";
+  if (transfer.isPending) {
+    transferLabel = "Transferring...";
+  }
+
+  return (
+    <Stack gap={6}>
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle>General</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Form onSubmit={() => rename.mutate(undefined)}>
+            <Field label="App name" htmlFor="app-name">
+              <HStack gap={2}>
+                <Input id="app-name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={40} className="flex-1" required />
+                <Button type="submit" loading={rename.isPending} disabled={name.trim().length < 2 || name.trim() === app.name} className="shrink-0">
+                  {saveLabel}
+                </Button>
+              </HStack>
+            </Field>
+          </Form>
+        </CardContent>
+      </Card>
+      {current?.role === "owner" && app.parentProjectId && (
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle>Transfer app</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Field label="Move to project" htmlFor="transfer-project">
+              <HStack gap={2}>
+                <Select value={target} onValueChange={setTarget} disabled={!targets.length}>
+                  <SelectTrigger id="transfer-project" className="flex-1">
+                    <SelectValue placeholder={targets.length ? "Select a project" : "No other projects you own"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {targets.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <ConfirmButton
+                  title={`Transfer ${app.name}?`}
+                  description={`${app.name} moves to ${targetProject?.name ?? "the selected project"} with its deployments, environment variables and domains. It will use that project's database and storage from now on.`}
+                  confirmLabel="Transfer app"
+                  onConfirm={() => transfer.mutate(undefined)}
+                >
+                  <Button disabled={!targetProject || transfer.isPending} className="shrink-0">
+                    {transferLabel}
+                  </Button>
+                </ConfirmButton>
+              </HStack>
+            </Field>
+          </CardContent>
+        </Card>
+      )}
+    </Stack>
+  );
+};
+
 export const AppDetailPage = () => {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const { data, isLoading, error } = useQuery(appsQuery().detail(id));
   const [selected, setSelected] = useState<string | null>(null);
   const logs = useQuery({ ...appsQuery().logs(id), enabled: false });
+  const projects = useQuery(projectsQuery().list());
 
   const invalidate = [appsQuery().all, projectsQuery().all, userQuery().all];
 
@@ -503,6 +528,8 @@ export const AppDetailPage = () => {
   }
 
   const { app, deployments } = data;
+  const project = projects.data?.projects.find((item) => item.id === selectedProjectId());
+  const deployCommand = `ezhst deploy${project ? ` --project ${project.slug}` : ""} --app ${app.slug}`;
   const activeDeployment = selected ?? deployments[0]?.id;
   const isAi = app.kind === "AI";
   let defaultTab = "deployments";
@@ -594,11 +621,19 @@ export const AppDetailPage = () => {
           <TabsTrigger value="env">Environment</TabsTrigger>
           {!isAi && <TabsTrigger value="build">Build</TabsTrigger>}
           <TabsTrigger value="domains">Domains</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="deployments">
           {!deployments.length && (
             <Card className="py-0">
-              <EmptyState icon={Rocket} title="No deployments" />
+              <EmptyState icon={Rocket} title="No deployments" description="Run this in your app folder to deploy it with the CLI." action={
+                  <HStack gap={2} className="h-10 w-full max-w-lg rounded-md border border-input bg-surface pr-1.5 pl-3.5 dark:bg-surface-2">
+                    <Text as="span" size="sm" mono className="min-w-0 flex-1 truncate text-left">
+                      {deployCommand}
+                    </Text>
+                    <CopyButton value={deployCommand} />
+                  </HStack>
+                } />
             </Card>
           )}
           {!!deployments.length && (
@@ -640,6 +675,9 @@ export const AppDetailPage = () => {
         </TabsContent>
         <TabsContent value="domains">
           <DomainsPanel appId={app.id} domains={data.domains} dnsTarget={data.dnsTarget} />
+        </TabsContent>
+        <TabsContent value="settings">
+          <AppSettings key={app.id} app={app} projects={projects.data?.projects ?? []} currentProjectId={selectedProjectId()} />
         </TabsContent>
       </Tabs>
     </>

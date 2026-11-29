@@ -1,6 +1,7 @@
-import { json, request, type App } from "../lib/api.js";
+import { json, request, type App, type Project } from "../lib/api.js";
+import { readLinkedProject, writeLinkedProject } from "../lib/config.js";
 import { resolveApp, resolveProject, type ProjectOption } from "../lib/project.js";
-import { confirmed, log, output } from "../lib/ui.js";
+import { confirmed, fail, log, output } from "../lib/ui.js";
 
 export const listApps = async (options: ProjectOption) => {
   await resolveProject(options);
@@ -24,4 +25,26 @@ export const deleteApp = async (options: ProjectOption & { yes?: boolean }) => {
   confirmed(options.yes, `Deleting ${app.slug} removes this app, its deployments and domains.`);
   const result = await request<{ message: string }>(`/apps/${app.id}`, { method: "DELETE" });
   output(result, () => log.success(`Deleted ${app.slug}`));
+};
+
+export const renameApp = async (name: string, options: ProjectOption) => {
+  const current = await resolveApp(options);
+  const { app } = await request<{ app: App }>(`/apps/${current.id}`, json("PUT", { name }));
+  output({ app }, () => log.success(`Renamed to ${app.name}`));
+};
+
+export const transferApp = async (options: ProjectOption & { to: string; yes?: boolean }) => {
+  const app = await resolveApp(options);
+  const { projects } = await request<{ projects: Project[] }>("/projects");
+  const target = projects.find((project) => project.slug === options.to || project.id === options.to);
+  if (!target) {
+    return fail(`Project ${options.to} not found. List projects with \`ezhst projects list\`.`);
+  }
+  confirmed(options.yes, `Transferring ${app.slug} moves it, its deployments, environment variables and domains to ${target.slug}.`);
+  const result = await request<{ app: App; message: string }>(`/apps/${app.id}/transfer`, json("POST", { projectId: target.id }));
+  const linked = readLinkedProject();
+  if (linked?.appId === app.id) {
+    writeLinkedProject({ projectId: target.id, slug: target.slug, appId: app.id });
+  }
+  output(result, () => log.success(result.message));
 };

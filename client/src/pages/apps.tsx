@@ -29,6 +29,7 @@ import {
 } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { TemplateGrid } from "@/components/dockerfile-templates";
 import { api, unwrap } from "@/lib/api";
 import { appsQuery, projectsQuery } from "@/lib/queries";
 import { useApiMutation } from "@/hooks/use-api-mutation";
@@ -45,15 +46,34 @@ export const AppsPage = () => {
   const { data, isLoading, error } = useQuery(appsQuery().list());
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const create = useApiMutation({
     mutationFn: () => unwrap(api.apps.$post({ json: { name: name.trim() } })),
     invalidate: [appsQuery().all, projectsQuery().all],
     success: "App created",
-    onSuccess: () => {
-      setOpen(false);
+    onSuccess: (result) => {
+      setCreatedId(result.app.id);
       setName("");
     },
   });
+  const applyTemplate = useApiMutation({
+    mutationFn: (dockerfile: string) => {
+      if (!createdId) {
+        throw new Error("App not found");
+      }
+      return unwrap(api.apps[":id"].build.$put({ param: { id: createdId }, json: { dockerfile } }));
+    },
+    invalidate: [appsQuery().all],
+    success: "Dockerfile added",
+    onSuccess: () => closeDialog(false),
+  });
+
+  const closeDialog = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setCreatedId(null);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -152,22 +172,36 @@ export const AppsPage = () => {
           </Table>
         )}
       </Stack>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <Form onSubmit={() => create.mutate(undefined)}>
+      <Dialog open={open} onOpenChange={closeDialog}>
+        {createdId ? (
+          <DialogContent size="xl">
             <DialogHeader>
-              <DialogTitle>New app</DialogTitle>
+              <DialogTitle>Choose a Dockerfile template</DialogTitle>
             </DialogHeader>
-            <Field label="App name" htmlFor="app-name">
-              <Input id="app-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="My API" minLength={2} maxLength={40} required autoFocus />
-            </Field>
+            <TemplateGrid disabled={applyTemplate.isPending} onSelect={(template) => applyTemplate.mutate(template.content)} />
             <DialogFooter>
-              <Button type="submit" loading={create.isPending} disabled={name.trim().length < 2}>
-                {create.isPending ? "Creating..." : "Create app"}
+              <Button variant="outline" disabled={applyTemplate.isPending} onClick={() => closeDialog(false)}>
+                Skip
               </Button>
             </DialogFooter>
-          </Form>
-        </DialogContent>
+          </DialogContent>
+        ) : (
+          <DialogContent>
+            <Form onSubmit={() => create.mutate(undefined)}>
+              <DialogHeader>
+                <DialogTitle>New app</DialogTitle>
+              </DialogHeader>
+              <Field label="App name" htmlFor="app-name">
+                <Input id="app-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="My API" minLength={2} maxLength={40} required autoFocus />
+              </Field>
+              <DialogFooter>
+                <Button type="submit" loading={create.isPending} disabled={name.trim().length < 2}>
+                  {create.isPending ? "Creating..." : "Create app"}
+                </Button>
+              </DialogFooter>
+            </Form>
+          </DialogContent>
+        )}
       </Dialog>
     </>
   );

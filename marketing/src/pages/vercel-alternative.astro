@@ -47,8 +47,8 @@ const toc = [
 const migrateCode = `vercel env pull .env.production
 npx ezhst projects create my-app --link
 npx ezhst env import .env.production
-npx ezhst build dockerfile template node > Dockerfile
-npx ezhst build dockerfile set -f Dockerfile
+npx ezhst apps create web
+npx ezhst build dockerfile template nextjs --apply
 npx ezhst deploy
 npx ezhst domains add www.example.com`;
 ---
@@ -81,7 +81,7 @@ npx ezhst domains add www.example.com`;
             "url": "https://reverhost.com/vercel-alternative",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-30",
-            "dateModified": "2026-11-25",
+            "dateModified": "2026-11-29",
             "author": {
               "@type": "Organization",
               "name": "Reverhost",
@@ -163,7 +163,7 @@ npx ezhst domains add www.example.com`;
           <Button href="#table" size="lg" icon="layers">Compare side by side</Button>
           <Button href="#migrate" variant="secondary" size="lg">Moving from Vercel</Button>
         </Stack>
-        <Text size="sm" tone="subtle" align="center">Last updated November 25, 2026</Text>
+        <Text size="sm" tone="subtle" align="center">Last updated November 29, 2026</Text>
       </Stack>
     </Frame>
   </Section>
@@ -251,7 +251,7 @@ npx ezhst domains add www.example.com`;
         <Heading level={2} size="lg">Moving a Next.js app from Vercel to Reverhost</Heading>
         <NumberedList layout="stack">
           <NumberedItem text="Pull your environment variables from Vercel into a local file, then import them." />
-          <NumberedItem text="Create a project, link the folder, save a Dockerfile to the app and deploy. Change the template start command to next start -H 0.0.0.0 -p $PORT." />
+          <NumberedItem text="Create a project, link the folder, apply the Next.js template to the app and deploy. It already runs next start on 0.0.0.0 and port 3000." />
           <NumberedItem text="Add your domain and point DNS at Reverhost." />
         </NumberedList>
         <CodeBlock code={migrateCode} />

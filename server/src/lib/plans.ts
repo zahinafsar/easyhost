@@ -32,8 +32,8 @@ export const PRO: Plan = {
   price: 10,
   projects: 10,
   apps: 2,
-  dbBytes: 128 * MB,
-  storageBytes: 256 * MB,
+  dbBytes: 256 * MB,
+  storageBytes: 512 * MB,
   monthlyTokens: 500,
   buildsPerDay: 50,
 };

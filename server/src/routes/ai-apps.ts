@@ -6,10 +6,9 @@ import { prisma } from "../lib/prisma.js";
 import { LIMITS } from "../lib/limits.js";
 import { SUSPENDED_ERROR, appLimitMessage, projectEntitlement } from "../lib/billing.js";
 import { validate } from "../lib/validator.js";
-import { aiAppAvailabilitySchema, aiAppNameSchema, aiFileQuerySchema, aiPromptSchema, aiWriteFileSchema, aiRespondSchema, createAiAppSchema, type AiElement } from "../lib/validations.js";
+import { aiFileQuerySchema, aiPromptSchema, aiWriteFileSchema, aiRespondSchema, createAiAppSchema, type AiElement } from "../lib/validations.js";
 import { AI_THEMES, findTheme, themeCss } from "../lib/ai-themes.js";
-import { projectAppsWhere, withAppUrl } from "../lib/project-apps.js";
-import { appUrl } from "../lib/domains.js";
+import { projectAppsWhere, resourceSlug, withAppUrl } from "../lib/project-apps.js";
 import { env } from "../lib/env.js";
 import { AiFileError, aiPreviewUrl, generateAuthSecret, isAiAssetPath, listAiFiles, readAiAsset, readAiFile, readAllAiFileBytes, saveAiAsset, startAiApp, writeAiFile } from "../lib/ai-apps.js";
 import { starterFiles } from "../lib/ai-template.js";
@@ -38,18 +37,6 @@ const findAiApp = (projectId: string, idOrSlug: string) => prisma.app.findFirst(
   where: { kind: "AI", AND: [projectAppsWhere(projectId), { OR: [{ id: idOrSlug }, { slug: idOrSlug }] }] },
 });
 
-const nameAvailability = async (input: string) => {
-  const parsed = aiAppNameSchema.safeParse(input);
-  if (!parsed.success) {
-    return { name: input, url: null, available: false, reason: parsed.error.issues[0]?.message ?? "Invalid name" };
-  }
-  const taken = await prisma.app.findUnique({ where: { slug: parsed.data }, select: { id: true } });
-  if (taken) {
-    return { name: parsed.data, url: appUrl(parsed.data), available: false, reason: `${parsed.data} is already taken` };
-  }
-  return { name: parsed.data, url: appUrl(parsed.data), available: true, reason: null };
-};
-
 export const aiAppRoutes = new Hono<UserEnv>()
   .use(requireUser)
   .use(requireProject)
@@ -61,15 +48,8 @@ export const aiAppRoutes = new Hono<UserEnv>()
     });
     return c.json({ apps: apps.map(withAppUrl), domain: env.appsDomain });
   })
-  .get("/availability", validate("query", aiAppAvailabilitySchema), async (c) => {
-    return c.json(await nameAvailability(c.req.valid("query").name));
-  })
   .post("/", validate("json", createAiAppSchema), async (c) => {
     const { name } = c.req.valid("json");
-    const availability = await nameAvailability(name);
-    if (!availability.available) {
-      return c.json({ error: availability.reason ?? "This name is not available" }, 400);
-    }
 
     const projectId = c.get("projectId");
     const userId = c.get("user").id;
@@ -97,20 +77,12 @@ export const aiAppRoutes = new Hono<UserEnv>()
           parentProjectId: projectId,
           name,
           appName: name,
-          slug: name,
+          slug: resourceSlug(name),
           kind: "AI",
           aiAuthSecret: generateAuthSecret(),
         },
       });
-    }).catch((error) => {
-      if ((error as { code?: string }).code === "P2002") {
-        return "taken" as const;
-      }
-      throw error;
     });
-    if (app === "taken") {
-      return c.json({ error: `${name} is already taken` }, 400);
-    }
     if (app === "tokens") {
       return c.json({ error: "Your free AI app is used. Upgrade to Pro on the Subscription page to create more AI apps." }, 402);
     }

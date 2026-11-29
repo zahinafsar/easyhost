@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Coins, Plus, Sparkles } from "lucide-react";
@@ -32,17 +32,6 @@ import { aiAppsQuery, appsQuery, projectsQuery, tokensQuery } from "@/lib/querie
 import { formatDate } from "@/lib/format";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 
-const useDebounced = (value: string, delay: number) => {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [value, delay]);
-  return debounced;
-};
-
 const displayStatus = (app: { aiStatus: string; status: string }) => {
   if (app.aiStatus === "GENERATING" || app.aiStatus === "FAILED") {
     return app.aiStatus;
@@ -56,8 +45,6 @@ export const BuilderPage = () => {
   const projectApps = useQuery(appsQuery().list());
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const debouncedName = useDebounced(name.trim(), 300);
-  const availability = useQuery(aiAppsQuery().availability(debouncedName));
   const tokens = useQuery(tokensQuery().summary());
 
   const create = useApiMutation({
@@ -79,22 +66,7 @@ export const BuilderPage = () => {
 
   const used = projectApps.data.apps.length;
   const limit = projectApps.data.limit;
-  const checked = !!availability.data && availability.data.name === debouncedName && debouncedName === name.trim();
-  const available = checked && !!availability.data?.available;
   const needsTokens = !!tokens.data && !tokens.data.freeAppAvailable && tokens.data.balance < tokens.data.minTokensToBuild;
-
-  let nameError: string | undefined = undefined;
-  if (checked && !availability.data?.available) {
-    nameError = availability.data?.reason ?? undefined;
-  }
-  let nameAside: React.ReactNode = null;
-  if (checked && availability.data?.available) {
-    nameAside = (
-      <Text as="span" size="xs" tone="success" mono truncate>
-        {availability.data.url} is available
-      </Text>
-    );
-  }
 
   return (
     <>
@@ -170,31 +142,15 @@ export const BuilderPage = () => {
       </Stack>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <Form
-            onSubmit={() => {
-              if (available) {
-                create.mutate(undefined);
-              }
-            }}
-          >
+          <Form onSubmit={() => create.mutate(undefined)}>
             <DialogHeader>
               <DialogTitle>New AI app</DialogTitle>
             </DialogHeader>
-            <Field label="App name" htmlFor="ai-app-name" error={nameError} labelAside={nameAside}>
-              <Input
-                id="ai-app-name"
-                value={name}
-                onChange={(event) => setName(event.target.value.toLowerCase())}
-                placeholder="my-app"
-                maxLength={40}
-                className="font-mono"
-                aria-invalid={!!nameError || undefined}
-                required
-                autoFocus
-              />
+            <Field label="App name" htmlFor="ai-app-name">
+              <Input id="ai-app-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="My app" minLength={2} maxLength={40} required autoFocus />
             </Field>
             <DialogFooter>
-              <Button type="submit" loading={create.isPending} disabled={!available}>
+              <Button type="submit" loading={create.isPending} disabled={name.trim().length < 2}>
                 Create app
               </Button>
             </DialogFooter>

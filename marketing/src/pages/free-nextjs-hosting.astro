@@ -1,4 +1,5 @@
 ---
+import { readTemplates } from "../seo/site.mjs";
 import Base from "../layouts/Base.astro";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
@@ -46,19 +47,15 @@ const toc = [
 const deployCode = `npx ezhst register
 npx ezhst verify <code>
 npx ezhst link
-npx ezhst build dockerfile template nextjs > Dockerfile
-npx ezhst build dockerfile set -f Dockerfile
+npx ezhst apps create web
+npx ezhst build dockerfile template nextjs --apply
 npx ezhst deploy`;
 
-const dockerfileCode = `FROM node:22-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; npm run build'
-ENV NODE_ENV=production PORT=3000
-EXPOSE 3000
-CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
+const nextTemplate = readTemplates().find((template) => template.id === "nextjs");
+if (!nextTemplate) {
+  throw new Error("The nextjs Dockerfile template is missing");
+}
+const dockerfileCode = nextTemplate.content.trim();
 ---
 
 <Base>
@@ -89,7 +86,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
             "url": "https://reverhost.com/free-nextjs-hosting",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-30",
-            "dateModified": "2026-11-25",
+            "dateModified": "2026-11-29",
             "author": {
               "@type": "Organization",
               "name": "Reverhost",
@@ -152,7 +149,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
                 "name": "Do I need to change my Next.js project to deploy it?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No code changes are needed, but every app builds from a Dockerfile stored on the app. Start from the Node.js template, set the start command to next start -H 0.0.0.0 -p $PORT, and upload it with ezhst build dockerfile set -f Dockerfile."
+                  "text": "No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with ezhst build dockerfile template nextjs --apply, or pick Next.js from the template grid after you create the app in the dashboard."
                 }
               }
             ]
@@ -185,7 +182,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
           <Button href="https://app.reverhost.com/register" size="lg">Sign up free</Button>
           <Button href="/docs" variant="secondary" size="lg">Read the docs</Button>
         </Stack>
-        <Text size="sm" tone="subtle" align="center">Last updated November 25, 2026</Text>
+        <Text size="sm" tone="subtle" align="center">Last updated November 29, 2026</Text>
       </Stack>
     </Frame>
   </Section>
@@ -222,10 +219,10 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
             <Text size="sm" tone="muted">The container is not stopped when traffic is idle, so the first request after a quiet night is as fast as any other.</Text>
           </FeatureCard>
           <FeatureCard title="Your Node version" icon="cpu" variant="frosted">
-            <Text size="sm" tone="muted">Pick it in the <InlineCode>FROM</InlineCode> line of your Dockerfile, such as <InlineCode>node:22-alpine</InlineCode>.</Text>
+            <Text size="sm" tone="muted">Pick it in the <InlineCode>FROM</InlineCode> line of your Dockerfile, such as <InlineCode>node:24-slim</InlineCode>.</Text>
           </FeatureCard>
           <FeatureCard title="npm, pnpm, yarn or bun" icon="package" variant="frosted">
-            <Text size="sm" tone="muted">Your Dockerfile runs the install command you choose.</Text>
+            <Text size="sm" tone="muted">The template installs with npm, pnpm or yarn, based on your lockfile.</Text>
           </FeatureCard>
           <FeatureCard title="Monorepos" icon="folder" variant="frosted">
             <Text size="sm" tone="muted">Set the build context folder with <InlineCode>ezhst build set --root-dir apps/web</InlineCode>.</Text>
@@ -234,7 +231,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
             <Text size="sm" tone="muted">Runtime env in the container. The build step mounts them as a secret, so <InlineCode>NEXT_PUBLIC_</InlineCode> values work.</Text>
           </FeatureCard>
         </Grid>
-        <Text tone="muted">This Dockerfile is the Node.js template with the Next.js start command. For a smaller image, use <InlineCode>output: "standalone"</InlineCode> and a multi-stage build. See <Link href="/docs#build">build settings</Link>.</Text>
+        <Text tone="muted">This is the Next.js template, exactly as <InlineCode>ezhst build dockerfile template nextjs</InlineCode> prints it. For a smaller image, use <InlineCode>output: "standalone"</InlineCode> and copy only the standalone output into the last stage. See <Link href="/docs#build">build settings</Link>.</Text>
         <CodeBlock code={dockerfileCode} />
       </Stack>
     </Box>
@@ -242,7 +239,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
     <Box as="section" id="deploy" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Deploy in a few commands</Heading>
-        <Text tone="muted">Run these inside your Next.js project folder, using the 6-digit code emailed to you after <InlineCode>register</InlineCode>. The CLI saves the Dockerfile to the app and uploads your source, then Reverhost builds the image and starts it. Edit the template so its last line is the Next.js start command shown above.</Text>
+        <Text tone="muted">Run these inside your Next.js project folder, using the 6-digit code emailed to you after <InlineCode>register</InlineCode>. The CLI saves the Next.js template to the app and uploads your source, then Reverhost builds the image and starts it.</Text>
         <CodeBlock code={deployCode} />
         <Text tone="muted">Or let a coding agent do it. Run <InlineCode>npx ezhst skill install</InlineCode>, choose Global or Local, and tell Claude Code, Cursor or Codex to "deploy this to Reverhost". The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how to load the instructions and deploy.</Text>
         <Text tone="muted">Your <InlineCode>.env</InlineCode> files are never uploaded. Import them once with <InlineCode>ezhst env import .env</InlineCode>.</Text>
@@ -294,7 +291,7 @@ CMD ["sh", "-c", "exec npx next start -H 0.0.0.0 -p $PORT"]`;
             <Text tone="muted">Yes. Each project can have one <Link href="/free-postgres-hosting">Postgres database</Link> and one S3 compatible bucket alongside the app, all free.</Text>
           </AccordionItem>
           <AccordionItem question="Do I need to change my Next.js project to deploy it?">
-            <Text tone="muted">No code changes are needed, but every app builds from a Dockerfile stored on the app. Start from the Node.js template, set the start command to <InlineCode>next start -H 0.0.0.0 -p $PORT</InlineCode>, and upload it with <InlineCode>ezhst build dockerfile set -f Dockerfile</InlineCode>.</Text>
+            <Text tone="muted">No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with <InlineCode>ezhst build dockerfile template nextjs --apply</InlineCode>, or pick Next.js from the template grid after you create the app in the dashboard.</Text>
           </AccordionItem>
         </Accordion>
       </Stack>

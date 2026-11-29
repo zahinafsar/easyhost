@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Lock, Trash2 } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Field, Form, FormActions, IconBadge, Input, Skeleton, Stack, Text } from "@/components/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle, Field, Form, HStack, IconBadge, Input, Skeleton, Stack, Text } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PageHeader } from "@/components/page-header";
 import { api, unwrap } from "@/lib/api";
@@ -82,14 +82,14 @@ export const SettingsPage = () => {
           </CardHeader>
           <CardContent>
             <Form onSubmit={() => rename.mutate(undefined)}>
-              <Field label="Project name" htmlFor="project-name" className="max-w-md">
-                <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} required />
+              <Field label="Project name" htmlFor="project-name">
+                <HStack gap={2}>
+                  <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} className="flex-1" required />
+                  <Button type="submit" loading={rename.isPending} disabled={!name.trim() || unchanged} className="shrink-0">
+                    {saveLabel}
+                  </Button>
+                </HStack>
               </Field>
-              <FormActions align="start">
-                <Button type="submit" loading={rename.isPending} disabled={!name.trim() || unchanged}>
-                  {saveLabel}
-                </Button>
-              </FormActions>
             </Form>
           </CardContent>
         </Card>

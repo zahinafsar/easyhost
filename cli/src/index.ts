@@ -2,7 +2,7 @@
 import { Command } from "commander";
 import { readFileSync } from "node:fs";
 import { forgotPassword, login, logout, register, resendVerification, verify, whoami } from "./commands/auth.js";
-import { createApp, deleteApp, listApps } from "./commands/apps.js";
+import { createApp, deleteApp, listApps, renameApp, transferApp } from "./commands/apps.js";
 import { createProject, deleteProject, link, listProjects, logs, projectInfo, renameProject, start, stop } from "./commands/projects.js";
 import { deploy, deploymentLog, listDeployments, redeploy } from "./commands/deploy.js";
 import { importEnv, listEnv, setEnv, unsetEnv } from "./commands/env.js";
@@ -122,6 +122,14 @@ appScoped(domains.command("remove").description("Remove a domain").argument("<ho
 const apps = program.command("apps").description("Manage the apps in a project (2 per project)");
 scoped(apps.command("list").description("List apps in a project")).action(listApps);
 scoped(apps.command("create").description("Create an app").argument("<name>")).action(createApp);
+appScoped(apps.command("rename").description("Rename an app").argument("<name>")).action(renameApp);
+appScoped(
+  apps
+    .command("transfer")
+    .description("Move an app to another project you own")
+    .requiredOption("--to <project>", "Target project slug or ID")
+    .option("--yes", "Confirm"),
+).action(transferApp);
 appScoped(apps.command("delete").description("Delete one app and its deployments").option("--yes", "Confirm")).action(deleteApp);
 
 const billing = program.command("billing").description("Plan, usage and the Pro subscription");

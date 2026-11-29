@@ -11,6 +11,7 @@ import { createWorkspace } from "./ai-workspace.js";
 import { runQuery } from "./userdb.js";
 import { endLiveSession, liveSession, startLiveSession, upsertStep, type AiInteractiveStep, type AiTextStep, type AiToolStep } from "./ai-live.js";
 import { findTheme, themeSummary } from "./ai-themes.js";
+import { projectEntitlement } from "./billing.js";
 import { OUT_OF_TOKENS, addUsage, emptyUsage, markFreeBuildUsed, recordUsage, tokensForUsage, type RunBilling } from "./tokens.js";
 
 const MODEL_ID = "gemini-3.8-flash";
@@ -69,7 +70,7 @@ Services:
 - Only use a service the approved plan or the request needs. Never connect the database or storage for an app that does not need them.
 - Database: just call run_sql. It connects the project's database automatically (creating it if needed) and sets DATABASE_URL.
 - Storage: if storage is not connected, call connect_storage before writing code that uses it.
-- Size limits: the project database holds 128 MB and storage holds 256 MB. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
+- Size limits: each request lists how much the project database and storage can hold. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
 - Sending email is not supported. If a request needs to send email, build everything else and tell the user email sending is not available. Never write code that sends email.
 
 Uploaded images:
@@ -512,6 +513,12 @@ const servicesLine = (services: { database: boolean; storage: boolean }) => {
   return `Connected services: database ${label(services.database)}, storage ${label(services.storage)}.`;
 };
 
+const limitsLine = async (app: App) => {
+  const { limits } = await projectEntitlement(app.parentProjectId ?? app.id);
+  const MB = 1024 * 1024;
+  return `Size limits: the project database holds ${Math.round(limits.dbBytes / MB)} MB and storage holds ${Math.round(limits.storageBytes / MB)} MB.`;
+};
+
 const PAUSING_TOOLS = new Set(["ask_questions", "propose_plan", "choose_theme"]);
 
 const interactiveStep = (toolName: string, id: string, input: Record<string, unknown>): AiInteractiveStep | null => {
@@ -575,7 +582,7 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
   const allFiles = await listAiFiles(appId);
   const files = allFiles.filter((file) => !isAiAssetPath(file.path));
   const assets = allFiles.filter((file) => isAiAssetPath(file.path));
-  const services = `${servicesLine(await connectedServices(app))}\n${themeLine(app.aiTheme)}\n${assetsContext(assets)}`;
+  const services = `${servicesLine(await connectedServices(app))}\n${await limitsLine(app)}\n${themeLine(app.aiTheme)}\n${assetsContext(assets)}`;
 
   const messages: ModelMessage[] = history.map((message, index) => {
     if (message.role === "assistant") {

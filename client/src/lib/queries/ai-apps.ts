@@ -12,13 +12,6 @@ export const aiAppsQuery = () => {
         queryFn: () => unwrap(api["ai-apps"].$get()),
       }),
 
-    availability: (name: string) =>
-      queryOptions({
-        queryKey: createKey(...query.all, "availability", name),
-        queryFn: () => unwrap(api["ai-apps"].availability.$get({ query: { name } })),
-        enabled: name.length >= 2,
-      }),
-
     detail: (id: string) =>
       queryOptions({
         queryKey: createKey(...query.all, "detail", id),

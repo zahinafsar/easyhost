@@ -1,4 +1,4 @@
-import { buildStep, COMPETITORS, DNS_PROVIDERS, FRAMEWORKS, LANGUAGES, nodeDockerfile, ORMS, POSTGRES_SOURCES, PRODUCTS, SERVICE_ORM_PAGES, STACKS, STORAGE_SOURCES } from "./data.mjs";
+import { buildStep, COMPETITORS, DNS_PROVIDERS, FRAMEWORKS, LANGUAGES, ORMS, POSTGRES_SOURCES, PRODUCTS, SERVICE_ORM_PAGES, STACKS, STORAGE_SOURCES } from "./data.mjs";
 import { CLI_COMMANDS, ERRORS } from "./reference.mjs";
 import { slugify } from "./markdown.mjs";
 
@@ -40,18 +40,17 @@ const deploySteps = (framework) => {
   for (const command of framework.commands) {
     lines.push(command.replace(/^ezhst/, "npx ezhst"));
   }
-  lines.push("npx ezhst build dockerfile set -f Dockerfile", "npx ezhst env import .env", "npx ezhst deploy");
+  lines.push(`npx ezhst build dockerfile template ${framework.template} --apply`, "npx ezhst env import .env", "npx ezhst deploy");
   return lines.join("\n");
 };
-
-const frameworkDockerfile = (framework) => fence(nodeDockerfile(framework.docker), "Dockerfile");
 
 const frameworkLinks = (framework) => {
   return `See the [${framework.name} hub](${hubPath(framework)}) for every ${framework.name} guide, or [free ${framework.name} hosting](${hostingPath(framework)}) for what is included.`;
 };
 
-const hostingPages = (limits) => {
+const hostingPages = (limits, templates) => {
   return FRAMEWORKS.filter((framework) => !framework.existingHosting).map((framework) => {
+    const template = templateFor(templates, framework.template);
     return {
       family: "hosting",
       path: hostingPath(framework),
@@ -69,7 +68,7 @@ const hostingPages = (limits) => {
 
 ## How ${framework.name} builds and runs
 
-Every app builds from a Dockerfile stored on the app. For ${framework.name}, start from the Node.js template (${q("ezhst build dockerfile template node")}) and adjust it.
+Every app builds from a Dockerfile stored on the app. For ${framework.name}, start from the ${q(framework.template)} template (${q(`ezhst build dockerfile template ${framework.template}`)}). In the dashboard, pick ${template.label} from the template grid after you create the app.
 
 | Step | What your Dockerfile runs |
 | --- | --- |
@@ -83,13 +82,15 @@ ${fence(framework.entry.code, framework.entry.label)}
 
 ## The Dockerfile
 
-${frameworkDockerfile(framework)}
+This is the ${q(framework.template)} template, exactly as ${q(`ezhst build dockerfile template ${framework.template}`)} prints it.
+
+${fence(template.content.trimEnd(), "Dockerfile")}
 
 The build step mounts your variables as a secret, so they are available while ${framework.name} builds without ending up in the image.
 
 ## Deploy it
 
-Save the Dockerfile in your project folder, then run:
+Run these in your project folder. ${q("--apply")} saves the template to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("npx ezhst build dockerfile set -f Dockerfile")} instead.
 
 ${fence(deploySteps(framework))}
 
@@ -105,7 +106,7 @@ ${frameworkLinks(framework)} To let an agent do this for you, read [deploy with 
       faq: [
         { q: `Is ${framework.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
         { q: `Does my ${framework.name} app sleep when idle?`, a: "No. Reverhost apps run in an always-on container and do not sleep when idle." },
-        { q: `Do I need a Dockerfile for ${framework.name}?`, a: "Yes. Every app builds from a Dockerfile stored on the app. Start from `ezhst build dockerfile template node`, adjust the build and start lines, and upload it with `ezhst build dockerfile set -f Dockerfile`. A Dockerfile in your repository is not used until you upload it." },
+        { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`ezhst build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`ezhst build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
       ],
     };
   });
@@ -556,9 +557,9 @@ const pricingPage = (limits) => {
     family: "products",
     path: "/pricing",
     title: "Reverhost Pricing: $0 With Published Limits",
-    description: `Reverhost is free for ${limits.projects} projects with ${limits.apps} apps each, Postgres and S3 storage. Pro is $${limits.proPrice} a month for ${limits.proProjects} projects and AI tokens.`,
+    description: `Reverhost is free for ${limits.projects} projects with ${limits.apps} apps each, Postgres and S3 storage. Pro is $${limits.proPrice} a month for ${limits.proProjects} projects, more database and storage, and AI tokens.`,
     h1: "Pricing and limits",
-    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Pro costs $${limits.proPrice} a month and adds more projects and monthly AI tokens.`,
+    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Pro costs $${limits.proPrice} a month and adds more projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project, and monthly AI tokens.`,
     crumbs: [HOME, { name: "Pricing", path: "/pricing" }],
     body: `## Plans
 
@@ -567,8 +568,8 @@ const pricingPage = (limits) => {
 | Price | $0 | $${limits.proPrice} per month |
 | Projects | ${limits.projects} | ${limits.proProjects} |
 | Apps | ${limits.apps} per project | ${limits.apps} per project |
-| Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.dbMb} MB |
-| Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.storageMb} MB |
+| Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.proDbMb} MB |
+| Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.proStorageMb} MB |
 | AI tokens | First AI app and build free | ${limits.proTokens.toLocaleString("en-US")} every month |
 
 Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
@@ -734,6 +735,19 @@ const languageOf = (stack) => LANGUAGES.find((language) => language.id === stack
 
 const runtimeLimits = (limits) => `${limits.appMemoryMb} MB of RAM with no swap, ${limits.appCpus} CPU and images up to ${limits.maxImageGb} GB`;
 
+const templateGroups = (templates) => {
+  const groups = [];
+  for (const template of templates) {
+    const group = groups.find((item) => item.name === template.group);
+    if (group) {
+      group.items.push(template);
+    } else {
+      groups.push({ name: template.group, items: [template] });
+    }
+  }
+  return groups.map((group) => `- ${group.name}: ${group.items.map((item) => `${item.label} (${q(item.id)})`).join(", ")}`).join("\n");
+};
+
 const templateFor = (templates, id) => {
   const template = templates.find((item) => item.id === id);
   if (!template) {
@@ -802,7 +816,7 @@ ${language.postgres} ${language.storage} See the [Postgres](/products/postgres) 
   });
 };
 
-const languagesHubPage = (limits) => {
+const languagesHubPage = (limits, templates) => {
   const links = LANGUAGES.map((language) => `- [${language.name}](${languagePath(language)}): template ${q(language.template)}`).join("\n");
   return {
     family: "indexes",
@@ -823,7 +837,11 @@ ${links}
 
 ${fence("npx ezhst build dockerfile template\nnpx ezhst build dockerfile template fastapi\nnpx ezhst build dockerfile template fastapi --apply")}
 
-Without an id, the command lists every template. With an id it prints the Dockerfile, and ${q("--apply")} saves it to the linked app.
+Without an id, the command lists every template. With an id it prints the Dockerfile, and ${q("--apply")} saves it to the linked app. In the dashboard, the same templates appear in a searchable grid, grouped by language, right after you create an app and from the Build tab.
+
+## Every template
+
+${templateGroups(templates)}
 
 ## Rules for every language
 
@@ -832,15 +850,16 @@ Listen on ${q("0.0.0.0:$PORT")}, keep the image under ${limits.maxImageGb} GB an
   };
 };
 
-const stackPages = (limits) => {
+const stackPages = (limits, templates) => {
   return STACKS.map((stack) => {
     const path = stackPath(stack);
     const language = languageOf(stack);
+    const template = templateFor(templates, stack.template);
     const steps = ["npx ezhst projects create my-project --link", "npx ezhst apps create my-app"];
     for (const command of stack.commands) {
       steps.push(`npx ${command}`);
     }
-    steps.push("npx ezhst build dockerfile set -f Dockerfile", "npx ezhst env import .env", "npx ezhst deploy");
+    steps.push(`npx ezhst build dockerfile template ${stack.template} --apply`, "npx ezhst env import .env", "npx ezhst deploy");
     return {
       family: "hosting",
       path,
@@ -871,9 +890,11 @@ ${fence(stack.entry.code, stack.entry.label)}
 
 ## The Dockerfile
 
-${fence(stack.dockerfile, "Dockerfile")}
+This is the ${q(stack.template)} template, exactly as ${q(`ezhst build dockerfile template ${stack.template}`)} prints it. In the dashboard, pick ${template.label} from the template grid after you create the app.
 
-Save it as ${q("Dockerfile")} in your project folder. It is based on the [${language.name} template](${languagePath(language)}).
+${fence(template.content.trimEnd(), "Dockerfile")}
+
+${q("--apply")} below saves it to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("npx ezhst build dockerfile set -f Dockerfile")} instead. See the [${language.name} page](${languagePath(language)}) for the other ${language.name} templates.
 
 ## Deploy it
 
@@ -914,11 +935,11 @@ const dockerfileGuidePages = (limits) => {
 
 ${fence("npx ezhst build dockerfile template\nnpx ezhst build dockerfile template node > Dockerfile")}
 
-Templates exist for [Node.js](/languages/nodejs), [Bun](/languages/bun), [Python](/languages/python), [Go](/languages/go), [Ruby](/languages/ruby), [PHP](/languages/php), [Rust](/languages/rust) and [Zig](/languages/zig). Any other language works if you write the Dockerfile yourself.
+Templates exist for popular frameworks in [Node.js](/languages/nodejs), [Bun](/languages/bun), [Python](/languages/python), [Go](/languages/go), [Ruby](/languages/ruby), [PHP](/languages/php), [Rust](/languages/rust) and [Zig](/languages/zig), plus static sites. See [every template](/languages). Any other language works if you write the Dockerfile yourself.
 
 ## Pick the base image with FROM
 
-The ${q("FROM")} line decides your language version. Prefer ${q("-slim")} or ${q("-alpine")} variants, such as ${q("python:3.12-slim")} or ${q("node:22-alpine")}, because the final image must stay under ${limits.maxImageGb} GB.
+The ${q("FROM")} line decides your language version. Prefer ${q("-slim")} or ${q("-alpine")} variants, such as ${q("python:3.13-slim")} or ${q("node:24-slim")}, because the final image must stay under ${limits.maxImageGb} GB.
 
 ## Copy manifests before source
 
@@ -1052,13 +1073,13 @@ Each database allows 20 connections, so keep pools small. See the [Postgres prod
       "Compile in one stage, run in another. A multi-stage Dockerfile keeps the compiler out of the image, so a Rust or Go service ships as one small binary.",
       `## Go: a static binary on Alpine
 
-${fence(`FROM golang:1.23-alpine AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM alpine:3.21\nRUN apk add --no-cache ca-certificates\nCOPY --from=build /out/app /app/app\nENV PORT=3000\nEXPOSE 3000\nCMD ["/app/app"]`, "Dockerfile")}
+${fence(`FROM golang:1.25-alpine AS build\nENV GOTOOLCHAIN=auto\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM alpine:3.22\nRUN apk add --no-cache ca-certificates\nCOPY --from=build /out/app /app/app\nENV PORT=3000\nEXPOSE 3000\nCMD ["/app/app"]`, "Dockerfile")}
 
 ${q("CGO_ENABLED=0")} produces a static binary with no C library dependency, so it runs on Alpine or even ${q("scratch")}. Keep ${q("ca-certificates")} so TLS connections to Postgres and S3 work.
 
 ## Rust: a release binary on Debian slim
 
-${fence(`FROM rust:1.83-slim AS build\nWORKDIR /src\nCOPY . .\nRUN cargo build --release && cp target/release/my-app /app-bin\n\nFROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\nCOPY --from=build /app-bin /app/app\nENV PORT=3000\nEXPOSE 3000\nCMD ["/app/app"]`, "Dockerfile")}
+${fence(`FROM rust:1-slim-bookworm AS build\nWORKDIR /src\nCOPY . .\nRUN cargo build --release --locked && cp target/release/my-app /app-bin\n\nFROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\nCOPY --from=build /app-bin /app/app\nENV PORT=3000\nEXPOSE 3000\nCMD ["/app/app"]`, "Dockerfile")}
 
 Replace ${q("my-app")} with your binary name. Prefer rustls features in your crates so the runtime image needs no OpenSSL.
 
@@ -1261,13 +1282,13 @@ ${contact}`,
 export const buildPages = (limits, templates) => {
   const pages = [
     ...languagePages(limits, templates),
-    languagesHubPage(limits),
-    ...stackPages(limits),
+    languagesHubPage(limits, templates),
+    ...stackPages(limits, templates),
     ...dockerfileGuidePages(limits),
     ...productPages(),
     pricingPage(limits),
     ...legalPages(),
-    ...hostingPages(limits),
+    ...hostingPages(limits, templates),
     ...frameworkHubPages(),
     ...databasePages(),
     ...envPages(),

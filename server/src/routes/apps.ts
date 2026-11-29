@@ -9,10 +9,10 @@ import { deleteApp } from "../lib/delete-project.js";
 import { findProjectApp, projectAppsWhere, resourceSlug, withAppUrl } from "../lib/project-apps.js";
 import { requireProject } from "../middleware/require-project.js";
 import { validate } from "../lib/validator.js";
-import { addDomainSchema, createAppSchema, logsQuerySchema, updateBuildSchema, updateEnvSchema, updateProjectSchema } from "../lib/validations.js";
+import { addDomainSchema, createAppSchema, logsQuerySchema, transferAppSchema, updateBuildSchema, updateEnvSchema, updateProjectSchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
-import { SUSPENDED_ERROR, appLimitMessage, buildLimitError, projectEntitlement } from "../lib/billing.js";
+import { SUSPENDED_ERROR, appLimitMessage, buildLimitError, enforceUser, projectEntitlement } from "../lib/billing.js";
 import { MISSING_DOCKERFILE_ERROR } from "../lib/deploy.js";
 import { DOCKERFILE_TEMPLATES } from "../lib/dockerfile-templates.js";
 import { startAiApp } from "../lib/ai-apps.js";
@@ -311,6 +311,64 @@ export const appRoutes = new Hono<UserEnv>()
     await startContainer(containerName(app.slug));
     const updated = await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING" } });
     return c.json({ app: withAppUrl(updated) });
+  })
+  .post("/:id/transfer", validate("json", transferAppSchema), async (c) => {
+    const userId = c.get("user").id;
+    const sourceId = c.get("projectId");
+    if (c.get("projectOwnerId") !== userId) {
+      return c.json({ error: "Only the project owner can transfer apps" }, 403);
+    }
+    const app = await findProjectApp(sourceId, c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+    if (!app.parentProjectId) {
+      return c.json({ error: "The project's main app can't be transferred" }, 400);
+    }
+    if (app.aiDatabaseId || app.aiBucketId) {
+      return c.json({ error: "This AI app uses the project's database or storage, so it can't be transferred" }, 400);
+    }
+
+    const { projectId: targetId } = c.req.valid("json");
+    if (targetId === sourceId) {
+      return c.json({ error: "The app is already in this project" }, 400);
+    }
+    const target = await prisma.app.findFirst({ where: { id: targetId, userId, parentProjectId: null, deleting: false }, select: { id: true, name: true } });
+    if (!target) {
+      return c.json({ error: "Target project not found. You can only transfer to projects you own." }, 404);
+    }
+
+    const entitlement = await projectEntitlement(targetId);
+    const result = await prisma.$transaction(async (tx) => {
+      for (const id of [sourceId, targetId].sort()) {
+        await tx.$queryRaw`SELECT id FROM apps WHERE id = ${id} FOR UPDATE`;
+      }
+      const current = await tx.app.findUnique({ where: { id: app.id } });
+      if (!current || current.deleting || current.parentProjectId !== sourceId) {
+        return "missing" as const;
+      }
+      const pending = await tx.deployment.count({ where: { appId: app.id, status: { in: ["QUEUED", "BUILDING"] } } });
+      if (pending) {
+        return "pending" as const;
+      }
+      const count = await tx.app.count({ where: projectAppsWhere(targetId) });
+      if (count >= entitlement.limits.apps) {
+        return "limit" as const;
+      }
+      return tx.app.update({ where: { id: app.id }, data: { parentProjectId: targetId } });
+    });
+    if (result === "missing") {
+      return c.json({ error: "App not found" }, 404);
+    }
+    if (result === "pending") {
+      return c.json({ error: "Wait for pending deployments to finish before transferring this app" }, 409);
+    }
+    if (result === "limit") {
+      return c.json({ error: `${target.name} is full. ${appLimitMessage(entitlement.limits.apps)}` }, 400);
+    }
+
+    await enforceUser(userId, { quotas: false }).catch((error) => console.error("[apps] enforce after transfer failed", error));
+    return c.json({ app: withAppUrl(result), project: target, message: `App moved to ${target.name}` });
   })
   .delete("/:id", async (c) => {
     const app = await findProjectApp(c.get("projectId"), c.req.param("id"));

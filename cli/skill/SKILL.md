@@ -12,7 +12,7 @@ Reverhost is free hosting for apps in any language, built from a Dockerfile you 
 - Always pass `--json` and parse stdout. Progress and hints go to stderr. On failure the process exits with code 1 and prints `{"error": "..."}`.
 - The CLI never prompts without a TTY. Pass every value as a flag.
 - Commands that act on a project use the project linked in `.reverhost.json`, or `--project <slug>`. App commands also use `--app <slug-or-id>` or the linked app. With multiple apps, select one explicitly.
-- Destructive commands (`projects delete`, `apps delete`, `storage delete`, `db delete`) need `--yes`. Only run them when the user explicitly asks.
+- Destructive commands (`projects delete`, `apps delete`, `apps transfer`, `storage delete`, `db delete`) need `--yes`. Only run them when the user explicitly asks.
 - Never print secrets (passwords, S3 secret keys, connection strings) back to the user unless they ask. Put them in env vars with `ezhst env set` instead.
 - `.env` files are never uploaded. Environment variables must be set with `ezhst env set` or `ezhst env import .env`.
 
@@ -38,7 +38,7 @@ npx ezhst link --project <slug> --json
 
 Every app builds from a Dockerfile stored on the app, not from a file in the repo. Never create, edit or upload a `Dockerfile` file in the user's project. Always write the Dockerfile straight to the app through the CLI. Run inside the app folder:
 
-1. Inspect the repo and pick a template: `npx ezhst build dockerfile template --json` lists them, `npx ezhst build dockerfile template <id> --json` returns one. Ids include node, express, nestjs, nextjs, nuxt, sveltekit, react-router, astro, bun, elysia, fastapi, flask, django, streamlit, rails, ruby, laravel, php, go, rust, zig, vite, static. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
+1. Inspect the repo, then always fetch the current template list from the API with `npx ezhst build dockerfile template --json` and pick the id that matches the framework. `npx ezhst build dockerfile template <id> --json` returns one template with its Dockerfile. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
 2. Adapt the template to the repo, then save it to the app by piping it through stdin with a quoted heredoc (`<<'EOF'`, so the shell does not expand `$PORT` or `$(...)`). If the template fits unchanged, `npx ezhst build dockerfile template <id> --apply --json` saves it directly.
 3. The app must listen on `0.0.0.0` and `$PORT` (3000).
 4. Env vars are runtime env. If the build step needs them, use `RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; <build command>'`. Never put secrets in `ARG` or `ENV`.
@@ -76,7 +76,7 @@ After changing env vars or build settings, run `npx ezhst redeploy --json` (rebu
 
 Projects and runtime:
 - `projects list | info | rename <name> | delete --yes`, `projects create <name> [--link]`, `link --project <slug>`
-- `apps list | create <name> | delete --yes`
+- `apps list | create <name> | rename <name> | transfer --to <project-slug> --yes | delete --yes` (transfer moves an app to another project you own; only when the user asks)
 - `deploy [--verbose] [--app <slug>]`, `redeploy`, `start`, `stop`
 - `logs [--tail 200]` runtime logs
 - `deployments list`, `deployments log [deploymentId]` build logs

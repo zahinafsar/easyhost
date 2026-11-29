@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
@@ -150,16 +150,14 @@ export const AppShell = () => {
 
   const openProject = (nextProjectId: string) => {
     selectProject(nextProjectId);
-    setProjectId(nextProjectId);
     setMobileNavOpen(false);
     const section = location.pathname.split("/")[1];
-    if (section === "apps") {
-      navigate("/apps");
-      return;
-    }
-    if (section === "storage" || section === "databases" || section === "builder") {
-      navigate(`/${section}`);
-    }
+    startTransition(() => {
+      setProjectId(nextProjectId);
+      if (section === "apps" || section === "storage" || section === "databases" || section === "builder") {
+        navigate(`/${section}`);
+      }
+    });
   };
 
   const createProject = useApiMutation({

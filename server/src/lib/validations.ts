@@ -122,6 +122,10 @@ export const createAppSchema = z.object({
 
 export const updateProjectSchema = createAppSchema;
 
+export const transferAppSchema = z.object({
+  projectId: z.string().trim().min(1, "Choose a project"),
+});
+
 export const isReservedAppName = (name: string) => RESERVED_APP_NAMES.includes(name);
 
 export const updateEnvSchema = z.object({
@@ -167,18 +171,7 @@ export const inviteMemberSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Invalid email address")),
 });
 
-export const aiAppNameSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(2, "Name must be at least 2 characters")
-  .max(40, "Name must be at most 40 characters")
-  .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/, "Use lowercase letters, numbers and dashes, starting and ending with a letter or number")
-  .refine((name) => !isReservedAppName(name), "This name is reserved");
-
-export const createAiAppSchema = z.object({ name: aiAppNameSchema });
-
-export const aiAppAvailabilitySchema = z.object({ name: z.string() });
+export const createAiAppSchema = createAppSchema;
 
 export const aiElementSchema = z.object({
   tag: z.string().max(40),

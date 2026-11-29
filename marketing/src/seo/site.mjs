@@ -5,7 +5,7 @@ import { inline, renderMarkdown } from "./markdown.mjs";
 import { buildPages } from "./pages.mjs";
 
 export const SITE = "https://reverhost.com";
-export const UPDATED = "2026-11-25";
+export const UPDATED = "2026-11-29";
 export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const FOOTER_COLUMNS = [
@@ -178,7 +178,7 @@ export const readTemplates = () => {
   return templates;
 };
 
-const readLimits = () => {
+export const readLimits = () => {
   const source = readFileSync(limitsFile, "utf8");
   const limits = {};
   for (const [, key, value] of source.matchAll(/(\w+):\s*(\d+)/g)) {
@@ -222,6 +222,8 @@ const readLimits = () => {
   limits.dbMb = pick(free, /dbBytes:\s*(\d+)\s*\*\s*MB/, "FREE.dbBytes");
   limits.storageMb = pick(free, /storageBytes:\s*(\d+)\s*\*\s*MB/, "FREE.storageBytes");
   limits.proProjects = pick(pro, /projects:\s*(\d+)/, "PRO.projects");
+  limits.proDbMb = pick(pro, /dbBytes:\s*(\d+)\s*\*\s*MB/, "PRO.dbBytes");
+  limits.proStorageMb = pick(pro, /storageBytes:\s*(\d+)\s*\*\s*MB/, "PRO.storageBytes");
   limits.proPrice = pick(pro, /price:\s*(\d+)/, "PRO.price");
   limits.proTokens = pick(pro, /monthlyTokens:\s*(\d+)/, "PRO.monthlyTokens");
   limits.buildsPerDay = pick(free, /buildsPerDay:\s*(\d+)/, "FREE.buildsPerDay");
