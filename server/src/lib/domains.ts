@@ -57,3 +57,31 @@ export const isPlatformHostname = (hostname: string) => {
 export const markDomainFailed = (id: string, error: string) => {
   return prisma.appDomain.update({ where: { id }, data: { status: "FAILED", error } });
 };
+
+export const activateAppDomain = async (domain: AppDomain, slug: string) => {
+  const dns = await resolvesToServer(domain.hostname);
+  if (!dns.ok) {
+    let found = "no address";
+    if (dns.ips.length) {
+      found = dns.ips.join(", ");
+    }
+    const error = `${domain.hostname} resolves to ${found}, expected ${env.publicIp}. DNS changes can take a few minutes.`;
+    await markDomainFailed(domain.id, error);
+    return { error } as const;
+  }
+  try {
+    const ids = await provisionDomain(domain, slug);
+    const updated = await prisma.appDomain.update({
+      where: { id: domain.id },
+      data: { ...ids, status: "ACTIVE", error: null },
+    });
+    return { domain: updated } as const;
+  } catch (error) {
+    let message = "Could not set up HTTPS for this domain";
+    if (error instanceof Error) {
+      message = `Could not set up HTTPS: ${error.message}`;
+    }
+    await markDomainFailed(domain.id, message);
+    return { error: message } as const;
+  }
+};

@@ -9,6 +9,17 @@ import { importEnv, listEnv, setEnv, unsetEnv } from "./commands/env.js";
 import { dockerfileTemplate, resetBuild, setBuild, setDockerfile, showBuild, showDockerfile } from "./commands/build.js";
 import { addDomain, listDomains, removeDomain, verifyDomain } from "./commands/domains.js";
 import {
+  addDnsRecord,
+  buyDomain,
+  connectRegistered,
+  listDnsRecords,
+  listRegistered,
+  removeDnsRecord,
+  renewRegistered,
+  searchRegistrar,
+  setContact,
+} from "./commands/registrar.js";
+import {
   createStorage,
   deleteStorage,
   downloadStorage,
@@ -118,6 +129,48 @@ appScoped(domains.command("list").description("List domains and the DNS target")
 appScoped(domains.command("add").description("Add a domain").argument("<hostname>")).action(addDomain);
 appScoped(domains.command("verify").description("Check DNS and issue HTTPS").argument("<hostname>")).action(verifyDomain);
 appScoped(domains.command("remove").description("Remove a domain").argument("<hostname>")).action(removeDomain);
+
+const registrar = program.command("registrar").description("Buy and manage domains through Reverhost");
+registrar.command("list", { isDefault: true }).description("List your domains and failed orders").action(listRegistered);
+registrar.command("search").description("Check availability and prices").argument("<name>", "Name or domain, e.g. mybrand or mybrand.com").action(searchRegistrar);
+registrar
+  .command("contact")
+  .description("Save the registrant contact used for new domains")
+  .option("--first-name <name>")
+  .option("--last-name <name>")
+  .option("--company <name>")
+  .option("--email <email>")
+  .option("--phone-country-code <code>", "e.g. +1")
+  .option("--phone <number>")
+  .option("--street <street>")
+  .option("--number <number>", "House number")
+  .option("--zip <code>")
+  .option("--city <city>")
+  .option("--state <state>")
+  .option("--country <code>", "2-letter country code, e.g. US")
+  .action(setContact);
+registrar.command("buy").description("Print a checkout link to register a domain for 1 year").argument("<domain>").action(buyDomain);
+registrar.command("renew").description("Print a checkout link to renew a domain for 1 year").argument("<domain>").action(renewRegistered);
+appScoped(
+  registrar
+    .command("connect")
+    .description("Point a domain you bought at an app and issue HTTPS")
+    .argument("<domain>")
+    .option("--subdomain <name>", "e.g. www (default: the root domain)"),
+).action(connectRegistered);
+
+const dns = registrar.command("dns").description("DNS records of a domain you bought");
+dns.command("list").description("List records").argument("<domain>").action(listDnsRecords);
+const recordOptions = (command: Command) => {
+  return command
+    .requiredOption("--type <type>", "A, AAAA, CNAME, MX, TXT, CAA or SRV")
+    .option("--name <name>", "Record name, empty or @ for the root")
+    .requiredOption("--value <value>")
+    .option("--ttl <seconds>", "TTL", "900")
+    .option("--prio <n>", "Priority for MX and SRV");
+};
+recordOptions(dns.command("add").description("Add a record").argument("<domain>")).action(addDnsRecord);
+recordOptions(dns.command("remove").description("Remove a record").argument("<domain>")).action(removeDnsRecord);
 
 const apps = program.command("apps").description("Manage the apps in a project (2 per project)");
 scoped(apps.command("list").description("List apps in a project")).action(listApps);

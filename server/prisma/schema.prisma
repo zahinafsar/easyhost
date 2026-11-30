@@ -44,6 +44,23 @@ enum DomainStatus {
   FAILED
 }
 
+enum RegisteredDomainStatus {
+  ACTIVE
+  EXPIRED
+}
+
+enum DomainOrderKind {
+  REGISTER
+  RENEW
+}
+
+enum DomainOrderStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 enum DeploymentStep {
   QUEUED
   PREPARING
@@ -90,6 +107,9 @@ model User {
   subscription   Subscription?
   tokenUsages    TokenUsage[]
   billingEvents  BillingEvent[]
+  domainContact  DomainContact?
+  domains        RegisteredDomain[]
+  domainOrders   DomainOrder[]
 
   @@map("users")
 }
@@ -218,6 +238,67 @@ model AppDomain {
 
   @@index([appId])
   @@map("app_domains")
+}
+
+model DomainContact {
+  userId           String   @id
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  handle           String
+  firstName        String
+  lastName         String
+  companyName      String?
+  email            String
+  phoneCountryCode String
+  phoneNumber      String
+  street           String
+  houseNumber      String
+  zipcode          String
+  city             String
+  state            String?
+  country          String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("domain_contacts")
+}
+
+model RegisteredDomain {
+  id               String                 @id @default(cuid())
+  userId           String
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String                 @unique
+  status           RegisteredDomainStatus @default(ACTIVE)
+  providerDomainId Int
+  dnsReady         Boolean                @default(false)
+  expiresAt        DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  orders           DomainOrder[]
+
+  @@index([userId])
+  @@map("registered_domains")
+}
+
+model DomainOrder {
+  id          String            @id @default(cuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        DomainOrderKind
+  status      DomainOrderStatus @default(PENDING)
+  domainName  String
+  domainId    String?
+  domain      RegisteredDomain? @relation(fields: [domainId], references: [id], onDelete: SetNull)
+  priceCents  Int
+  costCents   Int
+  paymentId   String?           @unique
+  error       String?
+  paidAt      DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("domain_orders")
 }
 
 model Deployment {

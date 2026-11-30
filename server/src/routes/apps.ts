@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { prisma } from "../lib/prisma.js";
 import { DEPLOY_BUCKET, minio } from "../lib/minio.js";
 import { containerLogs, containerName, startContainer, stopContainer } from "../lib/docker.js";
-import { appHost, appUrl, isPlatformHostname, markDomainFailed, provisionDomain, releaseDomain, resolvesToServer } from "../lib/domains.js";
+import { activateAppDomain, appHost, appUrl, isPlatformHostname, releaseDomain } from "../lib/domains.js";
 import { env } from "../lib/env.js";
 import { enqueueDeployment, queuePosition } from "../lib/build-queue.js";
 import { deleteApp } from "../lib/delete-project.js";
@@ -127,32 +127,11 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ domain });
     }
 
-    const dns = await resolvesToServer(domain.hostname);
-    if (!dns.ok) {
-      let found = "no address";
-      if (dns.ips.length) {
-        found = dns.ips.join(", ");
-      }
-      const error = `${domain.hostname} resolves to ${found}, expected ${env.publicIp}. DNS changes can take a few minutes.`;
-      await markDomainFailed(domain.id, error);
-      return c.json({ error }, 400);
+    const result = await activateAppDomain(domain, app.slug);
+    if ("error" in result) {
+      return c.json({ error: result.error }, 400);
     }
-
-    try {
-      const ids = await provisionDomain(domain, app.slug);
-      const updated = await prisma.appDomain.update({
-        where: { id: domain.id },
-        data: { ...ids, status: "ACTIVE", error: null },
-      });
-      return c.json({ domain: updated });
-    } catch (error) {
-      let message = "Could not set up HTTPS for this domain";
-      if (error instanceof Error) {
-        message = `Could not set up HTTPS: ${error.message}`;
-      }
-      await markDomainFailed(domain.id, message);
-      return c.json({ error: message }, 400);
-    }
+    return c.json({ domain: result.domain });
   })
   .delete("/:id/domains/:domainId", async (c) => {
     const app = await findProjectApp(c.get("projectId"), c.req.param("id"));

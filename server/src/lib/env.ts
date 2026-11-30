@@ -20,6 +20,10 @@ const REQUIRED = [
   "LEMONSQUEEZY_STORE_ID",
   "LEMONSQUEEZY_VARIANT_ID",
   "LEMONSQUEEZY_WEBHOOK_SECRET",
+  "LEMONSQUEEZY_DOMAIN_VARIANT_ID",
+  "OPENPROVIDER_API_URL",
+  "OPENPROVIDER_USERNAME",
+  "OPENPROVIDER_PASSWORD",
   "GCP_PROJECT_ID",
   "GCB_BUCKET",
   "GCP_SERVICE_ACCOUNT_KEY",
@@ -96,6 +100,11 @@ if (registryUrl.protocol !== "https:" || registryUrl.pathname !== "/") {
   throw new Error("Environment variable REGISTRY_URL must be an https origin like https://registry.reverhost.com");
 }
 
+const openproviderUrl = url("OPENPROVIDER_API_URL");
+if (!["http:", "https:"].includes(openproviderUrl.protocol) || !/\/v1(beta)?$/.test(openproviderUrl.pathname.replace(/\/$/, ""))) {
+  throw new Error("Environment variable OPENPROVIDER_API_URL must be the Openprovider API base URL ending in /v1 or /v1beta");
+}
+
 const readNpm = () => {
   if (process.env.NODE_ENV !== "production") {
     return null;
@@ -139,6 +148,12 @@ export const env = {
     storeId: String(integer("LEMONSQUEEZY_STORE_ID")),
     variantId: String(integer("LEMONSQUEEZY_VARIANT_ID")),
     webhookSecret: raw("LEMONSQUEEZY_WEBHOOK_SECRET"),
+    domainVariantId: String(integer("LEMONSQUEEZY_DOMAIN_VARIANT_ID")),
+  },
+  openprovider: {
+    apiUrl: openproviderUrl.toString().replace(/\/$/, ""),
+    username: raw("OPENPROVIDER_USERNAME"),
+    password: raw("OPENPROVIDER_PASSWORD"),
   },
   npm: readNpm(),
   gcp: {

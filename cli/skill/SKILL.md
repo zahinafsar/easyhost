@@ -90,6 +90,12 @@ Custom domains:
 - `domains list | add <hostname> | verify <hostname> | remove <hostname>`
 - DNS: CNAME to `<slug>.easyhost.fun`, or an A record to the IP from `domains list` for a root domain. Run `verify` after DNS is set; it issues HTTPS.
 
+Buying domains (registered through Reverhost, 1 year, paid by the user):
+- `registrar search <name>` shows availability and yearly prices. `registrar contact` saves the registrant contact (required once before buying; ask the user for their real details, never invent them).
+- `registrar buy <domain>` and `registrar renew <domain>` print a checkout link for the user to open (never pay for them). `registrar list` shows owned domains, renewal dates and failed orders.
+- `registrar connect <domain> [--subdomain www]` points a bought domain at the app and issues HTTPS. DNS is already set up, so no manual records are needed.
+- `registrar dns list | add | remove <domain> --type <A|AAAA|CNAME|MX|TXT|CAA|SRV> --name <name> --value <value> [--ttl 900] [--prio n]` edits its DNS.
+
 Storage (S3 compatible, one bucket per project, files are public by URL):
 - `storage create <name> | info | rotate-keys | ls [prefix] | upload <files...> [--prefix dir/] | download <key> [output] | rm <key> | delete --yes`
 - In app code use any S3 client with endpoint `https://storage.reverhost.com`, region `us-east-1`, `forcePathStyle: true`, and the bucket name and keys from `storage info`. Public file URL: `https://storage.reverhost.com/<bucket>/<key>`.

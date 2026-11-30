@@ -8,6 +8,7 @@ import { projectAppsWhere } from "./project-apps.js";
 import { startAiApp } from "./ai-apps.js";
 import { payments, type PaymentEvent, type ProviderSubscription } from "./payments.js";
 import { FREE, PRO, type Plan } from "./plans.js";
+import { handleDomainPayment } from "./registrar.js";
 
 const WORKER_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -282,6 +283,11 @@ const statusChangeEvent = (from: SubscriptionStatus, to: SubscriptionStatus): Bi
 
 export const handlePaymentEvent = async (event: PaymentEvent) => {
   if (event.type === "ignored") {
+    return;
+  }
+
+  if (event.type === "order.paid") {
+    await handleDomainPayment(event);
     return;
   }
 

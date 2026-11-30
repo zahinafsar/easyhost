@@ -16,6 +16,8 @@ import { adminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { tokenRoutes } from "./routes/tokens.js";
 import { billingRoutes, paymentWebhookRoutes } from "./routes/billing.js";
 import { startBillingWorker } from "./lib/billing.js";
+import { registrarRoutes } from "./routes/registrar.js";
+import { failInterruptedDomainOrders } from "./lib/registrar.js";
 import { startMetricsWorker } from "./lib/metrics.js";
 import { env } from "./lib/env.js";
 import { startBuildQueue } from "./lib/build-queue.js";
@@ -42,6 +44,7 @@ const routes = app
   .route("/ai-apps", aiAppRoutes)
   .route("/tokens", tokenRoutes)
   .route("/billing", billingRoutes)
+  .route("/registrar", registrarRoutes)
   .route("/webhooks/lemonsqueezy", paymentWebhookRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminAnalyticsRoutes);
@@ -114,5 +117,6 @@ serve({ fetch: server.fetch, port }, (info) => {
   startBuildQueue().catch((error) => console.error("Build queue failed to start", error));
   startRegistryGc();
   startBillingWorker();
+  failInterruptedDomainOrders().catch((error) => console.error("Failed to reset domain orders", error));
   startMetricsWorker();
 });

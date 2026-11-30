@@ -16,6 +16,9 @@ const TONES: Record<string, Tone> = {
   FAILED: "danger",
   STOPPED: "warning",
   PENDING: "warning",
+  PROCESSING: "info",
+  COMPLETED: "success",
+  EXPIRED: "danger",
 };
 
 const VARIANTS = {
@@ -26,7 +29,7 @@ const VARIANTS = {
   muted: "muted",
 } as const;
 
-const PULSING = new Set(["BUILDING", "DEPLOYING", "GENERATING", "QUEUED"]);
+const PULSING = new Set(["BUILDING", "DEPLOYING", "GENERATING", "QUEUED", "PROCESSING"]);
 
 export const StatusBadge = ({ status }: { status: string }) => {
   const tone = TONES[status] ?? "muted";

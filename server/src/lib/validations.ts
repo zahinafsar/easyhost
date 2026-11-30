@@ -209,3 +209,70 @@ export const aiRespondSchema = z.object({
 export const clearTableSchema = z.object({
   mode: z.enum(["truncate", "drop"], "Choose truncate or drop"),
 });
+
+const domainName = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253, "Domain is too long")
+  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$/, "Enter a domain like example.com");
+
+export const domainSearchSchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, "Enter a name to search")
+    .max(253, "Search is too long")
+    .regex(/^[a-z0-9.-]+$/, "Use letters, numbers, dots and dashes"),
+});
+
+export const domainCheckoutSchema = z.object({
+  domain: domainName,
+});
+
+export const domainContactSchema = z.object({
+  firstName: z.string().trim().min(1, "First name is required").max(100),
+  lastName: z.string().trim().min(1, "Last name is required").max(100),
+  companyName: z.string().trim().max(200).optional(),
+  email: z.email("Invalid email address"),
+  phoneCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, "Country code looks like +1"),
+  phoneNumber: z.string().trim().regex(/^[\d\s-]{5,20}$/, "Enter a valid phone number"),
+  street: z.string().trim().min(1, "Street is required").max(200),
+  houseNumber: z.string().trim().min(1, "Number is required").max(20),
+  zipcode: z.string().trim().min(1, "Postal code is required").max(20),
+  city: z.string().trim().min(1, "City is required").max(100),
+  state: z.string().trim().max(100).optional(),
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a 2-letter country code like US"),
+});
+
+const DNS_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "CAA", "SRV"] as const;
+
+export const dnsRecordSchema = z.object({
+  type: z.enum(DNS_TYPES, "Unsupported record type"),
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(253)
+    .regex(/^(@|\*|[a-z0-9_*]([a-z0-9_-]*[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9])?)*)?$/, "Use a name like www, or leave empty for the root")
+    .transform((value) => {
+      if (value === "@") {
+        return "";
+      }
+      return value;
+    }),
+  value: z.string().trim().min(1, "Value is required").max(2048),
+  ttl: z.number().int().min(300, "TTL must be at least 300").max(86400, "TTL must be at most 86400"),
+  prio: z.number().int().min(0).max(65535).optional(),
+});
+
+export const connectDomainSchema = z.object({
+  appId: z.string().min(1, "Choose an app"),
+  subdomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(63)
+    .regex(/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$/, "Use a subdomain like www, or leave empty for the root"),
+});

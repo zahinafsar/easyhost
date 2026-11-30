@@ -39,3 +39,8 @@ export const PRO: Plan = {
 };
 
 export const PLANS = [FREE, PRO];
+
+export const DOMAIN_PRICING = {
+  markupCents: 300,
+  suggestedExtensions: ["com", "net", "org", "io", "dev", "app", "co", "xyz"],
+};

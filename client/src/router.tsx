@@ -30,6 +30,7 @@ import { AdminProjectPage } from "@/pages/admin-project";
 import { AdminAuditPage } from "@/pages/admin-audit";
 import { AdminCleanupPage } from "@/pages/admin-cleanup";
 import { SubscriptionPage } from "@/pages/subscription";
+import { DomainsPage } from "@/pages/domains";
 
 export const router = createBrowserRouter([
   {
@@ -73,6 +74,7 @@ export const router = createBrowserRouter([
       { path: "/builder", element: <BuilderPage /> },
       { path: "/builder/:id", element: <BuilderAppPage /> },
       { path: "/subscription", element: <SubscriptionPage /> },
+      { path: "/domains", element: <DomainsPage /> },
       { path: "/members", element: <MembersPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "/invite/:token", element: <InvitePage /> },

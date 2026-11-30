@@ -75,9 +75,32 @@ const toSubscription = (data: LsSubscription): ProviderSubscription | null => {
   };
 };
 
+type LsOrderAttributes = {
+  store_id?: number;
+  status?: string;
+  currency?: string;
+  total?: number;
+  first_order_item?: { variant_id?: number } | null;
+};
+
 type LsWebhook = {
   meta?: { event_name?: string; custom_data?: Record<string, string> };
-  data?: LsSubscription & { attributes?: { subscription_id?: number; billing_reason?: string; status?: string } };
+  data?: LsSubscription & { attributes?: { subscription_id?: number; billing_reason?: string; status?: string } & LsOrderAttributes };
+};
+
+const parseOrder = (body: LsWebhook): PaymentEvent => {
+  const domainOrderId = body.meta?.custom_data?.domain_order_id;
+  const attrs = body.data?.attributes;
+  if (!domainOrderId || !attrs || !body.data?.id) {
+    return { type: "ignored" };
+  }
+  if (String(attrs.store_id) !== env.lemonSqueezy.storeId || String(attrs.first_order_item?.variant_id) !== env.lemonSqueezy.domainVariantId) {
+    return { type: "ignored" };
+  }
+  if (attrs.status !== "paid" || attrs.currency !== "USD" || typeof attrs.total !== "number") {
+    return { type: "ignored" };
+  }
+  return { type: "order.paid", domainOrderId, paymentId: String(body.data.id), amountCents: attrs.total };
 };
 
 const parseWebhook = (rawBody: string, headers: Record<string, string | undefined>): PaymentEvent | null => {
@@ -93,6 +116,9 @@ const parseWebhook = (rawBody: string, headers: Record<string, string | undefine
   const eventName = body.meta?.event_name ?? headers["x-event-name"] ?? "";
   const data = body.data ?? {};
 
+  if (eventName === "order_created") {
+    return parseOrder(body);
+  }
   if (eventName === "subscription_payment_success") {
     const subscriptionId = data.attributes?.subscription_id;
     if (!subscriptionId || data.attributes?.billing_reason !== "renewal" || data.attributes?.status !== "paid") {
@@ -144,6 +170,37 @@ export const lemonSqueezyProvider: PaymentProvider = {
     });
     if (error || !data) {
       console.error("Lemon Squeezy createCheckout failed", error);
+      return null;
+    }
+    return { url: data.data.attributes.url };
+  },
+  createDomainCheckout: async (user, order, redirectUrl) => {
+    const { data, error } = await createCheckout(env.lemonSqueezy.storeId, env.lemonSqueezy.domainVariantId, {
+      testMode: !env.isProduction,
+      customPrice: order.amountCents,
+      productOptions: {
+        name: order.name,
+        description: order.description,
+        redirectUrl,
+        receiptButtonText: "Back to Reverhost",
+        receiptLinkUrl: `${env.appUrl}/domains`,
+        enabledVariants: [Number(env.lemonSqueezy.domainVariantId)],
+      },
+      checkoutOptions: {
+        embed: false,
+        media: false,
+        logo: true,
+      },
+      checkoutData: {
+        email: user.email,
+        custom: {
+          user_id: user.id,
+          domain_order_id: order.id,
+        },
+      },
+    });
+    if (error || !data) {
+      console.error("Lemon Squeezy domain checkout failed", error);
       return null;
     }
     return { url: data.data.attributes.url };

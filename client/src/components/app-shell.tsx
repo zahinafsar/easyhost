@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { CreditCard, Database, Globe, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Banner } from "@/components/ui/alert";
@@ -43,6 +43,9 @@ const sectionLabel = (pathname: string) => {
   if (pathname.startsWith("/subscription")) {
     return "Subscription";
   }
+  if (pathname.startsWith("/domains")) {
+    return "Domains";
+  }
   if (pathname.startsWith("/invite")) {
     return "Invite";
   }
@@ -80,6 +83,9 @@ const SidebarBody = ({
             {item.label}
           </NavItem>
         ))}
+        <NavItem to="/domains" icon={Globe} onClick={onNavigate}>
+          Domains
+        </NavItem>
         <NavItem to="/subscription" icon={CreditCard} onClick={onNavigate}>
           Subscription
         </NavItem>
