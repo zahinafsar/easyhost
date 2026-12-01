@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { initializePaddle, type Paddle, type PaddleEventData } from "@paddle/paddle-js";
 
-export type PaddleConfig = { environment: "sandbox" | "production"; clientToken: string };
+export type PaddleConfig = { environment: "sandbox" | "production"; clientToken: string; customerId: string | null };
 
 export const usePaddle = (config: PaddleConfig | undefined, onEvent: (event: PaddleEventData) => void) => {
   const [paddle, setPaddle] = useState<Paddle>();
@@ -16,9 +16,14 @@ export const usePaddle = (config: PaddleConfig | undefined, onEvent: (event: Pad
       return;
     }
     let active = true;
+    let pwCustomer: { id: string } | undefined;
+    if (config.customerId) {
+      pwCustomer = { id: config.customerId };
+    }
     initializePaddle({
       environment: config.environment,
       token: config.clientToken,
+      pwCustomer,
       eventCallback: (event) => onEventRef.current(event),
     }).then((instance) => {
       if (active && instance) {
@@ -28,7 +33,7 @@ export const usePaddle = (config: PaddleConfig | undefined, onEvent: (event: Pad
     return () => {
       active = false;
     };
-  }, [config?.environment, config?.clientToken]);
+  }, [config?.environment, config?.clientToken, config?.customerId]);
 
   return paddle;
 };

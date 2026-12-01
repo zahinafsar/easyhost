@@ -97,9 +97,10 @@ model User {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  tokenBalance    Int     @default(0)
-  freeAiAppUsed   Boolean @default(false)
-  freeAiBuildUsed Boolean @default(false)
+  tokenBalance      Int     @default(0)
+  freeAiAppUsed     Boolean @default(false)
+  freeAiBuildUsed   Boolean @default(false)
+  billingCustomerId String?
 
   apps           App[]
   projectMembers ProjectMember[]

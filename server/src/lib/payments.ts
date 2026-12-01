@@ -7,28 +7,30 @@ export type ProviderSubscription = {
   renewsAt: Date | null;
   endsAt: Date | null;
   portalUrl: string | null;
+  customerId: string | null;
 };
 
 export type PaymentEvent =
   | { type: "subscription.created"; userId: string | null; subscription: ProviderSubscription }
   | { type: "subscription.updated"; subscription: ProviderSubscription }
   | { type: "subscription.renewed"; providerSubscriptionId: string; paymentId: string }
-  | { type: "tokens.paid"; purchaseId: string; transactionId: string; amountCents: number }
+  | { type: "tokens.paid"; purchaseId: string; transactionId: string; amountCents: number; customerId: string | null }
   | { type: "ignored" };
 
 export type CheckoutSession = { transactionId: string; url: string };
 
-export type PaymentClientConfig = { environment: "sandbox" | "production"; clientToken: string; proPriceId: string };
+export type PaymentClientConfig = { environment: "sandbox" | "production"; clientToken: string; proPriceId: string; customerId: string | null };
 
 export type PaymentProvider = {
   name: string;
-  clientConfig: () => PaymentClientConfig;
+  clientConfig: (customerId: string | null) => PaymentClientConfig;
   createSubscriptionCheckout: (user: { id: string; email: string }) => Promise<CheckoutSession | null>;
   createTokenCheckout: (user: { id: string; email: string }, purchase: { id: string; tokens: number; amountCents: number }) => Promise<CheckoutSession | null>;
   fetchSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   cancelSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   resumeSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   parseWebhook: (rawBody: string, headers: Record<string, string | undefined>) => PaymentEvent | null;
+  isWebhookSource: (ip: string | null) => Promise<boolean>;
 };
 
 export const payments: PaymentProvider = paddleProvider;

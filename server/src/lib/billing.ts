@@ -166,7 +166,7 @@ export const billingOverview = async (userId: string, country: string | null) =>
   const [subscription, projects, account] = await Promise.all([
     prisma.subscription.findUnique({ where: { userId } }),
     ownedProjects(userId),
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tokenBalance: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tokenBalance: true, billingCustomerId: true } }),
   ]);
   let plan = FREE;
   if (isSubscriptionActive(subscription)) {
@@ -212,7 +212,7 @@ export const billingOverview = async (userId: string, country: string | null) =>
       endsAt: subscription.endsAt,
     },
     tokenBalance: account.tokenBalance,
-    checkout: { ...payments.clientConfig(), country },
+    checkout: { ...payments.clientConfig(account.billingCustomerId), country },
     projects: items,
   };
 };
@@ -247,7 +247,14 @@ export const tokenPurchaseStatus = (userId: string, purchaseId: string) => {
   return prisma.tokenPurchase.findFirst({ where: { id: purchaseId, userId }, select: { id: true, tokens: true, status: true } });
 };
 
-const creditTokenPurchase = async (event: { purchaseId: string; transactionId: string; amountCents: number }) => {
+const linkBillingCustomer = async (userId: string, customerId: string | null) => {
+  if (!customerId) {
+    return;
+  }
+  await prisma.user.update({ where: { id: userId }, data: { billingCustomerId: customerId } });
+};
+
+const creditTokenPurchase = async (event: { purchaseId: string; transactionId: string; amountCents: number; customerId: string | null }) => {
   const purchase = await prisma.tokenPurchase.findUnique({ where: { id: event.purchaseId } });
   if (!purchase || purchase.status === "PAID") {
     return;
@@ -256,6 +263,7 @@ const creditTokenPurchase = async (event: { purchaseId: string; transactionId: s
     console.error("[billing] token purchase mismatch", purchase.id, event.transactionId, event.amountCents);
     return;
   }
+  await linkBillingCustomer(purchase.userId, event.customerId);
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.tokenPurchase.updateMany({ where: { id: purchase.id, status: "PENDING" }, data: { status: "PAID", paidAt: new Date() } });
     if (count) {
@@ -365,6 +373,7 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       console.error("[billing] subscription for unknown user", event.userId);
       return;
     }
+    await linkBillingCustomer(user.id, event.subscription.customerId);
     const existing = await prisma.subscription.findUnique({ where: { providerSubscriptionId: event.subscription.providerSubscriptionId } });
     if (existing) {
       return;
@@ -387,6 +396,7 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       return;
     }
     await prisma.subscription.update({ where: { id: existing.id }, data: subscriptionData(event.subscription) });
+    await linkBillingCustomer(existing.userId, event.subscription.customerId);
     const change = statusChangeEvent(existing.status, event.subscription.status);
     if (change) {
       await recordBillingEvent({ userId: existing.userId, providerSubscriptionId: existing.providerSubscriptionId, type: change });

@@ -17,7 +17,7 @@ export const tokenRoutes = new Hono<UserEnv>()
   .get("/", async (c) => {
     const account = await prisma.user.findUniqueOrThrow({
       where: { id: c.get("user").id },
-      select: { tokenBalance: true, freeAiAppUsed: true, freeAiBuildUsed: true },
+      select: { tokenBalance: true, freeAiAppUsed: true, freeAiBuildUsed: true, billingCustomerId: true },
     });
     return c.json({
       balance: account.tokenBalance,
@@ -25,7 +25,7 @@ export const tokenRoutes = new Hono<UserEnv>()
       freeBuildAvailable: !account.freeAiBuildUsed,
       minTokensToBuild: MIN_TOKENS_TO_BUILD,
       purchase: { min: MIN_PURCHASE_TOKENS, max: MAX_PURCHASE_TOKENS, centsPerToken: TOKEN_PRICE_CENTS },
-      checkout: payments.clientConfig(),
+      checkout: payments.clientConfig(account.billingCustomerId),
     });
   })
   .post("/checkout", validate("json", tokenCheckoutSchema), async (c) => {

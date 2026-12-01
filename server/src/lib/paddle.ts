@@ -4,6 +4,8 @@ import { env } from "./env.js";
 import type { PaymentEvent, PaymentProvider, ProviderSubscription } from "./payments.js";
 
 const SIGNATURE_MAX_AGE_SECONDS = 300;
+const WEBHOOK_IPS_TTL_MS = 60 * 60 * 1000;
+const WEBHOOK_IPS_RETRY_MS = 60 * 1000;
 
 let apiBase = "https://sandbox-api.paddle.com";
 if (env.paddle.environment === "production") {
@@ -29,6 +31,54 @@ const paddleRequest = async <T>(path: string, init: { method?: string; body?: un
   }
   const json = (await response.json()) as { data: T };
   return json.data;
+};
+
+let webhookIps: Set<string> | null = null;
+let webhookIpsFetchedAt = 0;
+let webhookIpsAttemptedAt = 0;
+
+const refreshWebhookIps = async () => {
+  webhookIpsAttemptedAt = Date.now();
+  try {
+    const response = await fetch(`${apiBase}/ips`);
+    if (!response.ok) {
+      console.error("[paddle] webhook IP list fetch failed", response.status);
+      return;
+    }
+    const json = (await response.json()) as { data?: { ipv4_cidrs?: unknown } };
+    const cidrs = json.data?.ipv4_cidrs;
+    if (!Array.isArray(cidrs) || !cidrs.length) {
+      console.error("[paddle] webhook IP list is empty");
+      return;
+    }
+    const ips = new Set<string>();
+    for (const cidr of cidrs) {
+      if (typeof cidr !== "string" || !cidr.endsWith("/32")) {
+        console.error("[paddle] unexpected webhook CIDR", cidr);
+        return;
+      }
+      ips.add(cidr.slice(0, -3));
+    }
+    webhookIps = ips;
+    webhookIpsFetchedAt = Date.now();
+  } catch (error) {
+    console.error("[paddle] webhook IP list fetch failed", error);
+  }
+};
+
+const isWebhookSource = async (ip: string | null) => {
+  if (!ip) {
+    return false;
+  }
+  const now = Date.now();
+  const stale = now - webhookIpsFetchedAt > WEBHOOK_IPS_TTL_MS;
+  if (stale && now - webhookIpsAttemptedAt > WEBHOOK_IPS_RETRY_MS) {
+    await refreshWebhookIps();
+  }
+  if (!webhookIps) {
+    return false;
+  }
+  return webhookIps.has(ip.replace(/^::ffff:/, ""));
 };
 
 const verifySignature = (rawBody: string, header: string | undefined) => {
@@ -109,6 +159,7 @@ const toSubscription = (data: PaddleSubscription, portalUrl: string | null): Pro
     renewsAt: toDate(data.next_billed_at),
     endsAt,
     portalUrl,
+    customerId: data.customer_id ?? null,
   };
 };
 
@@ -117,6 +168,7 @@ type PaddleTransaction = {
   status?: string;
   origin?: string;
   subscription_id?: string | null;
+  customer_id?: string | null;
   currency_code?: string;
   custom_data?: Record<string, unknown> | null;
   items?: { price?: { product_id?: string; unit_price?: { amount?: string; currency_code?: string } } }[];
@@ -155,6 +207,7 @@ const parseWebhook = (rawBody: string, headers: Record<string, string | undefine
       purchaseId,
       transactionId: data.id,
       amountCents: Number(data.items?.[0]?.price?.unit_price?.amount ?? 0),
+      customerId: data.customer_id ?? null,
     };
   }
 
@@ -193,11 +246,12 @@ const checkoutUrl = (transaction: { id?: string; checkout?: { url?: string | nul
 
 export const paddleProvider: PaymentProvider = {
   name: "paddle",
-  clientConfig: () => {
+  clientConfig: (customerId) => {
     return {
       environment: env.paddle.environment,
       clientToken: env.paddle.clientToken,
       proPriceId: env.paddle.proPriceId,
+      customerId,
     };
   },
   createSubscriptionCheckout: async (user) => {
@@ -265,4 +319,5 @@ export const paddleProvider: PaymentProvider = {
     return toSubscription(data, null);
   },
   parseWebhook,
+  isWebhookSource,
 };

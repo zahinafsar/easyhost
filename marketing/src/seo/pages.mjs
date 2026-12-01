@@ -559,7 +559,7 @@ const pricingPage = (limits) => {
     title: "Reverhost Pricing: $0 With Published Limits",
     description: `Reverhost is free for ${limits.projects} projects with ${limits.apps} apps each, Postgres and S3 storage. Pro is $${limits.proPrice} a month for ${limits.proProjects} projects, more database and storage, and AI tokens.`,
     h1: "Pricing and limits",
-    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Pro costs $${limits.proPrice} a month and adds more projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project, and monthly AI tokens.`,
+    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Pro costs $${limits.proPrice} a month and adds more projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project.`,
     crumbs: [HOME, { name: "Pricing", path: "/pricing" }],
     body: `## Plans
 
@@ -1145,7 +1145,7 @@ const indexPages = (pages) => {
     hub("/migrate", "Migrate to Reverhost From Other Hosts | Reverhost", "Move an app to Reverhost from Vercel, Render, Railway, Netlify, Fly.io, Heroku or Koyeb, along with your Postgres database and S3 files.", "Migrate to Reverhost", "Guides for moving your app and data.", `## Move your app\n\n${migrateLinks}\n\n## Move your data\n\n- [Postgres](/migrate/postgres)\n- [S3 files](/migrate/storage)`),
     hub("/alternatives", "Free Alternatives to Popular Hosting Platforms | Reverhost", "Honest comparisons between Reverhost and Vercel, Render, Railway, Netlify, Fly.io, Heroku and Koyeb, including what you give up by switching.", "Alternatives", "Honest comparisons, including when the other platform is the better choice.", `## Compare\n\n${competitorLinks}`),
     hub("/docs/cli", "ezhst CLI Reference: Every Command | Reverhost", "Reference for every ezhst command: account, deploy, env, build, domains, storage, database and members, with usage and JSON output notes.", "CLI reference", "One page per `ezhst` command. The [main docs](/docs) cover the same commands on a single page.", cliGroups),
-    hub("/products", "Reverhost Products: Hosting, Postgres, Storage, Domains", "On Reverhost: free app hosting in any language, Postgres, S3 storage, custom domains, team members, a CLI, an agent skill and an AI app builder.", "Products", "Hosting is free within the [published limits](/pricing). Pro adds more projects and monthly AI tokens.", `## All products\n\n${productLinks}`),
+    hub("/products", "Reverhost Products: Hosting, Postgres, Storage, Domains", "On Reverhost: free app hosting in any language, Postgres, S3 storage, custom domains, team members, a CLI, an agent skill and an AI app builder.", "Products", "Hosting is free within the [published limits](/pricing). Pro adds more projects, database and storage.", `## All products\n\n${productLinks}`),
   ];
 };
 
@@ -1258,7 +1258,7 @@ If a project breaks these terms in a smaller way or puts the platform at risk by
 
 ## Pro subscription
 
-Pro is billed monthly until you cancel. You can cancel at any time from the Subscription page, and Pro stays active until the end of the paid period. Payments already made are not refundable, except where the law requires it. AI tokens come with Pro, are topped up each month and have no cash value.
+Pro is billed monthly until you cancel. You can cancel at any time from the Subscription page, and Pro stays active until the end of the paid period. Payments already made are not refundable, except where the law requires it. AI tokens are bought separately as one-time purchases and have no cash value.
 
 ## Availability
 

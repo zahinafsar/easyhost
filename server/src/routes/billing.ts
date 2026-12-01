@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { billingOverview, billingPortalUrl, cancelSubscription, handlePaymentEvent, resumeSubscription, startCheckout } from "../lib/billing.js";
 import { payments } from "../lib/payments.js";
 import { requireUser } from "../middleware/require-user.js";
@@ -50,7 +51,24 @@ export const billingRoutes = new Hono<UserEnv>()
     return c.json({ url });
   });
 
+const webhookSourceIp = (c: Parameters<typeof getConnInfo>[0]) => {
+  const cloudflare = c.req.header("cf-connecting-ip")?.trim();
+  if (cloudflare) {
+    return cloudflare;
+  }
+  const forwarded = c.req.header("x-forwarded-for")?.split(",").map((part) => part.trim()).filter(Boolean);
+  if (forwarded?.length) {
+    return forwarded[forwarded.length - 1];
+  }
+  return getConnInfo(c).remote.address ?? null;
+};
+
 export const paymentWebhookRoutes = new Hono().post("/", async (c) => {
+  const ip = webhookSourceIp(c);
+  if (!(await payments.isWebhookSource(ip))) {
+    console.error("[payments webhook] rejected source", ip);
+    return c.json({ error: "Forbidden" }, 403);
+  }
   const raw = await c.req.text();
   const event = payments.parseWebhook(raw, {
     "paddle-signature": c.req.header("paddle-signature"),
