@@ -16,10 +16,12 @@ const REQUIRED = [
   "APPS_PROTOCOL",
   "PUBLIC_IP",
   "GOOGLE_GENERATIVE_AI_API_KEY",
-  "LEMONSQUEEZY_API_KEY",
-  "LEMONSQUEEZY_STORE_ID",
-  "LEMONSQUEEZY_VARIANT_ID",
-  "LEMONSQUEEZY_WEBHOOK_SECRET",
+  "PADDLE_ENVIRONMENT",
+  "PADDLE_API_KEY",
+  "PADDLE_CLIENT_TOKEN",
+  "PADDLE_WEBHOOK_SECRET",
+  "PADDLE_PRO_PRICE_ID",
+  "PADDLE_TOKENS_PRODUCT_ID",
   "GCP_PROJECT_ID",
   "GCB_BUCKET",
   "GCP_SERVICE_ACCOUNT_KEY",
@@ -111,6 +113,30 @@ const readNpm = () => {
   };
 };
 
+const matching = (name: EnvName, pattern: RegExp, hint: string) => {
+  const value = raw(name).trim();
+  if (!pattern.test(value)) {
+    throw new Error(`Environment variable ${name} must be ${hint}`);
+  }
+  return value;
+};
+
+const readPaddle = () => {
+  const environment = oneOf("PADDLE_ENVIRONMENT", ["sandbox", "production"] as const);
+  let tokenPrefix = "test_";
+  if (environment === "production") {
+    tokenPrefix = "live_";
+  }
+  return {
+    environment,
+    apiKey: raw("PADDLE_API_KEY").trim(),
+    clientToken: matching("PADDLE_CLIENT_TOKEN", new RegExp(`^${tokenPrefix}[A-Za-z0-9]+$`), `a ${environment} client-side token starting with ${tokenPrefix}`),
+    webhookSecret: raw("PADDLE_WEBHOOK_SECRET").trim(),
+    proPriceId: matching("PADDLE_PRO_PRICE_ID", /^pri_[a-z\d]{26}$/, "a Paddle price ID like pri_..."),
+    tokensProductId: matching("PADDLE_TOKENS_PRODUCT_ID", /^pro_[a-z\d]{26}$/, "a Paddle product ID like pro_..."),
+  };
+};
+
 export const env = {
   isProduction: process.env.NODE_ENV === "production",
   jwtSecret: raw("JWT_SECRET"),
@@ -134,12 +160,7 @@ export const env = {
   appsProtocol: oneOf("APPS_PROTOCOL", ["http", "https"] as const),
   publicIp: raw("PUBLIC_IP"),
   googleAiApiKey: raw("GOOGLE_GENERATIVE_AI_API_KEY"),
-  lemonSqueezy: {
-    apiKey: raw("LEMONSQUEEZY_API_KEY"),
-    storeId: String(integer("LEMONSQUEEZY_STORE_ID")),
-    variantId: String(integer("LEMONSQUEEZY_VARIANT_ID")),
-    webhookSecret: raw("LEMONSQUEEZY_WEBHOOK_SECRET"),
-  },
+  paddle: readPaddle(),
   npm: readNpm(),
   gcp: {
     projectId: raw("GCP_PROJECT_ID"),

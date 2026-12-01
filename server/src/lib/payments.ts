@@ -1,5 +1,5 @@
 import type { SubscriptionStatus } from "@prisma/client";
-import { lemonSqueezyProvider } from "./lemonsqueezy.js";
+import { paddleProvider } from "./paddle.js";
 
 export type ProviderSubscription = {
   providerSubscriptionId: string;
@@ -13,14 +13,22 @@ export type PaymentEvent =
   | { type: "subscription.created"; userId: string | null; subscription: ProviderSubscription }
   | { type: "subscription.updated"; subscription: ProviderSubscription }
   | { type: "subscription.renewed"; providerSubscriptionId: string; paymentId: string }
-  | { type: "subscription.payment_failed"; providerSubscriptionId: string }
+  | { type: "tokens.paid"; purchaseId: string; transactionId: string; amountCents: number }
   | { type: "ignored" };
+
+export type CheckoutSession = { transactionId: string; url: string };
+
+export type PaymentClientConfig = { environment: "sandbox" | "production"; clientToken: string; proPriceId: string };
 
 export type PaymentProvider = {
   name: string;
-  createSubscriptionCheckout: (user: { id: string; email: string }, redirectUrl: string) => Promise<{ url: string } | null>;
+  clientConfig: () => PaymentClientConfig;
+  createSubscriptionCheckout: (user: { id: string; email: string }) => Promise<CheckoutSession | null>;
+  createTokenCheckout: (user: { id: string; email: string }, purchase: { id: string; tokens: number; amountCents: number }) => Promise<CheckoutSession | null>;
   fetchSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
+  cancelSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
+  resumeSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   parseWebhook: (rawBody: string, headers: Record<string, string | undefined>) => PaymentEvent | null;
 };
 
-export const payments: PaymentProvider = lemonSqueezyProvider;
+export const payments: PaymentProvider = paddleProvider;

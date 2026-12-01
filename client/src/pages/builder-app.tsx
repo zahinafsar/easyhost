@@ -1174,7 +1174,7 @@ export const BuilderAppPage = () => {
                     {tokens.data.balance.toLocaleString("en-US")} tokens left
                   </Text>
                 )}
-                <Link to="/subscription" variant="muted" className="text-xs">
+                <Link to="/tokens" variant="muted" className="text-xs">
                   Get more tokens
                 </Link>
               </HStack>

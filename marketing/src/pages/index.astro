@@ -42,7 +42,7 @@ const register = "https://app.reverhost.com/register";
 const faqs = [
   {
     q: "Is Reverhost really free?",
-    a: `Yes, for hosting. Reverhost hosting costs $0 per month and signing up does not need a credit card. It is included within fixed <a href="#limits">limits</a>: ${limits.projects} projects, and per project ${limits.apps} apps, a ${limits.dbMb} MB Postgres database and a ${limits.storageMb} MB storage bucket. The AI Builder gives each account its first AI app and first build free. Pro ($${limits.proPrice} a month) adds ${limits.proProjects} projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project, and ${limits.proTokens} AI tokens a month (see <a href="/pricing">pricing</a>).`,
+    a: `Yes, for hosting. Reverhost hosting costs $0 per month and signing up does not need a credit card. It is included within fixed <a href="#limits">limits</a>: ${limits.projects} projects, and per project ${limits.apps} apps, a ${limits.dbMb} MB Postgres database and a ${limits.storageMb} MB storage bucket. The AI Builder gives each account its first AI app and first build free. Pro ($${limits.proPrice} a month) adds ${limits.proProjects} projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project. AI tokens are bought separately, any amount you choose (see <a href="/pricing">pricing</a>).`,
   },
   {
     q: "What can I host on Reverhost?",
@@ -421,7 +421,7 @@ if (!goTemplate) {
             tag="More projects"
             highlight
             description="For shipping more apps and building with AI."
-            features={[`${limits.proProjects} projects`, `${limits.apps} apps per project`, `${limits.proDbMb} MB Postgres per project`, `${limits.proStorageMb} MB storage per project`, `${limits.projectMembers} team members per project`, `${limits.proTokens} AI Builder tokens every month`]}
+            features={[`${limits.proProjects} projects`, `${limits.apps} apps per project`, `${limits.proDbMb} MB Postgres per project`, `${limits.proStorageMb} MB storage per project`, `${limits.projectMembers} team members per project`]}
             cta={{ label: "Get Pro", href: register }}
           />
         </Grid>

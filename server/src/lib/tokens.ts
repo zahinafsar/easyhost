@@ -12,6 +12,12 @@ const TOKEN_USD = 0.01;
 
 export const MIN_TOKENS_TO_BUILD = 20;
 
+export const TOKEN_PRICE_CENTS = Math.round(TOKEN_USD * 100);
+export const MIN_PURCHASE_TOKENS = 500;
+export const MAX_PURCHASE_TOKENS = 50_000;
+
+export const purchaseCents = (tokens: number) => tokens * TOKEN_PRICE_CENTS;
+
 export type UsageTotals = { input: number; cachedInput: number; output: number };
 
 export const emptyUsage = (): UsageTotals => {
@@ -52,7 +58,7 @@ export const billingForRun = async (userId: string): Promise<RunBilling | null> 
   return { userId, free: false, balance: account.tokenBalance };
 };
 
-export const OUT_OF_TOKENS = "You are out of tokens. Upgrade to Pro on the Subscription page for 500 tokens every month.";
+export const OUT_OF_TOKENS = "You are out of tokens. Buy more on the AI Tokens page.";
 
 export const markFreeBuildUsed = (userId: string) => {
   return prisma.user.updateMany({ where: { id: userId, freeAiBuildUsed: false }, data: { freeAiBuildUsed: true } });

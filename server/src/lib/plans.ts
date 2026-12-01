@@ -10,7 +10,6 @@ export type Plan = {
   apps: number;
   dbBytes: number;
   storageBytes: number;
-  monthlyTokens: number;
   buildsPerDay: number;
 };
 
@@ -22,7 +21,6 @@ export const FREE: Plan = {
   apps: 2,
   dbBytes: 128 * MB,
   storageBytes: 256 * MB,
-  monthlyTokens: 0,
   buildsPerDay: 10,
 };
 
@@ -34,7 +32,6 @@ export const PRO: Plan = {
   apps: 2,
   dbBytes: 256 * MB,
   storageBytes: 512 * MB,
-  monthlyTokens: 500,
   buildsPerDay: 50,
 };
 

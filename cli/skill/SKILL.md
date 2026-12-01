@@ -110,7 +110,7 @@ Account:
 - "This app is paused" or "This database is over its size limit": the project is over its plan, so its apps are stopped. Free space (drop tables or delete files) or, for paused projects, upgrade to Pro.
 
 Billing:
-- `billing` shows the plan, limits and usage per project. `billing upgrade` prints a Pro checkout link for the user to open (never pay for them). `billing portal` prints the link to manage or cancel.
+- `billing` shows the plan, limits and usage per project. `billing upgrade` prints a Pro checkout link for the user to open (never pay for them). `billing tokens <amount>` prints a checkout link to buy AI tokens (never pay for them). `billing cancel` cancels Pro at the end of the period and `billing resume` undoes it (only when the user asks). `billing portal` prints the link to manage payment details and invoices.
 
 ## Limits
 

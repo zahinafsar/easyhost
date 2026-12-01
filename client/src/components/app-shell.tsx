@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Coins, CreditCard, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Banner } from "@/components/ui/alert";
@@ -43,6 +43,9 @@ const sectionLabel = (pathname: string) => {
   if (pathname.startsWith("/subscription")) {
     return "Subscription";
   }
+  if (pathname.startsWith("/tokens")) {
+    return "AI Tokens";
+  }
   if (pathname.startsWith("/invite")) {
     return "Invite";
   }
@@ -82,6 +85,9 @@ const SidebarBody = ({
         ))}
         <NavItem to="/subscription" icon={CreditCard} onClick={onNavigate}>
           Subscription
+        </NavItem>
+        <NavItem to="/tokens" icon={Coins} onClick={onNavigate}>
+          AI Tokens
         </NavItem>
         {user.role === "ADMIN" && !user.impersonatorId && (
           <NavItem to="/admin" icon={ShieldCheck} onClick={onNavigate}>

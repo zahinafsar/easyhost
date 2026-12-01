@@ -42,7 +42,7 @@ const routes = app
   .route("/ai-apps", aiAppRoutes)
   .route("/tokens", tokenRoutes)
   .route("/billing", billingRoutes)
-  .route("/webhooks/lemonsqueezy", paymentWebhookRoutes)
+  .route("/webhooks/paddle", paymentWebhookRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminAnalyticsRoutes);
 

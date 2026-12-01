@@ -78,7 +78,7 @@ export const BuilderPage = () => {
               {used} / {limit} apps
             </Text>
             <Button asChild variant="secondary">
-              <Link to="/subscription" variant="plain">
+              <Link to="/tokens" variant="plain">
                 <Coins />
                 {tokens.data?.balance.toLocaleString("en-US") ?? 0} tokens
               </Link>
@@ -97,11 +97,11 @@ export const BuilderPage = () => {
             icon={Sparkles}
             action={
               <Button asChild size="sm">
-                <Link to="/subscription" variant="plain">Upgrade</Link>
+                <Link to="/tokens" variant="plain">Buy tokens</Link>
               </Button>
             }
           >
-            Your free AI app is used. Upgrade to Pro for 500 tokens every month.
+            Your free AI app is used. Buy AI tokens to keep building.
           </Alert>
         )}
         <Table framed>

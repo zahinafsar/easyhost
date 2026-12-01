@@ -167,6 +167,7 @@ const BANNED_CHARACTERS = new RegExp("[\\u2014\\u2190-\\u21ff]");
 const root = process.cwd();
 const limitsFile = path.join(root, "..", "server", "src", "lib", "limits.ts");
 const plansFile = path.join(root, "..", "server", "src", "lib", "plans.ts");
+const tokensFile = path.join(root, "..", "server", "src", "lib", "tokens.ts");
 const templatesFile = path.join(root, "..", "server", "src", "lib", "dockerfile-templates.ts");
 
 export const readTemplates = () => {
@@ -225,7 +226,17 @@ export const readLimits = () => {
   limits.proDbMb = pick(pro, /dbBytes:\s*(\d+)\s*\*\s*MB/, "PRO.dbBytes");
   limits.proStorageMb = pick(pro, /storageBytes:\s*(\d+)\s*\*\s*MB/, "PRO.storageBytes");
   limits.proPrice = pick(pro, /price:\s*(\d+)/, "PRO.price");
-  limits.proTokens = pick(pro, /monthlyTokens:\s*(\d+)/, "PRO.monthlyTokens");
+  const tokens = readFileSync(tokensFile, "utf8");
+  const tokenConst = (name) => {
+    const match = new RegExp(`const ${name} = ([\\d._]+);`).exec(tokens);
+    if (!match) {
+      throw new Error(`${tokensFile} does not define ${name}`);
+    }
+    return Number(match[1].replaceAll("_", ""));
+  };
+  limits.tokenUsd = tokenConst("TOKEN_USD");
+  limits.minTokenPurchase = tokenConst("MIN_PURCHASE_TOKENS");
+  limits.maxTokenPurchase = tokenConst("MAX_PURCHASE_TOKENS");
   limits.buildsPerDay = pick(free, /buildsPerDay:\s*(\d+)/, "FREE.buildsPerDay");
   limits.proBuildsPerDay = pick(pro, /buildsPerDay:\s*(\d+)/, "PRO.buildsPerDay");
   return limits;

@@ -58,7 +58,7 @@ App env is passed to builds as a BuildKit secret, never as build args. Builds in
 
 ## AI apps
 
-The user chats with a Gemini agent in the dashboard. The agent reads and edits files stored in MinIO, and changes are pushed into a running container that hot reloads, so the preview updates live. For bigger requests it first asks questions, proposes a plan and lets the user pick a theme. Database and storage are created only when the agent first needs them. Each user gets one free app and build, then usage is charged from a token balance bought through Lemon Squeezy.
+The user chats with a Gemini agent in the dashboard. The agent reads and edits files stored in MinIO, and changes are pushed into a running container that hot reloads, so the preview updates live. For bigger requests it first asks questions, proposes a plan and lets the user pick a theme. Database and storage are created only when the agent first needs them. Each user gets one free app and build, then usage is charged from a token balance bought through Paddle.
 
 ## Data
 

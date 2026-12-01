@@ -1,6 +1,5 @@
 import type { App, BillingEventType, Subscription, SubscriptionStatus } from "@prisma/client";
 import { prisma } from "./prisma.js";
-import { env } from "./env.js";
 import { containerName, startContainer, stopContainer } from "./docker.js";
 import { bucketSize, setBucketQuota } from "./minio.js";
 import { databaseSizes, setRoleLogin } from "./userdb.js";
@@ -8,6 +7,7 @@ import { projectAppsWhere } from "./project-apps.js";
 import { startAiApp } from "./ai-apps.js";
 import { payments, type PaymentEvent, type ProviderSubscription } from "./payments.js";
 import { FREE, PRO, type Plan } from "./plans.js";
+import { MAX_PURCHASE_TOKENS, MIN_PURCHASE_TOKENS, purchaseCents } from "./tokens.js";
 
 const WORKER_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -162,7 +162,7 @@ export const enforceProject = async (projectId: string, options: EnforceOptions)
   }
 };
 
-export const billingOverview = async (userId: string) => {
+export const billingOverview = async (userId: string, country: string | null) => {
   const [subscription, projects, account] = await Promise.all([
     prisma.subscription.findUnique({ where: { userId } }),
     ownedProjects(userId),
@@ -212,6 +212,7 @@ export const billingOverview = async (userId: string) => {
       endsAt: subscription.endsAt,
     },
     tokenBalance: account.tokenBalance,
+    checkout: { ...payments.clientConfig(), country },
     projects: items,
   };
 };
@@ -221,11 +222,46 @@ export const startCheckout = async (user: { id: string; email: string }) => {
   if (isSubscriptionActive(subscription) || subscription?.status === "PAST_DUE") {
     return { error: "You already have a subscription. Use Manage billing to change it." } as const;
   }
-  const checkout = await payments.createSubscriptionCheckout(user, `${env.appUrl}/subscription`);
+  const checkout = await payments.createSubscriptionCheckout(user);
   if (!checkout) {
     return { error: "Could not start checkout. Try again." } as const;
   }
-  return { url: checkout.url } as const;
+  return checkout;
+};
+
+export const startTokenCheckout = async (user: { id: string; email: string }, tokens: number) => {
+  if (!Number.isInteger(tokens) || tokens < MIN_PURCHASE_TOKENS || tokens > MAX_PURCHASE_TOKENS) {
+    return { error: `Choose between ${MIN_PURCHASE_TOKENS} and ${MAX_PURCHASE_TOKENS} tokens.` } as const;
+  }
+  const purchase = await prisma.tokenPurchase.create({ data: { userId: user.id, tokens, amountCents: purchaseCents(tokens) } });
+  const checkout = await payments.createTokenCheckout(user, purchase);
+  if (!checkout) {
+    await prisma.tokenPurchase.delete({ where: { id: purchase.id } });
+    return { error: "Could not start checkout. Try again." } as const;
+  }
+  await prisma.tokenPurchase.update({ where: { id: purchase.id }, data: { transactionId: checkout.transactionId } });
+  return { purchaseId: purchase.id, ...checkout } as const;
+};
+
+export const tokenPurchaseStatus = (userId: string, purchaseId: string) => {
+  return prisma.tokenPurchase.findFirst({ where: { id: purchaseId, userId }, select: { id: true, tokens: true, status: true } });
+};
+
+const creditTokenPurchase = async (event: { purchaseId: string; transactionId: string; amountCents: number }) => {
+  const purchase = await prisma.tokenPurchase.findUnique({ where: { id: event.purchaseId } });
+  if (!purchase || purchase.status === "PAID") {
+    return;
+  }
+  if (purchase.transactionId !== event.transactionId || purchase.amountCents !== event.amountCents) {
+    console.error("[billing] token purchase mismatch", purchase.id, event.transactionId, event.amountCents);
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.tokenPurchase.updateMany({ where: { id: purchase.id, status: "PENDING" }, data: { status: "PAID", paidAt: new Date() } });
+    if (count) {
+      await tx.user.update({ where: { id: purchase.userId }, data: { tokenBalance: { increment: purchase.tokens } } });
+    }
+  });
 };
 
 export const billingPortalUrl = async (userId: string) => {
@@ -235,11 +271,44 @@ export const billingPortalUrl = async (userId: string) => {
   }
   const fresh = await payments.fetchSubscription(subscription.providerSubscriptionId);
   if (!fresh) {
-    return subscription.portalUrl;
+    return null;
   }
   await prisma.subscription.update({ where: { id: subscription.id }, data: subscriptionData(fresh) });
   return fresh.portalUrl;
 };
+
+const changeSubscription = async (userId: string, action: "cancel" | "resume") => {
+  const subscription = await prisma.subscription.findUnique({ where: { userId } });
+  if (!subscription) {
+    return { error: "No subscription yet" } as const;
+  }
+  if (action === "cancel" && subscription.status !== "ACTIVE") {
+    return { error: "Only an active subscription can be cancelled." } as const;
+  }
+  if (action === "resume" && subscription.status !== "CANCELLED") {
+    return { error: "This subscription is not scheduled to cancel." } as const;
+  }
+  let fresh: ProviderSubscription | null;
+  if (action === "cancel") {
+    fresh = await payments.cancelSubscription(subscription.providerSubscriptionId);
+  } else {
+    fresh = await payments.resumeSubscription(subscription.providerSubscriptionId);
+  }
+  if (!fresh) {
+    return { error: "Could not update the subscription. Try again." } as const;
+  }
+  const data = subscriptionData(fresh);
+  await prisma.subscription.update({ where: { id: subscription.id }, data: { status: data.status, renewsAt: data.renewsAt, endsAt: data.endsAt } });
+  const change = statusChangeEvent(subscription.status, fresh.status);
+  if (change) {
+    await recordBillingEvent({ userId, providerSubscriptionId: subscription.providerSubscriptionId, type: change });
+  }
+  return { status: fresh.status } as const;
+};
+
+export const cancelSubscription = (userId: string) => changeSubscription(userId, "cancel");
+
+export const resumeSubscription = (userId: string) => changeSubscription(userId, "resume");
 
 const subscriptionData = (subscription: ProviderSubscription) => {
   return {
@@ -248,10 +317,6 @@ const subscriptionData = (subscription: ProviderSubscription) => {
     endsAt: subscription.endsAt,
     portalUrl: subscription.portalUrl,
   };
-};
-
-const topUpTokens = async (userId: string) => {
-  await prisma.user.updateMany({ where: { id: userId, tokenBalance: { lt: PRO.monthlyTokens } }, data: { tokenBalance: PRO.monthlyTokens } });
 };
 
 const recordBillingEvent = async (data: { userId: string; providerSubscriptionId: string; type: BillingEventType; paymentId?: string; amountCents?: number }) => {
@@ -285,6 +350,11 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
     return;
   }
 
+  if (event.type === "tokens.paid") {
+    await creditTokenPurchase(event);
+    return;
+  }
+
   if (event.type === "subscription.created") {
     if (!event.userId) {
       console.error("[billing] subscription without user id", event.subscription.providerSubscriptionId);
@@ -307,7 +377,6 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
     };
     await prisma.subscription.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
     await recordBillingEvent({ userId: user.id, providerSubscriptionId: data.providerSubscriptionId, type: "CREATED", amountCents: PRO.price * 100 });
-    await topUpTokens(user.id);
     await enforceUser(user.id, { quotas: true });
     return;
   }
@@ -345,7 +414,6 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       paymentId: event.paymentId,
       amountCents: PRO.price * 100,
     });
-    await topUpTokens(existing.userId);
     const fresh = await payments.fetchSubscription(existing.providerSubscriptionId);
     if (fresh) {
       await prisma.subscription.update({ where: { id: existing.id }, data: subscriptionData(fresh) });
@@ -353,16 +421,6 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
     await enforceUser(existing.userId, { quotas: true });
     return;
   }
-
-  const existing = await prisma.subscription.findUnique({ where: { providerSubscriptionId: event.providerSubscriptionId } });
-  if (!existing) {
-    return;
-  }
-  await prisma.subscription.update({ where: { id: existing.id }, data: { status: "PAST_DUE" } });
-  if (existing.status !== "PAST_DUE") {
-    await recordBillingEvent({ userId: existing.userId, providerSubscriptionId: existing.providerSubscriptionId, type: "PAYMENT_FAILED" });
-  }
-  await enforceUser(existing.userId, { quotas: true });
 };
 
 const runWorker = async (quotas: boolean) => {

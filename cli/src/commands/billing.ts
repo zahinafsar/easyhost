@@ -1,8 +1,8 @@
 import pc from "picocolors";
 import { request } from "../lib/api.js";
-import { formatBytes, log, output } from "../lib/ui.js";
+import { fail, formatBytes, log, output } from "../lib/ui.js";
 
-type Plan = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number; monthlyTokens: number };
+type Plan = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number };
 
 type Overview = {
   plan: Plan;
@@ -36,7 +36,7 @@ export const showBilling = async () => {
     }
     if (plan.id === "FREE") {
       const pro = overview.plans.pro;
-      log.info(`Upgrade to Pro ($${pro.price}/mo, ${pro.projects} projects, ${pro.monthlyTokens} AI tokens a month) with \`ezhst billing upgrade\`.`);
+      log.info(`Upgrade to Pro ($${pro.price}/mo, ${pro.projects} projects) with \`ezhst billing upgrade\`.`);
     }
   });
 };
@@ -44,6 +44,28 @@ export const showBilling = async () => {
 export const upgradeBilling = async () => {
   const { url } = await request<{ url: string }>("/billing/checkout", { method: "POST" });
   output({ url }, () => log.info(`Finish checkout in your browser: ${url}`));
+};
+
+export const buyTokens = async (amount: string) => {
+  const tokens = Number(amount);
+  if (!Number.isInteger(tokens)) {
+    fail("Tokens must be a whole number");
+  }
+  const { url, purchaseId } = await request<{ url: string; purchaseId: string }>("/tokens/checkout", {
+    method: "POST",
+    body: JSON.stringify({ tokens }),
+  });
+  output({ url, purchaseId }, () => log.info(`Finish checkout in your browser: ${url}`));
+};
+
+export const cancelBilling = async () => {
+  const result = await request<{ status: string }>("/billing/cancel", { method: "POST" });
+  output(result, () => log.info("Pro is cancelled and stays active until the end of the billing period."));
+};
+
+export const resumeBilling = async () => {
+  const result = await request<{ status: string }>("/billing/resume", { method: "POST" });
+  output(result, () => log.info("Pro is active again and will renew."));
 };
 
 export const billingPortal = async () => {

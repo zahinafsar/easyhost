@@ -570,7 +570,7 @@ const pricingPage = (limits) => {
 | Apps | ${limits.apps} per project | ${limits.apps} per project |
 | Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.proDbMb} MB |
 | Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.proStorageMb} MB |
-| AI tokens | First AI app and build free | ${limits.proTokens.toLocaleString("en-US")} every month |
+| AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
 
 Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
 
@@ -587,7 +587,7 @@ Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgr
 
 ## AI Builder tokens
 
-Each account gets its first AI app and its first build free. After that, AI requests use AI tokens. Pro tops your balance up to ${limits.proTokens.toLocaleString("en-US")} tokens every month. Each request is charged by how much work it takes, and a typical full build is a few hundred tokens. See the [AI Builder](/products/ai-builder).
+Each account gets its first AI app and its first build free. After that, AI requests use AI tokens. Tokens are bought separately from any plan, as a one-time purchase of any amount from ${limits.minTokenPurchase.toLocaleString("en-US")} to ${limits.maxTokenPurchase.toLocaleString("en-US")} tokens, at $${limits.tokenUsd} per token. Each request is charged by how much work it takes, and a typical full build is a few hundred tokens. See the [AI Builder](/products/ai-builder).
 
 ## What it does not include
 
@@ -1190,7 +1190,6 @@ We do not sell your data and we never use it for advertising.
 
 - Google Cloud Build and Cloud Storage build your app images from your source code.
 - Google Gemini powers the AI Builder and sees your prompts and app files.
-- Lemon Squeezy handles Pro subscription payments. We never see your card details.
 - Resend sends account emails such as verification codes and invites.
 - Microsoft Clarity provides dashboard usage analytics.
 
