@@ -3,17 +3,15 @@ import { prisma } from "../lib/prisma.js";
 import {
   S3_REGION,
   bucketSize,
-  createBucketCredentials,
   createProjectBucket,
-  emptyAndRemoveBucket,
   listAllObjects,
   minio,
   publicBaseUrl,
   publicObjectUrl,
-  removeBucketCredentials,
   s3Endpoint,
 } from "../lib/minio.js";
 import { projectEntitlement } from "../lib/billing.js";
+import { deleteBucket, rotateBucketKeys } from "../lib/ai-apps.js";
 import { validate } from "../lib/validator.js";
 import { createBucketSchema, listObjectsSchema, objectKeySchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
@@ -76,9 +74,7 @@ export const storageRoutes = new Hono<UserEnv>()
       return c.json({ error: "Bucket not found" }, 404);
     }
 
-    await removeBucketCredentials(bucket.accessKey);
-    await emptyAndRemoveBucket(bucket.minioName);
-    await prisma.bucket.delete({ where: { id: bucket.id } });
+    await deleteBucket(bucket);
     return c.json({ message: "Bucket deleted" });
   })
   .post("/buckets/:id/rotate-keys", async (c) => {
@@ -87,9 +83,7 @@ export const storageRoutes = new Hono<UserEnv>()
       return c.json({ error: "Bucket not found" }, 404);
     }
 
-    const credentials = await createBucketCredentials(bucket.minioName);
-    await removeBucketCredentials(bucket.accessKey);
-    const updated = await prisma.bucket.update({ where: { id: bucket.id }, data: credentials });
+    const updated = await rotateBucketKeys(bucket);
     return c.json({ bucket: withCredentials(updated) });
   })
   .get("/buckets/:id/objects", validate("query", listObjectsSchema), async (c) => {

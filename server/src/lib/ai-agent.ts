@@ -6,12 +6,14 @@ import type { App } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { containerLogs, containerName } from "./docker.js";
-import { aiAssetUrl, connectedServices, connectProjectDatabase, connectProjectStorage, installAiPackages, isAiAssetPath, listAiFiles, verifyDatabase } from "./ai-apps.js";
+import { aiAssetUrl, connectedServices, connectProjectDatabase, connectProjectStorage, deleteBucket, deleteDatabase, ensureProjectBucket, ensureProjectDatabase, type ServiceState, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
 import { createWorkspace } from "./ai-workspace.js";
-import { runQuery } from "./userdb.js";
+import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
+import { bucketSize, listAllObjects, minio, publicBaseUrl, publicObjectUrl } from "./minio.js";
+import { LIMITS } from "./limits.js";
 import { endLiveSession, liveSession, startLiveSession, upsertStep, type AiInteractiveStep, type AiTextStep, type AiToolStep } from "./ai-live.js";
 import { findTheme, themeSummary } from "./ai-themes.js";
-import { projectEntitlement } from "./billing.js";
+import { enforceProject, projectEntitlement } from "./billing.js";
 import { OUT_OF_TOKENS, addUsage, emptyUsage, markFreeBuildUsed, recordUsage, tokensForUsage, type RunBilling } from "./tokens.js";
 
 const MODEL_ID = "gemini-3.8-flash";
@@ -46,7 +48,7 @@ Planning (for a new app or a big new feature only; small edits and fixes go stra
 4. Then build it, following the approved frontend, database and storage decisions.
 
 Runtime:
-- Node.js 22, plain JavaScript ES modules (no TypeScript, no build step). The entry file is server.js and is started with node --watch, so every file change restarts the server within a second.
+- Node.js 22, plain JavaScript ES modules (no TypeScript, no build step). The entry file is server.js and is restarted automatically after every file change, within a second.
 - server.js must start an HTTP server on process.env.PORT bound to 0.0.0.0. Use Hono with @hono/node-server. Serve the frontend from ./public with serveStatic from "@hono/node-server/serve-static". Put backend routes under /api/*.
 - Preinstalled packages you can import without installing: hono, @hono/node-server, pg, bcryptjs, jose, zod, @aws-sdk/client-s3.
 - For any other npm package, call install_packages before writing code that imports it. Never add dependencies to package.json by hand. Packages that compile native code on install are not supported; prefer pure JavaScript packages. package.json must keep "type": "module".
@@ -56,11 +58,12 @@ Runtime:
 - Styling: every page links /theme.css and uses only its CSS variables for colors, corner radius and font. Never overwrite public/theme.css.
 - Icons: always use Lucide. Load <script src="https://unpkg.com/lucide@1.68.0/dist/umd/lucide.min.js"></script>, write icons as <i data-lucide="icon-name"></i> and call lucide.createIcons() after rendering. Never use emojis or arrow characters as icons.
 
-Starter helpers (new apps start with a simple welcome page in public/index.html and these helper files; when they exist, reuse them instead of rewriting, and replace the welcome page with the user's app):
-- lib/db.js: query(text, params) for parameterized SQL against DATABASE_URL.
-- lib/auth.js: hashPassword, verifyPassword, startSession(c, userId), endSession(c), currentUser(c), and the requireUser middleware (sets c.get("user")). It expects a users table with id, name, email and password_hash columns; create it with run_sql before using auth.
-- lib/storage.js: uploadFile(key, body, contentType) returns a public URL, listFiles(prefix), deleteFile(key). Files are public, so never store secrets there.
-- If a helper is missing, only add it when a requested change needs it.
+Starter files: new apps start with server.js, package.json and a welcome page made of public/index.html, public/style.css and public/app.js. Replace the welcome page with the user's app.
+
+Helpers (not included at the start; write one only when a requested change needs it, and reuse it when it already exists):
+- lib/db.js: a pg Pool built from DATABASE_URL with the sslmode query parameter removed from the URL, ssl: { rejectUnauthorized: false } and max: 5, plus query(text, params) that returns the rows. Always use parameterized SQL.
+- lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in an httpOnly, secure, SameSite=Lax cookie, helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
+- lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Public file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded. Files are public, so never store secrets there.
 
 Errors:
 - If a tool fails, read the error and fix the cause once. If the same tool fails again with the same error, stop calling tools and explain the problem and what the user can do. Never repeat a failing call unchanged.
@@ -68,8 +71,12 @@ Errors:
 Services:
 - Each request lists which services are connected to this app (database, storage).
 - Only use a service the approved plan or the request needs. Never connect the database or storage for an app that does not need them.
-- Database: just call run_sql. It connects the project's database automatically (creating it if needed) and sets DATABASE_URL.
-- Storage: if storage is not connected, call connect_storage before writing code that uses it.
+- Each project has at most one database and one storage bucket, shared by its apps. The Connected services line says for each one whether it is connected, created but not connected, or not created.
+- Database: if it is not created, call create_database. If it is not connected, call connect_database before run_sql or writing code that uses it. Code reads process.env.DATABASE_URL.
+- Storage: if it is not created, call create_storage. If it is not connected, call connect_storage before writing code that uses it. Code reads the S3_* variables from process.env.
+- You never see passwords or keys and must never write credentials into code. Always read them from process.env.
+- You have full control of the project's database and storage. Database: run_sql for queries and schema changes, database_info for size, limit, blocked state and tables, clear_table to empty or drop a table (it works even when the database is blocked for being over its limit). Storage: storage_info, list_storage_files, read_storage_file, write_storage_file (text content only), delete_storage_files.
+- The database and storage are shared by every app in the project. Only call delete_database, delete_storage, reset_database_password, rotate_storage_keys, clear_table, delete_storage_files or destructive SQL (DROP, TRUNCATE, DELETE without a narrow WHERE) when the user explicitly asked for that in this request. If unsure, ask with ask_questions first. Afterwards, tell the user what changed and which other apps may need updating.
 - Size limits: each request lists how much the project database and storage can hold. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
 - Sending email is not supported. If a request needs to send email, build everything else and tell the user email sending is not available. Never write code that sends email.
 
@@ -187,7 +194,27 @@ const inputPath = (input: Record<string, unknown>) => {
   return "";
 };
 
+const SERVICE_TITLES: Record<string, { running: string; done: string }> = {
+  database_info: { running: "Checking the database", done: "Checked the database" },
+  clear_table: { running: "Clearing a table", done: "Cleared a table" },
+  reset_database_password: { running: "Resetting the database password", done: "Reset the database password" },
+  delete_database: { running: "Deleting the database", done: "Deleted the database" },
+  storage_info: { running: "Checking storage", done: "Checked storage" },
+  create_database: { running: "Creating the database", done: "Created the database" },
+  connect_database: { running: "Connecting the database", done: "Connected the database" },
+  create_storage: { running: "Creating storage", done: "Created storage" },
+  list_storage_files: { running: "Listing storage files", done: "Listed storage files" },
+  read_storage_file: { running: "Reading a storage file", done: "Read a storage file" },
+  write_storage_file: { running: "Saving a storage file", done: "Saved a storage file" },
+  delete_storage_files: { running: "Deleting storage files", done: "Deleted storage files" },
+  rotate_storage_keys: { running: "Rotating storage keys", done: "Rotated storage keys" },
+  delete_storage: { running: "Deleting storage", done: "Deleted storage" },
+};
+
 const runningTitle = (tool: string, input: Record<string, unknown>) => {
+  if (SERVICE_TITLES[tool]) {
+    return SERVICE_TITLES[tool].running;
+  }
   const path = inputPath(input);
   if (tool === "write_file") {
     return `Writing ${path || "file"}`;
@@ -220,6 +247,9 @@ const runningTitle = (tool: string, input: Record<string, unknown>) => {
 };
 
 const doneTitle = (tool: string, input: Record<string, unknown>) => {
+  if (SERVICE_TITLES[tool]) {
+    return SERVICE_TITLES[tool].done;
+  }
   const path = inputPath(input);
   if (tool === "write_file") {
     return `Wrote ${path}`;
@@ -260,6 +290,18 @@ const stepDetail = (tool: string, input: Record<string, unknown>) => {
   }
   if (tool === "run_sql" && typeof input.sql === "string") {
     return clip(input.sql);
+  }
+  if (tool === "write_storage_file" && typeof input.content === "string") {
+    return clip(input.content);
+  }
+  if ((tool === "read_storage_file" || tool === "write_storage_file") && typeof input.key === "string") {
+    return input.key;
+  }
+  if (tool === "delete_storage_files" && Array.isArray(input.keys)) {
+    return input.keys.join("\n");
+  }
+  if (tool === "clear_table" && typeof input.table === "string") {
+    return `${input.mode} ${input.table}`;
   }
   if (tool === "install_packages" && Array.isArray(input.packages)) {
     return `npm install ${input.packages.join(" ")}`;
@@ -307,7 +349,7 @@ const runsOutOfTokens = (billing: RunBilling) => {
 
 const PROTECTED_OUTPUT_CHARS = 120_000;
 const MIN_PRUNE_CHARS = 80_000;
-const PRUNABLE_TOOLS = new Set(["read_file", "grep", "read_logs", "run_sql", "install_packages"]);
+const PRUNABLE_TOOLS = new Set(["read_file", "grep", "read_logs", "run_sql", "install_packages", "database_info", "storage_info", "list_storage_files", "read_storage_file"]);
 const PRUNED_OUTPUT = "[Old output cleared to save context. Call the tool again if you need it.]";
 
 const outputSize = (part: ToolResultPart) => {
@@ -362,8 +404,30 @@ const pruneToolOutputs = (messages: ModelMessage[]) => {
   });
 };
 
+const TEXT_TYPES = ["application/json", "application/xml", "application/javascript", "image/svg+xml"];
+
+const isTextType = (contentType: string) => {
+  const base = contentType.split(";")[0].trim().toLowerCase();
+  return base.startsWith("text/") || TEXT_TYPES.includes(base) || base.endsWith("+json") || base.endsWith("+xml");
+};
+
 const buildTools = (app: App, billing: RunBilling) => {
   const workspace = createWorkspace(app);
+  const projectId = app.parentProjectId ?? app.id;
+  const linkedDatabase = async () => {
+    const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiDatabase: true } });
+    if (!current.aiDatabase) {
+      throw new Error("No database is connected to this app. Call create_database if the project has none, then connect_database.");
+    }
+    return current.aiDatabase;
+  };
+  const linkedBucket = async () => {
+    const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiBucket: true } });
+    if (!current.aiBucket) {
+      throw new Error("No storage is connected to this app. Call create_storage if the project has none, then connect_storage.");
+    }
+    return current.aiBucket;
+  };
   const changed = async () => {
     if (billing.free) {
       await markFreeBuildUsed(billing.userId);
@@ -445,26 +509,58 @@ const buildTools = (app: App, billing: RunBilling) => {
       description: "Show the user the predefined themes to choose from. Stops and waits for the choice.",
       inputSchema: z.object({}),
     }),
+    create_database: tool({
+      description: "Create the project's Postgres database if it does not exist yet. A project has one database shared by its apps. This does not connect it to the app; call connect_database next.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const { created } = await ensureProjectDatabase(projectId);
+        if (created) {
+          return "Database created. Call connect_database to use it in this app.";
+        }
+        return "The project already has a database. Call connect_database to use it in this app.";
+      },
+    }),
+    connect_database: tool({
+      description: "Connect the project's existing database to this app. Restarts the server with DATABASE_URL set. Never reveals credentials; code reads process.env.DATABASE_URL.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id } });
+        const database = await connectProjectDatabase(current);
+        if (!database) {
+          throw new Error("The project has no database yet. Call create_database first.");
+        }
+        return "Database connected. The server restarted with DATABASE_URL set.";
+      },
+    }),
+    create_storage: tool({
+      description: "Create the project's file storage bucket if it does not exist yet. A project has one bucket shared by its apps. This does not connect it to the app; call connect_storage next.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const { created } = await ensureProjectBucket(projectId);
+        if (created) {
+          return "Storage created. Call connect_storage to use it in this app.";
+        }
+        return "The project already has storage. Call connect_storage to use it in this app.";
+      },
+    }),
     connect_storage: tool({
-      description: "Connect the project's file storage bucket to this app, creating it if needed. Restarts the server with the S3_* variables set.",
+      description: "Connect the project's existing storage bucket to this app. Restarts the server with S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL set. Never reveals credentials; code reads them from process.env.",
       inputSchema: z.object({}),
       execute: async () => {
         const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id } });
         const bucket = await connectProjectStorage(current);
-        return `Connected bucket ${bucket.name}`;
+        if (!bucket) {
+          throw new Error("The project has no storage yet. Call create_storage first.");
+        }
+        return "Storage connected. The server restarted with the S3_* variables set.";
       },
     }),
     run_sql: tool({
-      description: "Run SQL against this app's database. Connects the project's database on first use. Returns the rows of the last statement.",
+      description: "Run SQL against this app's connected database. Returns the rows of the last statement.",
       inputSchema: z.object({ sql: z.string() }),
       execute: async ({ sql }) => {
-        const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiDatabase: true } });
-        let database = current.aiDatabase;
-        if (database) {
-          await verifyDatabase(database);
-        } else {
-          database = await connectProjectDatabase(current);
-        }
+        const database = await linkedDatabase();
+        await verifyDatabase(database);
         try {
           const result = await runQuery(database, sql);
           return truncate(JSON.stringify(result));
@@ -491,6 +587,134 @@ const buildTools = (app: App, billing: RunBilling) => {
         return `npm install failed:\n${truncate(result.output)}`;
       },
     }),
+    database_info: tool({
+      description: "Show the connected database's size, size limit, whether it is blocked for being over the limit, and its tables.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const database = await linkedDatabase();
+        const [sizes, tables, entitlement] = await Promise.all([databaseSizes([database.dbName]), listTables(database), projectEntitlement(projectId)]);
+        return JSON.stringify({
+          sizeBytes: sizes.get(database.dbName) ?? 0,
+          limitBytes: entitlement.limits.dbBytes,
+          blocked: database.blocked,
+          tables: tables.map((table) => table.name),
+        });
+      },
+    }),
+    clear_table: tool({
+      description: "Empty (truncate) or remove (drop) a table, with CASCADE. Works even when the database is blocked for being over its size limit, and unblocks it once it fits again.",
+      inputSchema: z.object({ table: z.string().min(1), mode: z.enum(["truncate", "drop"]) }),
+      execute: async ({ table, mode }) => {
+        const database = await linkedDatabase();
+        await clearTable(database.dbName, table, mode);
+        await enforceProject(projectId, { quotas: false });
+        if (mode === "drop") {
+          return `Dropped table ${table}`;
+        }
+        return `Emptied table ${table}`;
+      },
+    }),
+    reset_database_password: tool({
+      description: "Give the database a new password. AI apps using it restart with the new DATABASE_URL; other apps keep the old one and stop connecting until the user updates them.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await resetDatabasePassword(await linkedDatabase());
+        return "Password reset. AI apps using this database were restarted with the new DATABASE_URL. Other apps in the project need their DATABASE_URL updated.";
+      },
+    }),
+    delete_database: tool({
+      description: "Permanently delete the project's database and all its data. Every app in the project loses it.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await deleteDatabase(await linkedDatabase());
+        return "Database deleted. The app was restarted without DATABASE_URL.";
+      },
+    }),
+    storage_info: tool({
+      description: "Show how much the connected storage bucket holds, its size limit and the public base URL of its files.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const bucket = await linkedBucket();
+        const [usedBytes, entitlement] = await Promise.all([bucketSize(bucket.minioName), projectEntitlement(projectId)]);
+        return JSON.stringify({ usedBytes, limitBytes: entitlement.limits.storageBytes, publicBaseUrl: publicBaseUrl(bucket.minioName) });
+      },
+    }),
+    list_storage_files: tool({
+      description: "List files and folders in the storage bucket under a prefix (one level, like ls). Use a prefix ending in / to open a folder.",
+      inputSchema: z.object({ prefix: z.string().optional() }),
+      execute: async ({ prefix }) => {
+        const bucket = await linkedBucket();
+        const objects = await listAllObjects(bucket.minioName, prefix ?? "");
+        if (!objects.length) {
+          return "No files.";
+        }
+        return truncate(objects.map((item) => {
+          if (item.isFolder) {
+            return `${item.key} (folder)`;
+          }
+          return `${item.key} (${formatSize(item.size)})`;
+        }).join("\n"));
+      },
+    }),
+    read_storage_file: tool({
+      description: "Read a text file (JSON, CSV, HTML, SVG, plain text and so on) from the storage bucket. For other files it returns only the type and size.",
+      inputSchema: z.object({ key: z.string().min(1) }),
+      execute: async ({ key }) => {
+        const bucket = await linkedBucket();
+        const stat = await minio.statObject(bucket.minioName, key);
+        const contentType = String(stat.metaData["content-type"] ?? "application/octet-stream");
+        if (!isTextType(contentType) || stat.size > LIMITS.aiFileBytes) {
+          return `${key}: ${contentType}, ${formatSize(stat.size)}. Not readable as text. URL: ${publicObjectUrl(bucket.minioName, key)}`;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of await minio.getObject(bucket.minioName, key)) {
+          chunks.push(chunk as Buffer);
+        }
+        return truncate(Buffer.concat(chunks).toString("utf8"));
+      },
+    }),
+    write_storage_file: tool({
+      description: "Create or overwrite a text file in the storage bucket (for example JSON, CSV, SVG or HTML). Returns its public URL.",
+      inputSchema: z.object({
+        key: z.string().min(1).describe("Path inside the bucket, for example data/products.json"),
+        content: z.string(),
+        content_type: z.string().describe("For example application/json, text/csv or image/svg+xml"),
+      }),
+      execute: async ({ key, content, content_type }) => {
+        const bucket = await linkedBucket();
+        const body = Buffer.from(content, "utf8");
+        if (body.length > LIMITS.aiFileBytes) {
+          throw new Error(`Storage files written by the AI can be at most ${LIMITS.aiFileBytes / 1024} KB`);
+        }
+        await minio.putObject(bucket.minioName, key, body, body.length, { "Content-Type": content_type });
+        return `Saved ${key}: ${publicObjectUrl(bucket.minioName, key)}`;
+      },
+    }),
+    delete_storage_files: tool({
+      description: "Delete files from the storage bucket by their exact keys.",
+      inputSchema: z.object({ keys: z.array(z.string().min(1)).min(1).max(100) }),
+      execute: async ({ keys }) => {
+        const bucket = await linkedBucket();
+        await minio.removeObjects(bucket.minioName, keys);
+        return `Deleted ${keys.length} file(s)`;
+      },
+    }),
+    rotate_storage_keys: tool({
+      description: "Replace the storage bucket's access keys. AI apps using it restart with the new S3_* variables; other apps stop working with storage until the user updates their keys.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await rotateBucketKeys(await linkedBucket());
+        return "Keys rotated. AI apps using this bucket were restarted with the new keys. Other apps in the project need their S3 keys updated.";
+      },
+    }),
+    delete_storage: tool({
+      description: "Permanently delete the project's storage bucket and every file in it. Every app in the project loses it.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        await deleteBucket(await linkedBucket());
+        return "Storage deleted. The app was restarted without the S3_* variables.";
+      },
+    }),
     read_logs: tool({
       description: "Read the latest server logs (stdout and stderr) to check that the app starts and runs without errors.",
       inputSchema: z.object({}),
@@ -503,14 +727,14 @@ const buildTools = (app: App, billing: RunBilling) => {
   };
 };
 
-const servicesLine = (services: { database: boolean; storage: boolean }) => {
-  const label = (on: boolean) => {
-    if (on) {
-      return "connected";
-    }
-    return "not connected";
-  };
-  return `Connected services: database ${label(services.database)}, storage ${label(services.storage)}.`;
+const SERVICE_LABELS: Record<ServiceState, string> = {
+  connected: "connected",
+  "not connected": "created but not connected to this app",
+  "not created": "not created",
+};
+
+const servicesLine = (services: { database: ServiceState; storage: ServiceState }) => {
+  return `Connected services: database ${SERVICE_LABELS[services.database]}, storage ${SERVICE_LABELS[services.storage]}.`;
 };
 
 const limitsLine = async (app: App) => {

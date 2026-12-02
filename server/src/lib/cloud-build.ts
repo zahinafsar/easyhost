@@ -5,7 +5,7 @@ import { REGISTRY_USER } from "./registry.js";
 import { LIMITS } from "./limits.js";
 import { SOURCE_DIR } from "./docker.js";
 
-const REGION = "us-central1";
+const REGION = "europe-west3";
 const REGISTRY_SECRET = "registry-password";
 const BUILDER_IMAGE = "docker:27.5.1-cli";
 const BUILD_TIMEOUT = "1200s";

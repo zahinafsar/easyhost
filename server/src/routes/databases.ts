@@ -6,11 +6,9 @@ import {
   directConnectionString,
   createUserDatabase,
   databaseSizes,
-  dropUserDatabase,
   generateCredentials,
   listTables,
   readTableRows,
-  rotatePassword,
   runQuery,
   shadowConnectionString,
   updateTableCell,
@@ -19,7 +17,7 @@ import { validate } from "../lib/validator.js";
 import { clearTableSchema, createDatabaseSchema, runQuerySchema, tableRowsQuerySchema, updateCellSchema } from "../lib/validations.js";
 import { enforceProject, projectEntitlement } from "../lib/billing.js";
 import { requireUser } from "../middleware/require-user.js";
-import { restartAiApps } from "../lib/ai-apps.js";
+import { deleteDatabase, resetDatabasePassword } from "../lib/ai-apps.js";
 import { requireProject } from "../middleware/require-project.js";
 import type { UserEnv } from "../lib/types.js";
 
@@ -169,9 +167,7 @@ export const databaseRoutes = new Hono<UserEnv>()
       return c.json({ error: "Database not found" }, 404);
     }
 
-    const password = await rotatePassword(database.roleName);
-    const updated = await prisma.database.update({ where: { id: database.id }, data: { password } });
-    await restartAiApps(database.id);
+    const updated = await resetDatabasePassword(database);
     return c.json({ connectionString: connectionString(updated) });
   })
   .delete("/:id", async (c) => {
@@ -180,7 +176,6 @@ export const databaseRoutes = new Hono<UserEnv>()
       return c.json({ error: "Database not found" }, 404);
     }
 
-    await dropUserDatabase(database);
-    await prisma.database.delete({ where: { id: database.id } });
+    await deleteDatabase(database);
     return c.json({ message: "Database deleted" });
   });

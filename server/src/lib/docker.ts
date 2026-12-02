@@ -230,6 +230,16 @@ export const restartContainer = async (name: string) => {
   await docker.getContainer(name).restart();
 };
 
+export const reloadAiContainer = async (name: string) => {
+  try {
+    await docker.getContainer(name).kill({ signal: "SIGHUP" });
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode !== 409) {
+      throw error;
+    }
+  }
+};
+
 export const publishedPort = async (name: string) => {
   try {
     const info = await docker.getContainer(name).inspect();

@@ -1,0 +1,39 @@
+Move Cloud Build to europe-west3 (Frankfurt)
+Run in Cloud Shell.
+
+1. Variables
+
+PROJECT=personal-512603
+OLD=personal-512603-easyhost-builds
+NEW=personal-512603-easyhost-builds-eu
+SA=easyhost-builder@$PROJECT.iam.gserviceaccount.com
+gcloud config set project $PROJECT
+
+2. Check where the old bucket is
+
+gcloud storage buckets describe gs://$OLD --format="value(location)"
+
+3. Create the EU bucket with a 1 day lifecycle
+
+gcloud storage buckets create gs://$NEW --location=europe-west3 --uniform-bucket-level-access
+echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1}}]}' > lifecycle.json
+gcloud storage buckets update gs://$NEW --lifecycle-file=lifecycle.json
+
+4. Give the builder service account access to it
+
+gcloud storage buckets add-iam-policy-binding gs://$NEW --member=serviceAccount:$SA --role=roles/storage.admin
+
+5. Check the service account still has its project roles and secret access (no change needed, just verify)
+
+gcloud projects get-iam-policy $PROJECT --flatten="bindings[].members" --filter="bindings.members:$SA" --format="table(bindings.role)"
+gcloud secrets get-iam-policy registry-password
+
+6. Update .env (local and VPS)
+
+GCB_BUCKET=personal-512603-easyhost-builds-eu
+
+7. Deploy the API (when nothing is building), then run one test build
+
+8. After a build works, delete the old bucket
+
+gcloud storage rm --recursive gs://$OLD

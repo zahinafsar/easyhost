@@ -1,13 +1,13 @@
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import type { App, Database } from "@prisma/client";
+import type { App, Bucket, Database } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { projectEntitlement } from "./billing.js";
-import { S3_REGION, createProjectBucket, minio, publicBaseUrl, s3Endpoint } from "./minio.js";
+import { S3_REGION, createBucketCredentials, createProjectBucket, emptyAndRemoveBucket, minio, publicBaseUrl, removeBucketCredentials, s3Endpoint } from "./minio.js";
 import { env } from "./env.js";
 import { appUrl } from "./domains.js";
-import { APP_PORT, containerExists, containerName, execInContainer, publishedPort, putContainerFiles, removeContainerFiles, restartContainer, runAiContainer } from "./docker.js";
-import { connectionString, createUserDatabase, generateCredentials, restoreUserDatabase } from "./userdb.js";
+import { APP_PORT, containerExists, containerName, execInContainer, publishedPort, putContainerFiles, reloadAiContainer, removeContainerFiles, restartContainer, runAiContainer } from "./docker.js";
+import { connectionString, createUserDatabase, dropUserDatabase, generateCredentials, restoreUserDatabase, rotatePassword } from "./userdb.js";
 import { LIMITS } from "./limits.js";
 
 export const AI_BUCKET = "easyhost-ai";
@@ -218,6 +218,8 @@ export const writeAiFile = async (app: Pick<App, "id" | "slug">, filePath: strin
     await putContainerFiles(name, [{ path: normalized, content }]);
     if (normalized === "package.json" && dependenciesOf(previous) !== dependenciesOf(content)) {
       await restartContainer(name);
+    } else {
+      await reloadAiContainer(name);
     }
   }
   return normalized;
@@ -233,6 +235,7 @@ export const deleteAiFile = async (app: Pick<App, "id" | "slug">, filePath: stri
   const name = containerName(app.slug);
   if (await containerExists(name)) {
     await removeContainerFiles(name, [normalized]);
+    await reloadAiContainer(name);
   }
   return normalized;
 };
@@ -272,9 +275,26 @@ const findLinked = async (app: AiEnvApp) => {
   return { database, bucket };
 };
 
+export type ServiceState = "connected" | "not connected" | "not created";
+
+const serviceState = (linked: boolean, exists: boolean): ServiceState => {
+  if (linked) {
+    return "connected";
+  }
+  if (exists) {
+    return "not connected";
+  }
+  return "not created";
+};
+
 export const connectedServices = async (app: AiEnvApp) => {
-  const { database, bucket } = await findLinked(app);
-  return { database: !!database, storage: !!bucket };
+  const projectId = projectIdOf(app);
+  const [{ database, bucket }, projectDatabase, projectBucket] = await Promise.all([
+    findLinked(app),
+    prisma.database.findUnique({ where: { projectId } }),
+    prisma.bucket.findUnique({ where: { projectId } }),
+  ]);
+  return { database: serviceState(!!database, !!projectDatabase), storage: serviceState(!!bucket, !!projectBucket) };
 };
 
 export const aiAppEnv = async (app: AiEnvApp) => {
@@ -350,20 +370,33 @@ export const aiPreviewUrl = async (app: Pick<App, "slug">) => {
   return `http://localhost:${port}`;
 };
 
+const projectIdOf = (app: Pick<App, "id" | "parentProjectId">) => app.parentProjectId ?? app.id;
+
 export const connectProjectDatabase = async (app: App) => {
-  const projectId = app.parentProjectId ?? app.id;
-  const { database } = await ensureProjectDatabase(projectId);
+  const database = await prisma.database.findUnique({ where: { projectId: projectIdOf(app) } });
+  if (!database) {
+    return null;
+  }
+  await verifyDatabase(database);
   const updated = await prisma.app.update({ where: { id: app.id }, data: { aiDatabaseId: database.id } });
   await startAiApp(updated);
   return database;
 };
 
+export const ensureProjectBucket = async (projectId: string) => {
+  const existing = await prisma.bucket.findUnique({ where: { projectId } });
+  if (existing) {
+    return { bucket: existing, created: false };
+  }
+  const entitlement = await projectEntitlement(projectId);
+  const bucket = await createProjectBucket(projectId, "app", entitlement.limits.storageBytes);
+  return { bucket, created: true };
+};
+
 export const connectProjectStorage = async (app: App) => {
-  const projectId = app.parentProjectId ?? app.id;
-  let bucket = await prisma.bucket.findUnique({ where: { projectId } });
+  const bucket = await prisma.bucket.findUnique({ where: { projectId: projectIdOf(app) } });
   if (!bucket) {
-    const entitlement = await projectEntitlement(projectId);
-    bucket = await createProjectBucket(projectId, "app", entitlement.limits.storageBytes);
+    return null;
   }
   const updated = await prisma.app.update({ where: { id: app.id }, data: { aiBucketId: bucket.id } });
   await startAiApp(updated);
@@ -417,11 +450,56 @@ export const installAiPackages = async (app: App, packages: string[]) => {
   return { ok: true, output: result.output.trim() || `Installed ${packages.join(", ")}` };
 };
 
-export const restartAiApps = async (databaseId: string) => {
-  const apps = await prisma.app.findMany({
-    where: { kind: "AI", deleting: false, status: "RUNNING", aiDatabaseId: databaseId },
-  });
+type AiLink = { aiDatabaseId: string } | { aiBucketId: string };
+
+const runningLinkedApps = (link: AiLink) => {
+  return prisma.app.findMany({ where: { kind: "AI", deleting: false, status: "RUNNING", ...link } });
+};
+
+const restartApps = async (apps: App[]) => {
   for (const app of apps) {
     await startAiApp(app).catch((error) => console.error(`Failed to restart AI app ${app.slug}`, error));
   }
+};
+
+export const restartAiApps = async (link: AiLink) => {
+  await restartApps(await runningLinkedApps(link));
+};
+
+const restartUnlinkedApps = async (apps: App[]) => {
+  if (!apps.length) {
+    return;
+  }
+  await restartApps(await prisma.app.findMany({ where: { id: { in: apps.map((app) => app.id) } } }));
+};
+
+export const resetDatabasePassword = async (database: Database) => {
+  const password = await rotatePassword(database.roleName);
+  const updated = await prisma.database.update({ where: { id: database.id }, data: { password } });
+  await restartAiApps({ aiDatabaseId: database.id });
+  return updated;
+};
+
+export const deleteDatabase = async (database: Database) => {
+  const linked = await runningLinkedApps({ aiDatabaseId: database.id });
+  await dropUserDatabase(database);
+  await prisma.database.delete({ where: { id: database.id } });
+  verifiedDatabases.delete(database.id);
+  await restartUnlinkedApps(linked);
+};
+
+export const rotateBucketKeys = async (bucket: Bucket) => {
+  const credentials = await createBucketCredentials(bucket.minioName);
+  await removeBucketCredentials(bucket.accessKey);
+  const updated = await prisma.bucket.update({ where: { id: bucket.id }, data: credentials });
+  await restartAiApps({ aiBucketId: bucket.id });
+  return updated;
+};
+
+export const deleteBucket = async (bucket: Bucket) => {
+  const linked = await runningLinkedApps({ aiBucketId: bucket.id });
+  await removeBucketCredentials(bucket.accessKey);
+  await emptyAndRemoveBucket(bucket.minioName);
+  await prisma.bucket.delete({ where: { id: bucket.id } });
+  await restartUnlinkedApps(linked);
 };

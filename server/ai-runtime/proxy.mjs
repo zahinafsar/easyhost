@@ -161,27 +161,72 @@ const inspectorSource = `(() => {
 })();
 `;
 
-const child = spawn("node", ["--watch", "server.js"], {
-  cwd: "/srv/app",
-  stdio: "inherit",
-  env: { ...process.env, PORT: String(APP_PORT) },
-});
+const RELOAD_DEBOUNCE_MS = 300;
+const STOP_TIMEOUT_MS = 3000;
 
-child.on("exit", (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal);
+let upstreamUp = false;
+let child = null;
+let stopping = false;
+let reloadTimer;
+
+const startChild = () => {
+  upstreamUp = false;
+  const current = spawn("node", ["server.js"], {
+    cwd: "/srv/app",
+    stdio: "inherit",
+    env: { ...process.env, PORT: String(APP_PORT) },
+  });
+  current.on("exit", (code, signal) => {
+    if (child === current) {
+      child = null;
+      upstreamUp = false;
+    }
+    if (stopping) {
+      process.exit(0);
+    }
+    if (!current.reloading) {
+      console.error(`The app exited (${signal ?? code}). Waiting for file changes to start it again.`);
+    }
+  });
+  child = current;
+};
+
+const reload = () => {
+  const current = child;
+  if (!current) {
+    startChild();
     return;
   }
-  process.exit(code ?? 1);
+  current.reloading = true;
+  const force = setTimeout(() => {
+    current.kill("SIGKILL");
+  }, STOP_TIMEOUT_MS);
+  current.once("exit", () => {
+    clearTimeout(force);
+    if (!stopping) {
+      startChild();
+    }
+  });
+  current.kill("SIGTERM");
+};
+
+process.on("SIGHUP", () => {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(reload, RELOAD_DEBOUNCE_MS);
 });
 
 ["SIGTERM", "SIGINT"].forEach((signal) => {
   process.on(signal, () => {
+    stopping = true;
+    clearTimeout(reloadTimer);
+    if (!child) {
+      process.exit(0);
+    }
     child.kill(signal);
   });
 });
 
-let upstreamUp = false;
+startChild();
 
 const canConnect = () => {
   return new Promise((resolve) => {
@@ -201,7 +246,7 @@ const waitForUpstream = async () => {
     return true;
   }
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
+  while (child && Date.now() < deadline) {
     if (await canConnect()) {
       upstreamUp = true;
       return true;
