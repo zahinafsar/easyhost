@@ -11,6 +11,7 @@ export type Plan = {
   dbBytes: number;
   storageBytes: number;
   buildsPerDay: number;
+  sleepAfterMinutes: number | null;
 };
 
 export const FREE: Plan = {
@@ -22,6 +23,7 @@ export const FREE: Plan = {
   dbBytes: 128 * MB,
   storageBytes: 256 * MB,
   buildsPerDay: 10,
+  sleepAfterMinutes: 360,
 };
 
 export const PRO: Plan = {
@@ -33,6 +35,7 @@ export const PRO: Plan = {
   dbBytes: 256 * MB,
   storageBytes: 512 * MB,
   buildsPerDay: 50,
+  sleepAfterMinutes: null,
 };
 
 export const PLANS = [FREE, PRO];

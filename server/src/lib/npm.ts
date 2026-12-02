@@ -1,4 +1,25 @@
+import { API_CONTAINER, API_PORT, APP_CONTAINER_PREFIX } from "./docker.js";
+
 type NpmConfig = { apiUrl: string; email: string; password: string };
+
+const WAKE_MARKER = "easyhost_wake";
+
+const WAKE_CONFIG = [
+  `error_page 502 504 = @${WAKE_MARKER};`,
+  `location @${WAKE_MARKER} { set $${WAKE_MARKER}_api ${API_CONTAINER}; rewrite ^ /api/wake break; proxy_pass http://$${WAKE_MARKER}_api:${API_PORT}; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $remote_addr; }`,
+].join("\n");
+
+const withWakeConfig = (config: string) => {
+  const kept = config
+    .split("\n")
+    .filter((line) => !line.includes(WAKE_MARKER))
+    .join("\n")
+    .trim();
+  if (!kept) {
+    return WAKE_CONFIG;
+  }
+  return `${kept}\n${WAKE_CONFIG}`;
+};
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
@@ -86,7 +107,7 @@ export const createNpmProxyHost = async (
     hsts_enabled: false,
     hsts_subdomains: false,
     access_list_id: 0,
-    advanced_config: "client_max_body_size 100m;",
+    advanced_config: withWakeConfig("client_max_body_size 100m;"),
     meta: {},
     locations: [],
   });
@@ -99,3 +120,21 @@ export const createNpmProxyHost = async (
 export const deleteNpmProxyHost = (config: NpmConfig, id: number) => request(config, "DELETE", `/nginx/proxy-hosts/${id}`);
 
 export const deleteNpmCertificate = (config: NpmConfig, id: number) => request(config, "DELETE", `/nginx/certificates/${id}`);
+
+type NpmProxyHost = { id: number; domain_names: string[]; forward_host: string; advanced_config: string | null };
+
+export const ensureWakeConfig = async (config: NpmConfig, appsDomain: string) => {
+  const hosts = (await request<NpmProxyHost[]>(config, "GET", "/nginx/proxy-hosts")) ?? [];
+  const wildcard = `*.${appsDomain}`;
+  for (const host of hosts) {
+    if (!host.domain_names.includes(wildcard) && !host.forward_host.startsWith(APP_CONTAINER_PREFIX)) {
+      continue;
+    }
+    const current = host.advanced_config ?? "";
+    const next = withWakeConfig(current);
+    if (next === current) {
+      continue;
+    }
+    await request(config, "PUT", `/nginx/proxy-hosts/${host.id}`, { advanced_config: next });
+  }
+};

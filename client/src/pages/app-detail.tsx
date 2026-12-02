@@ -576,6 +576,12 @@ export const AppDetailPage = () => {
                 Start
               </Button>
             )}
+            {app.status === "SLEEPING" && (
+              <Button variant="secondary" onClick={() => start.mutate(undefined)} loading={start.isPending}>
+                <Play />
+                Wake now
+              </Button>
+            )}
             {app.status === "RUNNING" && (
               <Button variant="secondary" onClick={() => stop.mutate(undefined)} loading={stop.isPending}>
                 <Square />

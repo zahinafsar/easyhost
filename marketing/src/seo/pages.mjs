@@ -55,13 +55,13 @@ const hostingPages = (limits, templates) => {
       family: "hosting",
       path: hostingPath(framework),
       title: `Free ${framework.name} Hosting With Postgres and S3 | Reverhost`,
-      description: `Host a ${framework.name} app for $0 on an always-on container, with Postgres, S3 storage and custom domains. No credit card. See the exact limits.`,
+      description: `Host a ${framework.name} app for $0 in a container, with Postgres, S3 storage and custom domains. No credit card. See the exact limits.`,
       h1: `Free ${framework.name} hosting`,
-      lead: `Reverhost runs ${framework.name}, a ${framework.kind}, in an always-on container built from your Dockerfile, for $0. No credit card is needed, and your agent can deploy it with one instruction.`,
+      lead: `Reverhost runs ${framework.name}, a ${framework.kind}, in a container built from your Dockerfile, for $0. No credit card is needed, and your agent can deploy it with one instruction.`,
       crumbs: [HOME, FRAMEWORKS_HUB, { name: framework.name, path: hubPath(framework) }, { name: "Free hosting", path: hostingPath(framework) }],
       body: `## What you get
 
-- An always-on container with ${limits.appMemoryMb} MB of RAM and ${limits.appCpus} CPU
+- A container with ${limits.appMemoryMb} MB of RAM and ${limits.appCpus} CPU
 - A URL at ${q("<app-slug>.easyhost.fun")}, plus custom domains with HTTPS
 - One Postgres 16 database and one S3 bucket per project
 - ${limits.apps} apps per project, with a ${limits.dbMb} MB database and ${limits.storageMb} MB of storage
@@ -105,7 +105,7 @@ Apps run in one region, with no edge network, preview deployments or Git integra
 ${frameworkLinks(framework)} To let an agent do this for you, read [deploy with AI agents](/guides/deploy-nextjs-with-ai-agents).`,
       faq: [
         { q: `Is ${framework.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${framework.name} app sleep when idle?`, a: "No. Reverhost apps run in an always-on container and do not sleep when idle." },
+        { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepHours} hours goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
         { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`ezhst build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`ezhst build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
       ],
     };
@@ -324,10 +324,10 @@ If verification fails, see [domain verification fails](/errors/domain-verify-fai
   });
 };
 
-const comparisonPages = () => {
+const comparisonPages = (limits) => {
   return COMPETITORS.filter((competitor) => !competitor.existingAlternative).map((competitor) => {
     const path = `/${competitor.id}-alternative`;
-    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2]} |`).join("\n");
+    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2].replace("{sleepHours}", limits.sleepHours)} |`).join("\n");
     return {
       family: "alternatives",
       path,
@@ -397,7 +397,7 @@ const migrationHubPages = () => {
 
 ## What changes
 
-${competitor.name} runs your app on ${competitor.runtime}. Reverhost runs one always-on container per app, built from your Dockerfile, with 256 MB of RAM and 0.5 CPU, in one region.
+${competitor.name} runs your app on ${competitor.runtime}. Reverhost runs one container per app, built from your Dockerfile, with 256 MB of RAM and 0.5 CPU, in one region.
 
 ## Move your data
 
@@ -570,6 +570,7 @@ const pricingPage = (limits) => {
 | Apps | ${limits.apps} per project | ${limits.apps} per project |
 | Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.proDbMb} MB |
 | Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.proStorageMb} MB |
+| Idle apps | Sleep after ${limits.sleepHours} hours without traffic, wake on the next request | Always on |
 | AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
 
 Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
@@ -766,9 +767,9 @@ const languagePages = (limits, templates) => {
       path,
       icon: languageIcon(language),
       title: `Free ${language.name} Hosting With Postgres | Reverhost`,
-      description: `Host a ${language.name} app for $0 from a starter Dockerfile, on an always-on container with Postgres, S3 storage and custom domains. No credit card.`,
+      description: `Host a ${language.name} app for $0 from a starter Dockerfile, in a container with Postgres, S3 storage and custom domains. No credit card.`,
       h1: `Free ${language.name} hosting`,
-      lead: `Run ${language.name}, a ${language.kind}, in an always-on container built from your Dockerfile. Start from the ${language.name} template, deploy with the CLI and add Postgres and storage for $0.`,
+      lead: `Run ${language.name}, a ${language.kind}, in a container built from your Dockerfile. Start from the ${language.name} template, deploy with the CLI and add Postgres and storage for $0.`,
       crumbs: [HOME, LANGUAGES_HUB, { name: language.name, path }],
       body: `## What you can run
 
@@ -865,13 +866,13 @@ const stackPages = (limits, templates) => {
       path,
       icon: stackIcon(stack),
       title: `Free ${stack.name} Hosting With Postgres and S3 | Reverhost`,
-      description: `Host a ${stack.name} app for $0 on an always-on container, with a ready Dockerfile, Postgres, S3 storage and custom domains. No credit card.`,
+      description: `Host a ${stack.name} app for $0 in a container, with a ready Dockerfile, Postgres, S3 storage and custom domains. No credit card.`,
       h1: `Free ${stack.name} hosting`,
-      lead: `Reverhost runs ${stack.name}, a ${stack.kind}, in an always-on container built from your Dockerfile, for $0. No credit card is needed, and your agent can deploy it with one instruction.`,
+      lead: `Reverhost runs ${stack.name}, a ${stack.kind}, in a container built from your Dockerfile, for $0. No credit card is needed, and your agent can deploy it with one instruction.`,
       crumbs: [HOME, FRAMEWORKS_HUB, { name: `${stack.name} hosting`, path }],
       body: `## What you get
 
-- An always-on container with ${runtimeLimits(limits)}
+- A container with ${runtimeLimits(limits)}
 - A URL at ${q("<app-slug>.easyhost.fun")}, plus custom domains with HTTPS
 - One Postgres 16 database and one S3 bucket per project
 - ${limits.apps} apps per project, with a ${limits.dbMb} MB database and ${limits.storageMb} MB of storage
@@ -913,7 +914,7 @@ ${stack.caveat}
 Apps run in one region, with no edge network, preview deployments or Git integration. See [all frameworks](/frameworks) and [${language.name} hosting](${languagePath(language)}).`,
       faq: [
         { q: `Is ${stack.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${stack.name} app sleep when idle?`, a: "No. Reverhost apps run in an always-on container and do not sleep when idle." },
+        { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepHours} hours goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
       ],
     };
   });
@@ -1292,7 +1293,7 @@ export const buildPages = (limits, templates) => {
     ...databasePages(),
     ...envPages(),
     ...dnsPages(),
-    ...comparisonPages(),
+    ...comparisonPages(limits),
     ...migrationHubPages(),
     ...postgresMigrationPages(),
     ...storageMigrationPages(),

@@ -1,5 +1,6 @@
 import type { DeploymentStep } from "@prisma/client";
 import { prisma } from "./prisma.js";
+import { statusAfterFailedDeploy } from "./sleep.js";
 import { minio, DEPLOY_BUCKET } from "./minio.js";
 import { buildContext, containerName, runContainer, APP_PORT } from "./docker.js";
 import { imageTag, pullImage, removeAppImage } from "./registry.js";
@@ -136,7 +137,7 @@ export const runDeployment = async (deploymentId: string) => {
     await logger.close();
     await setStep("DONE");
     await prisma.deployment.update({ where: { id: deploymentId }, data: { status: "RUNNING", finishedAt: new Date() } });
-    await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING", containerId } });
+    await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING", containerId, lastTrafficAt: new Date() } });
   } catch (error) {
     logger.log(`Deployment failed: ${error instanceof Error ? error.message : String(error)}`);
     await logger.close();
@@ -146,7 +147,6 @@ export const runDeployment = async (deploymentId: string) => {
       await removeAppImage(tag);
     }
     await prisma.deployment.update({ where: { id: deploymentId }, data: { status: "FAILED", finishedAt: new Date() } });
-    const running = await prisma.deployment.count({ where: { appId: app.id, status: "RUNNING" } });
-    await prisma.app.update({ where: { id: app.id }, data: { status: running ? "RUNNING" : "FAILED" } });
+    await prisma.app.update({ where: { id: app.id }, data: { status: await statusAfterFailedDeploy(app) } });
   }
 };

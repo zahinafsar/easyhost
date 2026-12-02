@@ -403,7 +403,7 @@ export const COMPETITORS = [
     envExport: "Copy variables from the Environment tab in the Render dashboard into a local `.env` file",
     runtime: "long-running services",
     differences: [
-      ["Idle behaviour", "Free web services spin down after 15 minutes", "Apps stay on"],
+      ["Idle behaviour", "Free web services spin down after 15 minutes", "Free apps sleep after {sleepHours} hours, Pro stays on"],
       ["Free Postgres", "Expires 30 days after creation, 1 GB cap", "No expiry, one per project"],
       ["Git integration", "Yes", "No, deploys use the CLI"],
     ],
@@ -432,7 +432,7 @@ export const COMPETITORS = [
     runtime: "a CDN with serverless functions",
     differences: [
       ["Free allowance", "300 credits per month", "Fixed limits with no credit meter"],
-      ["Runtime", "CDN and functions", "One always-on container per app"],
+      ["Runtime", "CDN and functions", "One container per app"],
       ["Global CDN", "Yes", "No, one region"],
       ["Deploy previews", "Yes", "No"],
     ],
@@ -461,7 +461,7 @@ export const COMPETITORS = [
     runtime: "dynos",
     differences: [
       ["Cheapest app", "Eco at $5 per month", "$0"],
-      ["Idle behaviour", "Eco sleeps after 30 minutes", "Apps stay on"],
+      ["Idle behaviour", "Eco sleeps after 30 minutes", "Free apps sleep after {sleepHours} hours, Pro stays on"],
       ["Language support", "Many languages", "Any language with a Dockerfile"],
       ["Add-ons", "Large marketplace", "Postgres and storage built in"],
     ],
@@ -501,7 +501,7 @@ export const PRODUCTS = [
     id: "app-hosting",
     name: "App hosting",
     title: "Free App Hosting in Any Language That Stays On",
-    summary: "Always-on containers with 256 MB of RAM and 0.5 CPU, built from a Dockerfile you store on the app. Start from 40+ Dockerfile templates or bring your own.",
+    summary: "Containers with 256 MB of RAM and 0.5 CPU, built from a Dockerfile you store on the app. Start from 40+ Dockerfile templates or bring your own.",
     points: ["Two apps per project, each on its own `<app-slug>.easyhost.fun` URL", "Any language: Dockerfile templates for popular frameworks in Node.js, Bun, Python, Ruby, PHP, Go, Rust and Zig, plus static sites such as Vite, Angular, Astro, Docusaurus, Gatsby and Hugo", "Pick a template right after creating an app in the dashboard, change it later from the Build tab, or run `ezhst build dockerfile template <id> --apply`", "Move an app to another project you own from its Settings tab or with `ezhst apps transfer`", "HTTPS included, and runtime logs and build logs through the CLI"],
     commands: "ezhst apps create my-api\nezhst build dockerfile template node --apply\nezhst deploy\nezhst logs --tail 200",
     limits: "One build at a time per app, 10 builds a day on Free and 50 on Pro, images up to 1 GB. One region. No preview deployments or Git integration.",

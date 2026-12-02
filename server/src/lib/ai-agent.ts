@@ -6,6 +6,7 @@ import type { App } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { containerLogs, containerName } from "./docker.js";
+import { wakeApp } from "./sleep.js";
 import { aiAssetUrl, connectedServices, connectProjectDatabase, connectProjectStorage, deleteBucket, deleteDatabase, ensureProjectBucket, ensureProjectDatabase, type ServiceState, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
 import { createWorkspace, type Workspace } from "./ai-workspace.js";
 import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
@@ -799,6 +800,7 @@ const themeLine = (themeId: string | null) => {
 
 const runGeneration = async (appId: string, billing: RunBilling) => {
   const app = await prisma.app.findUniqueOrThrow({ where: { id: appId } });
+  await wakeApp(app);
   const history = await prisma.aiMessage.findMany({
     where: { appId },
     orderBy: { createdAt: "desc" },

@@ -5,6 +5,7 @@ import { bucketSize, setBucketQuota } from "./minio.js";
 import { databaseSizes, setRoleLogin } from "./userdb.js";
 import { projectAppsWhere } from "./project-apps.js";
 import { startAiApp } from "./ai-apps.js";
+import { wakeUserApps } from "./sleep.js";
 import { payments, type PaymentEvent, type ProviderSubscription } from "./payments.js";
 import { FREE, PRO, type Plan } from "./plans.js";
 import { MAX_PURCHASE_TOKENS, MIN_PURCHASE_TOKENS, purchaseCents } from "./tokens.js";
@@ -100,7 +101,7 @@ const resumeApp = async (app: App) => {
     }
     if (app.containerId) {
       await startContainer(containerName(app.slug));
-      await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING" } });
+      await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING", lastTrafficAt: new Date() } });
     }
   } catch (error) {
     console.error("[billing] resume failed", app.slug, error);
@@ -118,6 +119,9 @@ export const enforceUser = async (userId: string, options: EnforceOptions) => {
     return [];
   });
   const sizes = await databaseSizes(dbNames);
+  if (plan.sleepAfterMinutes === null) {
+    await wakeUserApps(userId);
+  }
 
   for (const [index, project] of projects.entries()) {
     const allowed = index < plan.projects;

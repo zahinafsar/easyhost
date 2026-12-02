@@ -309,7 +309,7 @@ export const appRoutes = new Hono<UserEnv>()
     }
 
     await startContainer(containerName(app.slug));
-    const updated = await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING" } });
+    const updated = await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING", lastTrafficAt: new Date() } });
     return c.json({ app: withAppUrl(updated) });
   })
   .post("/:id/transfer", validate("json", transferAppSchema), async (c) => {

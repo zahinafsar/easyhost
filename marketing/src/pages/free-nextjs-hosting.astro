@@ -61,7 +61,7 @@ const dockerfileCode = nextTemplate.content.trim();
 <Base>
   <Fragment slot="head">
     <title>Free Next.js Hosting with Postgres and Storage | Reverhost</title>
-    <meta name="description" content="Host a Next.js app for $0 on an always-on container, with Postgres, S3 storage and custom domains included. No credit card. Here are the exact limits." />
+    <meta name="description" content="Host a Next.js app for $0 in a container, with Postgres, S3 storage and custom domains included. No credit card. Here are the exact limits." />
     <link rel="canonical" href="https://reverhost.com/free-nextjs-hosting" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#ffffff" />
@@ -69,7 +69,7 @@ const dockerfileCode = nextTemplate.content.trim();
     <meta property="og:site_name" content="Reverhost" />
     <meta property="og:url" content="https://reverhost.com/free-nextjs-hosting" />
     <meta property="og:title" content="Free Next.js Hosting with Postgres and Storage | Reverhost" />
-    <meta property="og:description" content="Host a Next.js app for $0 on an always-on container, with Postgres, S3 storage and custom domains included." />
+    <meta property="og:description" content="Host a Next.js app for $0 in a container, with Postgres, S3 storage and custom domains included." />
     <meta property="og:image" content="https://reverhost.com/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -82,7 +82,7 @@ const dockerfileCode = nextTemplate.content.trim();
           {
             "@type": "TechArticle",
             "headline": "Free Next.js hosting, with the backend included",
-            "description": "Host a Next.js app for $0 on an always-on container, with Postgres, S3 storage and custom domains included. No credit card. Here are the exact limits.",
+            "description": "Host a Next.js app for $0 in a container, with Postgres, S3 storage and custom domains included. No credit card. Here are the exact limits.",
             "url": "https://reverhost.com/free-nextjs-hosting",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-30",
@@ -130,14 +130,6 @@ const dockerfileCode = nextTemplate.content.trim();
               },
               {
                 "@type": "Question",
-                "name": "Does a free Next.js app on Reverhost sleep when nobody visits?",
-                "acceptedAnswer": {
-                  "@type": "Answer",
-                  "text": "No. The container keeps running, so there is no cold start after a period without traffic."
-                }
-              },
-              {
-                "@type": "Question",
                 "name": "Can I host a full-stack Next.js app with a database for free?",
                 "acceptedAnswer": {
                   "@type": "Answer",
@@ -171,10 +163,9 @@ const dockerfileCode = nextTemplate.content.trim();
       <Stack gap="md" align="center">
         <Breadcrumbs items={crumbs} />
         <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>Free Next.js hosting, with the backend <Accent>included</Accent></Heading>
-        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost hosts Next.js apps for $0 a month. Each app runs in an always-on container with 256 MB of RAM and 0.5 CPU, gets HTTPS on its own subdomain, and can use a Postgres database and an S3 bucket from the same free account. Signing up does not need a credit card.</Text>
+        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost hosts Next.js apps for $0 a month. Each app runs in its own container with 256 MB of RAM and 0.5 CPU, gets HTTPS on its own subdomain, and can use a Postgres database and an S3 bucket from the same free account. Signing up does not need a credit card.</Text>
         <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
           <Badge tone="white" icon="cpu">256 MB RAM, 0.5 CPU</Badge>
-          <Badge tone="white" icon="zap">Always on</Badge>
           <Badge tone="white" icon="database">Postgres included</Badge>
           <Badge tone="green" icon="credit-card">No credit card</Badge>
         </Stack>
@@ -196,7 +187,7 @@ const dockerfileCode = nextTemplate.content.trim();
         <Text tone="muted">There is one plan and it is free. These are fixed limits, not a trial and not a monthly credit that runs out.</Text>
         <Table columns={["Resource", "Included"]}>
           <Row><Cell head>Projects</Cell><Cell>3 per account, 2 apps each (10 projects on Pro)</Cell></Row>
-          <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU, always on</Cell></Row>
+          <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
           <Row><Cell head>URL and HTTPS</Cell><Cell><InlineCode>https://&lt;name&gt;.easyhost.fun</InlineCode> plus custom domains with automatic certificates</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell>1 database per project (Postgres 16), with a shadow database for Prisma</Cell></Row>
           <Row><Cell head>Object storage</Cell><Cell>1 S3 compatible bucket per project, files public by URL</Cell></Row>
@@ -215,8 +206,8 @@ const dockerfileCode = nextTemplate.content.trim();
           <FeatureCard title="Full Next.js server" icon="server" variant="frosted">
             <Text size="sm" tone="muted">Server rendering, route handlers, server actions, middleware and <InlineCode>next/image</InlineCode> all run inside your container.</Text>
           </FeatureCard>
-          <FeatureCard title="Always on" icon="zap" iconTone="green" variant="frosted">
-            <Text size="sm" tone="muted">The container is not stopped when traffic is idle, so the first request after a quiet night is as fast as any other.</Text>
+          <FeatureCard title="A long-running server" icon="zap" iconTone="green" variant="frosted">
+            <Text size="sm" tone="muted">Next.js runs as one Node process, so in-memory caches and websockets work like on your own server.</Text>
           </FeatureCard>
           <FeatureCard title="Your Node version" icon="cpu" variant="frosted">
             <Text size="sm" tone="muted">Pick it in the <InlineCode>FROM</InlineCode> line of your Dockerfile, such as <InlineCode>node:24-slim</InlineCode>.</Text>
@@ -251,13 +242,13 @@ const dockerfileCode = nextTemplate.content.trim();
         <Heading level={2} size="lg">How it compares to other free Next.js hosting</Heading>
         <Text tone="muted">Free tiers differ more in shape than in size. This table uses each provider's own documentation as of September 2026: the <Link href="https://vercel.com/docs/plans/hobby" rel="noopener">Vercel Hobby plan docs</Link> and the <Link href="https://render.com/docs/free" rel="noopener">Render free tier docs</Link>.</Text>
         <Table columns={["", "Reverhost", "Vercel Hobby", "Render Free"]} highlight={1}>
-          <Row><Cell head>How Next.js runs</Cell><Cell>Always-on container</Cell><Cell>Serverless functions and a global CDN</Cell><Cell>Container that spins down after 15 minutes without traffic and takes about a minute to spin back up</Cell></Row>
+          <Row><Cell head>How Next.js runs</Cell><Cell>One container per app</Cell><Cell>Serverless functions and a global CDN</Cell><Cell>Container that spins down after 15 minutes without traffic and takes about a minute to spin back up</Cell></Row>
           <Row><Cell head>Usage limits</Cell><Cell>256 MB RAM and 0.5 CPU per app, 3 projects</Cell><Cell>100 GB data transfer, 1,000,000 function invocations and 4 CPU-hours per month</Cell><Cell>750 instance hours per month</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell status="yes">Included, 1 per project</Cell><Cell status="no">Not part of the plan (added through integrations)</Cell><Cell status="partial">Free database expires 30 days after creation, 1 GB</Cell></Row>
           <Row><Cell head>Deploy from Git</Cell><Cell status="no">No, CLI upload</Cell><Cell status="yes">Yes, with preview deployments</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Regions</Cell><Cell>One</Cell><Cell>Global edge network</Cell><Cell>One per service</Cell></Row>
         </Table>
-        <Text tone="muted">The short version: Vercel gives you the most polished Next.js platform and a worldwide CDN. Render gives you a general container host. Reverhost gives you one always-on Next.js container with a database and storage already attached. There is a longer write-up on the <Link href="/vercel-alternative">Vercel alternative</Link> page.</Text>
+        <Text tone="muted">The short version: Vercel gives you the most polished Next.js platform and a worldwide CDN. Render gives you a general container host. Reverhost gives you one Next.js container with a database and storage already attached. There is a longer write-up on the <Link href="/vercel-alternative">Vercel alternative</Link> page.</Text>
       </Stack>
     </Box>
 
@@ -283,9 +274,6 @@ const dockerfileCode = nextTemplate.content.trim();
         <Accordion>
           <AccordionItem question="Is there a catch to the free plan?">
             <Text tone="muted">No trial and no card. The catch is the limits: 3 projects, 256 MB of RAM and 0.5 CPU per app, one region, and two apps per project.</Text>
-          </AccordionItem>
-          <AccordionItem question="Does a free Next.js app on Reverhost sleep when nobody visits?">
-            <Text tone="muted">No. The container keeps running, so there is no cold start after a period without traffic.</Text>
           </AccordionItem>
           <AccordionItem question="Can I host a full-stack Next.js app with a database for free?">
             <Text tone="muted">Yes. Each project can have one <Link href="/free-postgres-hosting">Postgres database</Link> and one S3 compatible bucket alongside the app, all free.</Text>

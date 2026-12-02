@@ -1,6 +1,7 @@
 import { prisma } from "./prisma.js";
 import { LIMITS } from "./limits.js";
 import { runDeployment } from "./deploy.js";
+import { statusAfterFailedDeploy } from "./sleep.js";
 
 let active = 0;
 let draining = false;
@@ -106,12 +107,8 @@ const recoverInterruptedBuilds = async () => {
 
   const appIds = [...new Set(lost.map((item) => item.appId))];
   for (const appId of appIds) {
-    const running = await prisma.deployment.count({ where: { appId, status: "RUNNING" } });
-    let status: "RUNNING" | "FAILED" = "FAILED";
-    if (running) {
-      status = "RUNNING";
-    }
-    await prisma.app.update({ where: { id: appId }, data: { status } });
+    const app = await prisma.app.findUniqueOrThrow({ where: { id: appId }, select: { id: true, slug: true } });
+    await prisma.app.update({ where: { id: appId }, data: { status: await statusAfterFailedDeploy(app) } });
   }
 
   if (lost.length) {

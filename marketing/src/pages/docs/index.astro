@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { readLimits } from "../../seo/site.mjs";
 import Nav from "../../components/Nav.astro";
 import Footer from "../../components/Footer.astro";
 import NavLink from "../../components/ui/NavLink.astro";
@@ -108,6 +109,8 @@ const prismaCode = `datasource db {
   url               = env("DATABASE_URL")
   shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }`;
+
+const limits = readLimits();
 ---
 
 <Base>
@@ -269,7 +272,7 @@ const prismaCode = `datasource db {
         <CommandList>
           <CommandRow command="ezhst deploy [--verbose]">Package the current folder, upload it, build it with the app Dockerfile and go live. Fails fast if the app has no Dockerfile.</CommandRow>
           <CommandRow command="ezhst redeploy [--verbose]">Rebuild the latest upload, even a failed one. Use after fixing the Dockerfile or changing env vars.</CommandRow>
-          <CommandRow command="ezhst start">Start the app.</CommandRow>
+          <CommandRow command="ezhst start">Start a stopped app, or wake a sleeping one.</CommandRow>
           <CommandRow command="ezhst stop">Stop the app.</CommandRow>
           <CommandRow command="ezhst deployments list">List deployments.</CommandRow>
         </CommandList>
@@ -438,6 +441,7 @@ const prismaCode = `datasource db {
           <Row><Cell head>Builds per day</Cell><Cell>10 (50 on Pro), per account owner</Cell></Row>
           <Row><Cell head>Concurrent builds</Cell><Cell>1 per app</Cell></Row>
           <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
+          <Row><Cell head>Idle apps</Cell><Cell>Sleep after {limits.sleepHours} hours without traffic and wake on the next request, which shows a short loading page (always on with Pro)</Cell></Row>
           <Row><Cell head>Image size</Cell><Cell>1 GB</Cell></Row>
         </Table>
         <Stack direction="row" gap="sm" wrap>

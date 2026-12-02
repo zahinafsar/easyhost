@@ -13,6 +13,7 @@ import { env } from "../lib/env.js";
 import { AiFileError, aiPreviewUrl, generateAuthSecret, isAiAssetPath, listAiFiles, readAiAsset, readAiFile, readAllAiFileBytes, saveAiAsset, startAiApp, writeAiFile } from "../lib/ai-apps.js";
 import { starterFiles } from "../lib/ai-template.js";
 import { startGeneration } from "../lib/ai-agent.js";
+import { wakeApp } from "../lib/sleep.js";
 import { MIN_TOKENS_TO_BUILD, OUT_OF_TOKENS, billingForRun } from "../lib/tokens.js";
 import { requireUser } from "../middleware/require-user.js";
 import { requireProject } from "../middleware/require-project.js";
@@ -107,6 +108,7 @@ export const aiAppRoutes = new Hono<UserEnv>()
     if (!app) {
       return c.json({ error: "AI app not found" }, 404);
     }
+    await wakeApp(app).catch((error) => console.error("Failed to wake AI app", error));
     const [messages, files] = await Promise.all([
       prisma.aiMessage.findMany({
         where: { appId: app.id },

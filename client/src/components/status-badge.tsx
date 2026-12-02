@@ -9,6 +9,7 @@ const TONES: Record<string, Tone> = {
   ACTIVE: "success",
   QUEUED: "muted",
   IDLE: "muted",
+  SLEEPING: "muted",
   SUPERSEDED: "muted",
   BUILDING: "info",
   DEPLOYING: "info",

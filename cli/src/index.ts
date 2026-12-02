@@ -83,7 +83,7 @@ appScoped(program.command("deploy").description("Upload and deploy the app in th
   deploy,
 );
 appScoped(program.command("redeploy").description("Rebuild the latest upload").option("--verbose", "Stream the build log")).action(redeploy);
-appScoped(program.command("start").description("Start a stopped app")).action(start);
+appScoped(program.command("start").description("Start a stopped app or wake a sleeping one")).action(start);
 appScoped(program.command("stop").description("Stop the running app")).action(stop);
 appScoped(program.command("logs").description("Show runtime logs").option("--tail <lines>", "Number of lines", "200")).action(logs);
 

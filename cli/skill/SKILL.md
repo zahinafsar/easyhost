@@ -77,7 +77,7 @@ After changing env vars or build settings, run `npx ezhst redeploy --json` (rebu
 Projects and runtime:
 - `projects list | info | rename <name> | delete --yes`, `projects create <name> [--link]`, `link --project <slug>`
 - `apps list | create <name> | rename <name> | transfer --to <project-slug> --yes | delete --yes` (transfer moves an app to another project you own; only when the user asks)
-- `deploy [--verbose] [--app <slug>]`, `redeploy`, `start`, `stop`
+- `deploy [--verbose] [--app <slug>]`, `redeploy`, `start` (also wakes a sleeping app), `stop`
 - `logs [--tail 200]` runtime logs
 - `deployments list`, `deployments log [deploymentId]` build logs
 
@@ -114,6 +114,6 @@ Billing:
 
 ## Limits
 
-Free: 3 projects. Pro ($10/mo): 10 projects and the AI token balance topped up to 500 every month. Per project on both: 2 apps, one bucket (256 MB) and one database (128 MB). One build at a time; 512 MB RAM and 1 CPU per app. A full bucket rejects uploads; a database over its size is blocked and the project's apps stop.
+Free: 3 projects. Pro ($10/mo): 10 projects and the AI token balance topped up to 500 every month. Per project on both: 2 apps, one bucket (256 MB) and one database (128 MB). One build at a time; 512 MB RAM and 1 CPU per app. A full bucket rejects uploads; a database over its size is blocked and the project's apps stop. On Free, an app with no traffic for 6 hours goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Pro apps never sleep.
 
 Docs: https://reverhost.com/docs

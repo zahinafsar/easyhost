@@ -16,6 +16,7 @@ enum AppStatus {
   IDLE
   DEPLOYING
   RUNNING
+  SLEEPING
   STOPPED
   FAILED
 }
@@ -199,6 +200,7 @@ model App {
   dockerfile      String?           @db.Text
   status          AppStatus         @default(IDLE)
   containerId     String?
+  lastTrafficAt   DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   deployments     Deployment[]

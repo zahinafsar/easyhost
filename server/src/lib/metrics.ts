@@ -4,6 +4,7 @@ import { prisma } from "./prisma.js";
 import { docker, containerName } from "./docker.js";
 import { bucketSize } from "./minio.js";
 import { userdbStats } from "./userdb.js";
+import { sleepIdleApps, trackTraffic } from "./sleep.js";
 
 const SAMPLE_INTERVAL_MS = 5 * 60 * 1000;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -128,6 +129,9 @@ const sample = async () => {
     }),
     prisma.appMetricSample.createMany({ data: appRows }),
   ]);
+
+  await trackTraffic(now);
+  await sleepIdleApps(now);
 
   const cutoff = new Date(Date.now() - RETENTION_MS);
   await prisma.metricSample.deleteMany({ where: { createdAt: { lt: cutoff } } });

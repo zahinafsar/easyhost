@@ -1,6 +1,6 @@
 import { formatBytes } from "@/lib/format";
 
-export type PlanLimits = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number };
+export type PlanLimits = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number; sleepAfterMinutes: number | null };
 
 export interface Tier {
   id: "FREE" | "PRO";
@@ -11,12 +11,27 @@ export interface Tier {
   priceId: { month: string | null };
 }
 
+const sleepFeature = (plan: PlanLimits) => {
+  if (plan.sleepAfterMinutes === null) {
+    return "Apps always on";
+  }
+  if (plan.sleepAfterMinutes % 60 === 0) {
+    const hours = plan.sleepAfterMinutes / 60;
+    if (hours === 1) {
+      return "Apps sleep after 1 hour without traffic";
+    }
+    return `Apps sleep after ${hours} hours without traffic`;
+  }
+  return `Apps sleep after ${plan.sleepAfterMinutes} minutes without traffic`;
+};
+
 const limitFeatures = (plan: PlanLimits) => {
   return [
     `${plan.projects} projects`,
     `${plan.apps} apps per project`,
     `${formatBytes(plan.dbBytes)} Postgres database per project`,
     `${formatBytes(plan.storageBytes)} storage per project`,
+    sleepFeature(plan),
   ];
 };
 

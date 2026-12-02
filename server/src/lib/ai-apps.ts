@@ -356,7 +356,7 @@ export const startAiApp = async (app: App) => {
   const files = await readAllAiFileBytes(app.id);
   const containerId = await runAiContainer(containerName(app.slug), await aiAppEnv(app), files, { publishPort: !env.isProduction });
   await waitUntilReady(app.slug);
-  return prisma.app.update({ where: { id: app.id }, data: { containerId, status: "RUNNING" } });
+  return prisma.app.update({ where: { id: app.id }, data: { containerId, status: "RUNNING", lastTrafficAt: new Date() } });
 };
 
 export const aiPreviewUrl = async (app: Pick<App, "slug">) => {
@@ -453,7 +453,7 @@ export const installAiPackages = async (app: App, packages: string[]) => {
 type AiLink = { aiDatabaseId: string } | { aiBucketId: string };
 
 const runningLinkedApps = (link: AiLink) => {
-  return prisma.app.findMany({ where: { kind: "AI", deleting: false, status: "RUNNING", ...link } });
+  return prisma.app.findMany({ where: { kind: "AI", deleting: false, status: { in: ["RUNNING", "SLEEPING"] }, ...link } });
 };
 
 const restartApps = async (apps: App[]) => {

@@ -10,13 +10,19 @@ export const docker = new Docker();
 const DOCKER_NETWORK = "easyhost";
 export const APP_PORT = 3000;
 
+export const API_PORT = 48710;
+
+export const API_CONTAINER = "easyhost-api";
+
 const envFile = (env: Record<string, string>) => {
   return Object.entries(env)
     .map(([key, value]) => `${key}='${value.replace(/'/g, "'\\''")}'\n`)
     .join("");
 };
 
-export const containerName = (slug: string) => `eh-app-${slug}`;
+export const APP_CONTAINER_PREFIX = "eh-app-";
+
+export const containerName = (slug: string) => `${APP_CONTAINER_PREFIX}${slug}`;
 
 export const SOURCE_DIR = "src";
 
@@ -260,6 +266,18 @@ export const containerExists = async (name: string) => {
   try {
     await docker.getContainer(name).inspect();
     return true;
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+export const isContainerRunning = async (name: string) => {
+  try {
+    const info = await docker.getContainer(name).inspect();
+    return info.State.Running;
   } catch (error) {
     if ((error as { statusCode?: number }).statusCode === 404) {
       return false;

@@ -166,6 +166,7 @@ services:
       - .env
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - ${NPM_LOGS_DIR:?Set NPM_LOGS_DIR in .env}:/var/log/npm:ro
     networks:
       default: {}
       proxy:

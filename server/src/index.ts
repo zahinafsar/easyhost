@@ -11,6 +11,8 @@ import { inviteRoutes, memberRoutes } from "./routes/members.js";
 import { aiAppRoutes } from "./routes/ai-apps.js";
 import { resetStuckGenerations } from "./lib/ai-agent.js";
 import { appRoutes } from "./routes/apps.js";
+import { wakeRoutes } from "./routes/wake.js";
+import { ensureWakeConfig } from "./lib/npm.js";
 import { adminRoutes } from "./routes/admin.js";
 import { adminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { tokenRoutes } from "./routes/tokens.js";
@@ -18,6 +20,7 @@ import { billingRoutes, paymentWebhookRoutes } from "./routes/billing.js";
 import { startBillingWorker } from "./lib/billing.js";
 import { startMetricsWorker } from "./lib/metrics.js";
 import { env } from "./lib/env.js";
+import { API_PORT } from "./lib/docker.js";
 import { startBuildQueue } from "./lib/build-queue.js";
 import { startRegistryGc } from "./lib/registry.js";
 
@@ -44,11 +47,12 @@ const routes = app
   .route("/billing", billingRoutes)
   .route("/webhooks/paddle", paymentWebhookRoutes)
   .route("/admin", adminRoutes)
-  .route("/admin", adminAnalyticsRoutes);
+  .route("/admin", adminAnalyticsRoutes)
+  .route("/wake", wakeRoutes);
 
 export type AppType = typeof routes;
 
-const port = 48710;
+const port = API_PORT;
 
 const dashboardHost = new URL(env.appUrl).host;
 const marketingRoot = "/app/public/marketing";
@@ -115,4 +119,7 @@ serve({ fetch: server.fetch, port }, (info) => {
   startRegistryGc();
   startBillingWorker();
   startMetricsWorker();
+  if (env.npm) {
+    ensureWakeConfig(env.npm, env.appsDomain).catch((error) => console.error("Failed to set the app wake config in Nginx Proxy Manager", error));
+  }
 });
