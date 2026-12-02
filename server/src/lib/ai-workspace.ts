@@ -104,6 +104,19 @@ export const replaceInContent = (content: string, oldString: string, newString: 
 export const createWorkspace = (app: Pick<App, "id" | "slug">) => {
   const cache = new Map<string, string>();
   const readPaths = new Set<string>();
+  const seen = new Map<string, string>();
+
+  const repeated = (key: string, output: string) => {
+    if (seen.get(key) === output) {
+      return true;
+    }
+    seen.set(key, output);
+    return false;
+  };
+
+  const clearSeen = () => {
+    seen.clear();
+  };
 
   const content = async (filePath: string) => {
     const cached = cache.get(filePath);
@@ -152,6 +165,9 @@ export const createWorkspace = (app: Pick<App, "id" | "slug">) => {
     if (!text) {
       return `${filePath} is empty.`;
     }
+    if (repeated(`read:${filePath}:${start}:${end}`, text)) {
+      return `You already read ${filePath} lines ${start + 1}-${end} in this request and it has not changed. Use that earlier output instead of reading it again.`;
+    }
     const width = String(end).length;
     const body = lines
       .slice(start, end)
@@ -198,6 +214,9 @@ export const createWorkspace = (app: Pick<App, "id" | "slug">) => {
     if (!results.length) {
       return "No matches.";
     }
+    if (repeated(`grep:${pattern}:${include ?? ""}`, results.join("\n"))) {
+      return "You already ran this search in this request and the results have not changed. Use that earlier output instead of searching again.";
+    }
     if (total > results.length) {
       return `${results.join("\n")}\n\n(${total} matches, showing the first ${results.length}. Narrow the pattern or include.)`;
     }
@@ -236,5 +255,7 @@ export const createWorkspace = (app: Pick<App, "id" | "slug">) => {
     readPaths.delete(filePath);
   };
 
-  return { read, grep, write, edit, remove, forget };
+  return { read, grep, write, edit, remove, forget, clearSeen };
 };
+
+export type Workspace = ReturnType<typeof createWorkspace>;

@@ -7,7 +7,7 @@ import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { containerLogs, containerName } from "./docker.js";
 import { aiAssetUrl, connectedServices, connectProjectDatabase, connectProjectStorage, deleteBucket, deleteDatabase, ensureProjectBucket, ensureProjectDatabase, type ServiceState, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
-import { createWorkspace } from "./ai-workspace.js";
+import { createWorkspace, type Workspace } from "./ai-workspace.js";
 import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
 import { bucketSize, listAllObjects, minio, publicBaseUrl, publicObjectUrl } from "./minio.js";
 import { LIMITS } from "./limits.js";
@@ -55,6 +55,7 @@ Runtime:
 - Environment (already set): DATABASE_URL, AUTH_SECRET, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, plus any variables the user configured.
 - Apps without a frontend: replace the welcome page with a minimal JSON response at / and do not add pages, theme.css links or icons.
 - Frontend: plain HTML, CSS and JavaScript in public/. Load libraries from a CDN with pinned versions if needed. Make pages responsive, clean and polished.
+- Pages: every distinct screen (sign in, sign up, dashboard, settings, detail views and so on) is its own HTML file with its own URL, never views toggled inside one index.html. Put each page at public/<page>/index.html so it is served at /<page> (public/index.html stays the home page), navigate with normal links and location.href, and pass ids in the query string (/orders?id=12). Use absolute paths for every asset and link (/style.css, /js/api.js). Shared code goes in small files under public/js/ (for example api.js for fetch helpers and the signed in user check) loaded by each page, and each page keeps its own script for its own logic. Tabs or modals inside one page are fine only for parts of the same screen.
 - Styling: every page links /theme.css and uses only its CSS variables for colors, corner radius and font. Never overwrite public/theme.css.
 - Icons: always use Lucide. Load <script src="https://unpkg.com/lucide@1.68.0/dist/umd/lucide.min.js"></script>, write icons as <i data-lucide="icon-name"></i> and call lucide.createIcons() after rendering. Never use emojis or arrow characters as icons.
 
@@ -62,7 +63,7 @@ Starter files: new apps start with server.js, package.json and a welcome page ma
 
 Helpers (not included at the start; write one only when a requested change needs it, and reuse it when it already exists):
 - lib/db.js: a pg Pool built from DATABASE_URL with the sslmode query parameter removed from the URL, ssl: { rejectUnauthorized: false } and max: 5, plus query(text, params) that returns the rows. Always use parameterized SQL.
-- lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in an httpOnly, secure, SameSite=Lax cookie, helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
+- lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in a cookie set with Hono setCookie options { path: "/", httpOnly: true, secure: true, sameSite: "None", partitioned: true } (the builder preview loads the app in an iframe on another site, so a Lax or Strict cookie is never sent there and sign in silently fails; deleteCookie must pass the same path, secure, sameSite and partitioned options), helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
 - lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Public file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded. Files are public, so never store secrets there.
 
 Errors:
@@ -94,6 +95,8 @@ Workflow:
 - Change existing files with edit_file: old_string must match the file exactly (copy it from read_file output without the line number prefix) and include enough surrounding lines to be unique. Prefer several small edits over rewriting a file.
 - Use write_file only for new files or when most of a file changes. Never use placeholders such as "rest of the code unchanged".
 - You must read a file with read_file in this request before editing or overwriting it. Do not read a file again after changing it unless an edit failed.
+- Every tool output stays available to you for the whole request. Never read the same file range or run the same search twice: use the earlier output.
+- Size the work to the request. A small fix (one style, label or bug) needs one search or read and then the edit. When the user selected elements, grep for a class or id from their selector, read only the matching lines with offset and limit, and edit them. Do not explore unrelated files or styles.
 - Call independent tools together in one step, for example read several files at once or make edits to different files at once.
 - After changing server code, call read_logs and fix any startup or runtime error you see before finishing.
 - Finish with a summary of at most 3 short sentences saying what you built or changed. Do not paste code in the summary.`;
@@ -411,8 +414,7 @@ const isTextType = (contentType: string) => {
   return base.startsWith("text/") || TEXT_TYPES.includes(base) || base.endsWith("+json") || base.endsWith("+xml");
 };
 
-const buildTools = (app: App, billing: RunBilling) => {
-  const workspace = createWorkspace(app);
+const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
   const projectId = app.parentProjectId ?? app.id;
   const linkedDatabase = async () => {
     const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiDatabase: true } });
@@ -875,16 +877,18 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     persist(false);
   };
 
+  const workspace = createWorkspace(app);
   const agent = new ToolLoopAgent({
     model: google(MODEL_ID),
     instructions: INSTRUCTIONS,
-    tools: buildTools(app, billing),
+    tools: buildTools(app, billing, workspace),
     stopWhen: [isStepCount(MAX_STEPS), keepsFailing, runsOutOfTokens(billing)],
     prepareStep: ({ messages: stepMessages }) => {
       const pruned = pruneToolOutputs(stepMessages);
       if (!pruned) {
         return {};
       }
+      workspace.clearSeen();
       return { messages: pruned };
     },
   });
