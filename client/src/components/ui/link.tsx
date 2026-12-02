@@ -53,6 +53,7 @@ export const Link = ({ className, variant, inline, ...props }: LinkProps) => {
 
 export const NavItem = ({
   to,
+  href,
   icon: IconComponent,
   children,
   end,
@@ -60,7 +61,8 @@ export const NavItem = ({
   className,
   onClick,
 }: {
-  to: string;
+  to?: string;
+  href?: string;
   icon?: React.ComponentType<{ className?: string }>;
   children: React.ReactNode;
   end?: boolean;
@@ -68,22 +70,35 @@ export const NavItem = ({
   className?: string;
   onClick?: () => void;
 }) => {
+  const base = "group flex h-10 shrink-0 items-center gap-3 rounded-md px-3.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring";
+  const content = (
+    <>
+      {IconComponent && <IconComponent className="size-4 shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {badge}
+    </>
+  );
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} className={cn(base, className)}>
+        {content}
+      </a>
+    );
+  }
   return (
     <RouterNavLink
-      to={to}
+      to={to ?? "/"}
       end={end}
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          "group flex h-10 shrink-0 items-center gap-3 rounded-md px-3.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring",
+          base,
           isActive && "bg-sidebar-primary font-medium text-sidebar-primary-foreground hover:bg-sidebar-primary hover:text-sidebar-primary-foreground",
           className,
         )
       }
     >
-      {IconComponent && <IconComponent className="size-4 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {badge}
+      {content}
     </RouterNavLink>
   );
 };

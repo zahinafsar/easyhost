@@ -1,0 +1,137 @@
+---
+import Base from "../layouts/Base.astro";
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+import NavLink from "../components/ui/NavLink.astro";
+import Section from "../components/ui/Section.astro";
+import Frame from "../components/ui/Frame.astro";
+import Stack from "../components/ui/Stack.astro";
+import Grid from "../components/ui/Grid.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Heading from "../components/ui/Heading.astro";
+import Accent from "../components/ui/Accent.astro";
+import Text from "../components/ui/Text.astro";
+import Button from "../components/ui/Button.astro";
+import FeatureCard from "../components/ui/FeatureCard.astro";
+
+const crumbs = [
+  { name: "Reverhost", path: "/" },
+  { name: "Contact", path: "/contact" },
+];
+
+const email = "afsarzahin@gmail.com";
+const phone = "+8801534792218";
+const phoneLabel = "+880 1534 792218";
+const address = "3775 Merajnagar, Dhaka, Bangladesh";
+const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+const title = "Contact and Support | Reverhost";
+const description = "Get help with Reverhost: email, phone and address for questions about your account, apps, databases, storage, billing or the AI Builder.";
+---
+
+<Base>
+  <Fragment slot="head">
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://reverhost.com/contact" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Reverhost" />
+    <meta property="og:url" content="https://reverhost.com/contact" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://reverhost.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://reverhost.com/og.png" />
+    <script is:inline type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "ContactPage",
+            "name": "Contact and Support",
+            "url": "https://reverhost.com/contact",
+            "mainEntity": {
+              "@type": "Organization",
+              "name": "Reverhost",
+              "url": "https://reverhost.com/",
+              "email": "afsarzahin@gmail.com",
+              "telephone": "+8801534792218",
+              "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "3775 Merajnagar",
+                "addressLocality": "Dhaka",
+                "addressCountry": "BD"
+              }
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Reverhost", "item": "https://reverhost.com/" },
+              { "@type": "ListItem", "position": 2, "name": "Contact", "item": "https://reverhost.com/contact" }
+            ]
+          }
+        ]
+      }
+    </script>
+  </Fragment>
+
+  <Nav>
+    <NavLink href="/">Home</NavLink>
+    <NavLink href="/frameworks">Frameworks</NavLink>
+    <NavLink href="/guides">Guides</NavLink>
+    <NavLink href="/docs" keep>Docs</NavLink>
+  </Nav>
+
+  <Section size="full" space="none">
+    <Frame padding="md">
+      <Stack gap="md" align="center">
+        <Breadcrumbs items={crumbs} />
+        <Heading level={1} size="xl" align="center" maxWidth="760px" reveal={0}>We are here to <Accent>help</Accent></Heading>
+        <Text size="lg" tone="muted" align="center" maxWidth="640px" balance reveal={1}>Questions about your account, an app that will not deploy, billing or anything else? Get in touch and we will get back to you.</Text>
+        <Stack direction="row" gap="sm" wrap justify="center" reveal={2}>
+          <Button href={`mailto:${email}`} size="lg" icon="mail">Email us</Button>
+          <Button href={`tel:${phone}`} variant="secondary" size="lg">Call us</Button>
+        </Stack>
+      </Stack>
+    </Frame>
+  </Section>
+
+  <Section size="lg" space="lg">
+    <Stack gap="xl">
+      <Grid cols={3} gap="sm">
+        <FeatureCard title="Email" icon="mail" variant="frosted" href={`mailto:${email}`}>
+          <Stack gap="xs">
+            <Text weight="semibold">{email}</Text>
+            <Text size="sm" tone="muted">Write from the email on your account and include the project or app name.</Text>
+          </Stack>
+        </FeatureCard>
+        <FeatureCard title="Phone" icon="phone" iconTone="green" variant="frosted" href={`tel:${phone}`}>
+          <Stack gap="xs">
+            <Text weight="semibold">{phoneLabel}</Text>
+            <Text size="sm" tone="muted">Call for account or billing questions.</Text>
+          </Stack>
+        </FeatureCard>
+        <FeatureCard title="Address" icon="map-pin" variant="frosted" href={mapUrl}>
+          <Stack gap="xs">
+            <Text weight="semibold">{address}</Text>
+            <Text size="sm" tone="muted">Open in Google Maps.</Text>
+          </Stack>
+        </FeatureCard>
+      </Grid>
+
+      <Stack gap="md">
+        <Heading level={2} size="lg">Find an answer faster</Heading>
+        <Grid cols={2} gap="sm">
+          <FeatureCard title="Documentation" icon="book-open" variant="outline" href="/docs" text="Deploying, environment variables, databases, storage and custom domains." />
+          <FeatureCard title="Deployment errors" icon="triangle-alert" iconTone="orange" variant="outline" href="/errors" text="Common build and runtime errors with the commands that fix them." />
+        </Grid>
+      </Stack>
+    </Stack>
+  </Section>
+
+  <Footer cta={false} />
+</Base>

@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Coins, CreditCard, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Coins, CreditCard, LifeBuoy, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Banner } from "@/components/ui/alert";
@@ -21,6 +21,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { VisuallyHidden } from "@/components/ui/visually-hidden";
 import { CreateProjectDialog, ProjectSwitcher } from "@/components/project-switcher";
 import { api, unwrap } from "@/lib/api";
+import { env } from "@/lib/env";
 import { projectsQuery } from "@/lib/queries";
 import { clearSelectedProject, selectedProjectId, selectProject } from "@/lib/project";
 import { useApiMutation } from "@/hooks/use-api-mutation";
@@ -88,6 +89,9 @@ const SidebarBody = ({
         </NavItem>
         <NavItem to="/tokens" icon={Coins} onClick={onNavigate}>
           AI Tokens
+        </NavItem>
+        <NavItem href={`${env.marketingUrl}/contact`} icon={LifeBuoy} onClick={onNavigate}>
+          Help & Support
         </NavItem>
         {user.role === "ADMIN" && !user.impersonatorId && (
           <NavItem to="/admin" icon={ShieldCheck} onClick={onNavigate}>

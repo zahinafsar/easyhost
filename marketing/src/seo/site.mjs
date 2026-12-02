@@ -93,7 +93,7 @@ export const FOOTER_COLUMNS = [
 ];
 
 export const FOOTER_LEGAL = [
-  ["mailto:hello@reverhost.com", "Contact"],
+  ["/contact", "Contact"],
   ["/privacy", "Privacy policy"],
   ["/terms", "Terms and conditions"],
 ];
@@ -159,7 +159,7 @@ const SITEMAP_RULES = {
 };
 
 
-export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/guides/deploy-nextjs-with-ai-agents"];
+export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/guides/deploy-nextjs-with-ai-agents", "/contact"];
 
 const GENERATED_FILES = ["/sitemap.xml", "/llms.txt", "/llms-index.json", "/skill.md"];
 const NAV_LINKS = ["/", "/frameworks", "/guides", "/docs"];
