@@ -16,6 +16,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar } from "@/components/ui/avatar";
 import { Form } from "@/components/ui/form";
@@ -422,10 +425,145 @@ const BlockedDomains = () => {
   );
 };
 
+type BulkBlockRow = { email: string; status: "blocked" | "partial" | "skipped"; detail: string };
+
+const BULK_BATCH = 5;
+
+const BULK_BADGE = { blocked: "success", partial: "warning", skipped: "muted" } as const;
+
+const parseEmails = (value: string) => {
+  return [...new Set(value.split(/\s+/).map((email) => email.trim().toLowerCase()).filter(Boolean))];
+};
+
+const BulkBlock = () => {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [value, setValue] = useState("");
+  const [results, setResults] = useState<BulkBlockRow[]>([]);
+  const emails = parseEmails(value);
+  const run = useApiMutation({
+    mutationFn: async (list: string[]) => {
+      const rows: BulkBlockRow[] = [];
+      for (let index = 0; index < list.length; index += BULK_BATCH) {
+        const result = await unwrap(api.admin.users["bulk-block"].$post({ json: { emails: list.slice(index, index + BULK_BATCH) } }));
+        rows.push(...result.results);
+        setResults([...rows]);
+      }
+      return rows;
+    },
+    invalidate: [adminQuery().all],
+    onSuccess: (rows) => {
+      const blocked = rows.filter((row) => row.status === "blocked").length;
+      if (rows.some((row) => row.status !== "blocked")) {
+        toast.warning(`${blocked} of ${rows.length} users fully blocked, check the results`);
+      } else {
+        toast.success(`${blocked} users blocked`);
+      }
+    },
+  });
+
+  const close = (next: boolean) => {
+    if (run.isPending) {
+      return;
+    }
+    setOpen(next);
+    if (!next) {
+      setValue("");
+      setResults([]);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        <Ban />
+        Bulk block
+      </Button>
+      <Dialog open={open} onOpenChange={close}>
+        <DialogContent size="lg">
+          <DialogHeader>
+            <DialogTitle>Bulk block users</DialogTitle>
+            <DialogDescription>
+              Each user is blocked, every project they own is permanently deleted, and they are emailed that the account was blocked for breaking the terms. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {results.length === 0 ? (
+            <Field label="Emails, one per line" htmlFor="bulk-block-emails">
+              <Textarea
+                id="bulk-block-emails"
+                rows={10}
+                value={value}
+                onChange={(event) => {
+                  setValue(event.target.value);
+                  setConfirming(false);
+                }}
+                placeholder={"spam@example.com\nfake@example.com"}
+                disabled={run.isPending}
+                autoFocus
+              />
+            </Field>
+          ) : (
+            <div className="max-h-80 overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Result</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {results.map((row) => (
+                    <TableRow key={row.email}>
+                      <TableCell>
+                        <Text as="span" size="sm" mono>
+                          {row.email}
+                        </Text>
+                      </TableCell>
+                      <TableCell>
+                        <Stack direction="row" align="center" gap={2}>
+                          <Badge variant={BULK_BADGE[row.status]}>{row.status}</Badge>
+                          <Text as="span" size="sm" tone="muted">
+                            {row.detail}
+                          </Text>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <DialogFooter>
+            {results.length > 0 && !run.isPending ? (
+              <Button variant="secondary" onClick={() => close(false)}>
+                Done
+              </Button>
+            ) : confirming ? (
+              <>
+                <Button variant="secondary" disabled={run.isPending} onClick={() => setConfirming(false)}>
+                  Back
+                </Button>
+                <Button variant="destructive" loading={run.isPending} onClick={() => run.mutate(emails)}>
+                  {`Block ${emails.length} users and delete their projects`}
+                </Button>
+              </>
+            ) : (
+              <Button variant="destructive" disabled={emails.length === 0} onClick={() => setConfirming(true)}>
+                {`Block ${emails.length} users`}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+};
+
 export const AdminUsersPage = () => {
   return (
     <Stack gap={6}>
-      <AdminHeader title="Users" description="Search, filter and manage accounts." />
+      <AdminHeader title="Users" description="Search, filter and manage accounts." action={<BulkBlock />} />
       <Tabs defaultValue="users" className="gap-4">
         <TabsList className="self-start">
           <TabsTrigger value="users">Users</TabsTrigger>

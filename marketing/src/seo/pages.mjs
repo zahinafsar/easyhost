@@ -105,7 +105,7 @@ Apps run in one region, with no edge network, preview deployments or Git integra
 ${frameworkLinks(framework)} To let an agent do this for you, read [deploy with AI agents](/guides/deploy-nextjs-with-ai-agents).`,
       faq: [
         { q: `Is ${framework.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepHours} hours goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
+        { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
         { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`ezhst build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`ezhst build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
       ],
     };
@@ -327,7 +327,7 @@ If verification fails, see [domain verification fails](/errors/domain-verify-fai
 const comparisonPages = (limits) => {
   return COMPETITORS.filter((competitor) => !competitor.existingAlternative).map((competitor) => {
     const path = `/${competitor.id}-alternative`;
-    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2].replace("{sleepHours}", limits.sleepHours)} |`).join("\n");
+    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2].replace("{sleepLabel}", limits.sleepLabel)} |`).join("\n");
     return {
       family: "alternatives",
       path,
@@ -570,7 +570,7 @@ const pricingPage = (limits) => {
 | Apps | ${limits.apps} per project | ${limits.apps} per project |
 | Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.proDbMb} MB |
 | Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.proStorageMb} MB |
-| Idle apps | Sleep after ${limits.sleepHours} hours without traffic, wake on the next request | Always on |
+| Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on |
 | AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
 
 Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
@@ -914,7 +914,7 @@ ${stack.caveat}
 Apps run in one region, with no edge network, preview deployments or Git integration. See [all frameworks](/frameworks) and [${language.name} hosting](${languagePath(language)}).`,
       faq: [
         { q: `Is ${stack.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepHours} hours goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
+        { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
       ],
     };
   });
@@ -1245,6 +1245,11 @@ Please do not use Reverhost to:
 - run VPN, proxy or tunnel servers (for example Xray, V2Ray, VLESS, VMess, Trojan, Shadowsocks, sing-box, Hysteria or WireGuard) or relay traffic for other people
 - attack or overload other systems, or mine cryptocurrency
 - run bots that send bulk or unsolicited messages on WhatsApp, Telegram, Discord, social networks or email
+- post fake reviews, ratings or engagement, or sell tools that do
+- cloak or filter ad traffic to hide pages from reviewers, or redirect visitors to scams
+- collect other people's login details, session tokens or OAuth tokens without a clear and honest purpose
+- share pirated software, modded apps, or media you do not have the rights to, including recordings of other people's streams
+- run hidden or obfuscated programs whose real purpose is not shown in your project
 - get around the limits, for example with many accounts or disposable email addresses
 - sign up with fake details or automated scripts
 - harm other customers or the platform

@@ -64,6 +64,10 @@ const RESERVED_APP_NAMES = [
 const adminPage = z.coerce.number().int().min(1).default(1);
 const adminSearch = z.string().trim().max(100).default("");
 
+export const adminBulkBlockSchema = z.object({
+  emails: z.array(z.string().trim().toLowerCase().email("Invalid email address")).min(1, "Add at least one email").max(500, "At most 500 emails at once"),
+});
+
 export const adminUsersQuerySchema = z.object({
   page: adminPage,
   search: adminSearch,

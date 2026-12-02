@@ -97,6 +97,28 @@ export const sendProjectDeletedEmail = async (email: string, name: string, proje
   });
 };
 
+export const sendAccountBlockedEmail = async (email: string, name: string) => {
+  const termsUrl = `https://${env.platformDomain}/terms`;
+  await resend.emails.send({
+    from: FROM_EMAIL,
+    to: email,
+    subject: "Your Reverhost account has been blocked",
+    html: emailLayout(`
+      <h1 style="margin: 0 0 8px; font-size: 20px; color: #111;">Your account has been blocked</h1>
+      <p style="color: #6b7280; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">
+        Hi ${escapeHtml(name)}, during a review our team found activity on your Reverhost account that breaks the fair use rules in our terms and conditions. To keep the platform safe for everyone, we have blocked the account.
+      </p>
+      <p style="color: #6b7280; font-size: 14px; line-height: 1.6; margin: 0 0 24px;">
+        Every project the account owned has been permanently deleted, including apps, deployments, custom domains, storage buckets and databases. This data cannot be restored, and accounts blocked for abuse may not be replaced with new ones.
+      </p>
+      ${button(termsUrl, "Read the terms")}
+      <p style="color: #9ca3af; font-size: 12px; margin-top: 24px; margin-bottom: 0;">
+        If you believe this decision was made in error, reply to this email and our team will review your case.
+      </p>
+    `),
+  });
+};
+
 export const sendAccountDeletedEmail = async (email: string, name: string) => {
   await resend.emails.send({
     from: FROM_EMAIL,

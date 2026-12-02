@@ -240,6 +240,11 @@ export const readLimits = () => {
   limits.buildsPerDay = pick(free, /buildsPerDay:\s*(\d+)/, "FREE.buildsPerDay");
   limits.proBuildsPerDay = pick(pro, /buildsPerDay:\s*(\d+)/, "PRO.buildsPerDay");
   limits.sleepHours = pick(free, /sleepAfterMinutes:\s*(\d+)/, "FREE.sleepAfterMinutes") / 60;
+  if (limits.sleepHours === 1) {
+    limits.sleepLabel = "1 hour";
+  } else {
+    limits.sleepLabel = `${limits.sleepHours} hours`;
+  }
   if (!/sleepAfterMinutes:\s*null/.test(pro)) {
     throw new Error(`${plansFile}: the marketing site expects PRO.sleepAfterMinutes to be null (always on)`);
   }
@@ -379,7 +384,7 @@ export const llmsIndexJson = () => {
 };
 
 export const llmsTxt = () => {
-  const head = readFileSync(path.join(root, "src", "seo", "llms.md"), "utf8").trimEnd().replace("{sleepHours}", String(readLimits().sleepHours));
+  const head = readFileSync(path.join(root, "src", "seo", "llms.md"), "utf8").trimEnd().replace("{sleepLabel}", readLimits().sleepLabel);
   return `${head}
 
 ## Generated guides

@@ -114,6 +114,6 @@ Billing:
 
 ## Limits
 
-Free: 3 projects. Pro ($10/mo): 10 projects and the AI token balance topped up to 500 every month. Per project on both: 2 apps, one bucket (256 MB) and one database (128 MB). One build at a time; 512 MB RAM and 1 CPU per app. A full bucket rejects uploads; a database over its size is blocked and the project's apps stop. On Free, an app with no traffic for 3 hours goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Pro apps never sleep.
+Free: 3 projects. Pro ($10/mo): 10 projects and the AI token balance topped up to 500 every month. Per project on both: 2 apps, one bucket (256 MB) and one database (128 MB). One build at a time; 512 MB RAM and 1 CPU per app. A full bucket rejects uploads; a database over its size is blocked and the project's apps stop. On Free, an app with no traffic for 1 hour goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Pro apps never sleep.
 
 Docs: https://reverhost.com/docs

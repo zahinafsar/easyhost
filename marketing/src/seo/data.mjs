@@ -403,7 +403,7 @@ export const COMPETITORS = [
     envExport: "Copy variables from the Environment tab in the Render dashboard into a local `.env` file",
     runtime: "long-running services",
     differences: [
-      ["Idle behaviour", "Free web services spin down after 15 minutes", "Free apps sleep after {sleepHours} hours, Pro stays on"],
+      ["Idle behaviour", "Free web services spin down after 15 minutes", "Free apps sleep after {sleepLabel}, Pro stays on"],
       ["Free Postgres", "Expires 30 days after creation, 1 GB cap", "No expiry, one per project"],
       ["Git integration", "Yes", "No, deploys use the CLI"],
     ],
@@ -461,7 +461,7 @@ export const COMPETITORS = [
     runtime: "dynos",
     differences: [
       ["Cheapest app", "Eco at $5 per month", "$0"],
-      ["Idle behaviour", "Eco sleeps after 30 minutes", "Free apps sleep after {sleepHours} hours, Pro stays on"],
+      ["Idle behaviour", "Eco sleeps after 30 minutes", "Free apps sleep after {sleepLabel}, Pro stays on"],
       ["Language support", "Many languages", "Any language with a Dockerfile"],
       ["Add-ons", "Large marketplace", "Postgres and storage built in"],
     ],

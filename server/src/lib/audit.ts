@@ -6,6 +6,7 @@ export type AuditAction =
   | "user.unblock"
   | "user.delete"
   | "user.block_domain"
+  | "user.bulk_block"
   | "user.impersonate"
   | "project.delete"
   | "domain.unblock"
@@ -16,6 +17,7 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   "user.unblock",
   "user.delete",
   "user.block_domain",
+  "user.bulk_block",
   "user.impersonate",
   "project.delete",
   "domain.unblock",

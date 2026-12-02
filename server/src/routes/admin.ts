@@ -10,7 +10,7 @@ import { databaseSizes, userdbStats } from "../lib/userdb.js";
 import { deleteProject, deleteUserAccount } from "../lib/delete-project.js";
 import { cleanJunk, scanJunk } from "../lib/cleanup.js";
 import { appHost, appUrl } from "../lib/domains.js";
-import { sendAccountDeletedEmail, sendProjectDeletedEmail } from "../lib/email.js";
+import { sendAccountBlockedEmail, sendAccountDeletedEmail, sendProjectDeletedEmail } from "../lib/email.js";
 import { LIMITS } from "../lib/limits.js";
 import { FREE, PRO } from "../lib/plans.js";
 import { isSubscriptionActive } from "../lib/billing.js";
@@ -18,7 +18,7 @@ import { emailDomain } from "../lib/email-domains.js";
 import { containerUsage } from "../lib/metrics.js";
 import { AUDIT_ACTIONS, audit } from "../lib/audit.js";
 import { validate } from "../lib/validator.js";
-import { adminAuditQuerySchema, adminProjectsQuerySchema, adminUsersQuerySchema } from "../lib/validations.js";
+import { adminAuditQuerySchema, adminBulkBlockSchema, adminProjectsQuerySchema, adminUsersQuerySchema } from "../lib/validations.js";
 import { requireAdmin } from "../middleware/require-admin.js";
 import type { UserEnv } from "../lib/types.js";
 
@@ -61,6 +61,46 @@ const closeAccount = async (target: { id: string; email: string; name: string })
     emailSent = false;
   }
   return { ok: true as const, emailSent };
+};
+
+type BulkBlockResult = { email: string; status: "blocked" | "partial" | "skipped"; detail: string };
+
+const blockAndWipe = async (target: { id: string; email: string; name: string }): Promise<Omit<BulkBlockResult, "email">> => {
+  await prisma.user.update({ where: { id: target.id }, data: { blocked: true } });
+  const projects = await prisma.app.findMany({ where: { userId: target.id, parentProjectId: null }, select: { id: true, slug: true } });
+  let deleted = 0;
+  const failures: string[] = [];
+  for (const project of projects) {
+    try {
+      const result = await deleteProject(project);
+      if (result.ok) {
+        deleted += 1;
+      } else {
+        failures.push(project.slug);
+      }
+    } catch (error) {
+      console.error(`Failed to delete ${project.slug} while blocking ${target.email}`, error);
+      failures.push(project.slug);
+    }
+  }
+  let emailSent = true;
+  try {
+    await sendAccountBlockedEmail(target.email, target.name);
+  } catch (error) {
+    console.error("Failed to send account blocked email", error);
+    emailSent = false;
+  }
+  const parts = [`${deleted} projects deleted`];
+  if (failures.length) {
+    parts.push(`could not delete ${failures.join(", ")}`);
+  }
+  if (!emailSent) {
+    parts.push("email failed");
+  }
+  if (failures.length || !emailSent) {
+    return { status: "partial", detail: parts.join(", ") };
+  }
+  return { status: "blocked", detail: parts.join(", ") };
 };
 
 type Check = { name: string; ok: boolean; ms: number; detail: string };
@@ -680,6 +720,29 @@ export const adminRoutes = new Hono<UserEnv>()
     await audit(admin, "user.block_domain", { type: "user", id: found.target.id, label: found.target.email }, { domain, deleted: true, emailSent: result.emailSent });
 
     return c.json({ message: "Domain blocked and user deleted", emailSent: result.emailSent });
+  })
+  .post("/users/bulk-block", validate("json", adminBulkBlockSchema), async (c) => {
+    const admin = c.get("user");
+    const emails = [...new Set(c.req.valid("json").emails)];
+    const results: BulkBlockResult[] = [];
+    for (const email of emails) {
+      const target = await prisma.user.findUnique({ where: { email } });
+      if (!target) {
+        results.push({ email, status: "skipped", detail: "User not found" });
+        continue;
+      }
+      if (target.id === admin.id || target.role === "ADMIN") {
+        results.push({ email, status: "skipped", detail: "Admin accounts cannot be blocked" });
+        continue;
+      }
+      const result = await blockAndWipe(target);
+      results.push({ email, ...result });
+      await audit(admin, "user.bulk_block", { type: "user", id: target.id, label: target.email }, { status: result.status, detail: result.detail });
+    }
+    const count = (status: BulkBlockResult["status"]) => {
+      return results.filter((result) => result.status === status).length;
+    };
+    return c.json({ blocked: count("blocked"), partial: count("partial"), skipped: count("skipped"), results });
   })
   .post("/users/:id/block", async (c) => {
     const admin = c.get("user");

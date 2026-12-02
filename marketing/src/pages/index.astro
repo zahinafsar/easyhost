@@ -50,7 +50,7 @@ const faqs = [
   },
   {
     q: "Do free apps go to sleep?",
-    a: `On Free, an app that gets no traffic for ${limits.sleepHours} hours goes to sleep, and the next request wakes it after a few seconds. Pro apps are always on. Each app runs in its own container with 256 MB of RAM and half a CPU.`,
+    a: `On Free, an app that gets no traffic for ${limits.sleepLabel} goes to sleep, and the next request wakes it after a few seconds. Pro apps are always on. Each app runs in its own container with 256 MB of RAM and half a CPU.`,
   },
   {
     q: "Which AI coding agents can deploy to Reverhost?",
@@ -411,7 +411,7 @@ if (!goTemplate) {
             price="$0"
             period="/ month"
             description="For side projects and trying things out."
-            features={[`${limits.projects} projects`, `${limits.apps} apps per project`, `${limits.dbMb} MB Postgres per project`, `${limits.storageMb} MB storage per project`, `${limits.projectMembers} team members per project`, `Apps sleep after ${limits.sleepHours} hours without traffic`]}
+            features={[`${limits.projects} projects`, `${limits.apps} apps per project`, `${limits.dbMb} MB Postgres per project`, `${limits.storageMb} MB storage per project`, `${limits.projectMembers} team members per project`, `Apps sleep after ${limits.sleepLabel} without traffic`]}
             cta={{ label: "Start for free", href: register }}
           />
           <PlanCard
