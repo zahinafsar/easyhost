@@ -23,7 +23,7 @@ export const FREE: Plan = {
   dbBytes: 128 * MB,
   storageBytes: 256 * MB,
   buildsPerDay: 10,
-  sleepAfterMinutes: 360,
+  sleepAfterMinutes: 180,
 };
 
 export const PRO: Plan = {
