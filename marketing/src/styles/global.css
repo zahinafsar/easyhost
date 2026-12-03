@@ -3183,6 +3183,14 @@ a.logo-strip-item:hover img {
   height: 28px;
 }
 
+.ph-badge {
+  display: inline-flex;
+}
+
+.ph-badge img {
+  display: block;
+}
+
 .footer-credit {
   color: var(--dark-subtle);
   transition: color 0.15s ease;
