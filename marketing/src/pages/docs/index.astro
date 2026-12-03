@@ -7,7 +7,6 @@ import NavLink from "../../components/ui/NavLink.astro";
 import Section from "../../components/ui/Section.astro";
 import Frame from "../../components/ui/Frame.astro";
 import Stack from "../../components/ui/Stack.astro";
-import Grid from "../../components/ui/Grid.astro";
 import Box from "../../components/ui/Box.astro";
 import Card from "../../components/ui/Card.astro";
 import Heading from "../../components/ui/Heading.astro";
@@ -186,7 +185,7 @@ const limits = readLimits();
     <Box as="section" id="quick-start" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Quick start</Heading>
-        <Grid cols={2} gap="sm" align="stretch">
+        <Stack gap="sm">
           <Card variant="frosted" padding="md">
             <Stack gap="sm">
               <IconTile icon="bot" tone="green" size="sm" />
@@ -205,7 +204,7 @@ const limits = readLimits();
               <Text size="sm" tone="muted">Already have an account? Use <InlineCode>rever login</InlineCode> instead of <InlineCode>register</InlineCode>. You can also sign up in the <Link href="https://app.reverhost.com/register">dashboard</Link>.</Text>
             </Stack>
           </Card>
-        </Grid>
+        </Stack>
       </Stack>
     </Box>
 

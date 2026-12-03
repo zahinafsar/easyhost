@@ -63,12 +63,11 @@ const hasTitle = Astro.slots.has("title");
           <!-- <span class="footer-tagline">Free app hosting in any language with Postgres and S3 storage, built for AI coding agents. No credit card.</span> -->
         </div>
         <span class="footer-copy">&copy; 2026 Reverhost</span>
+        <nav class="footer-legal" aria-label="Legal">
+          {FOOTER_LEGAL.map(([href, label]) => <a href={href}>{label}</a>)}
+        </nav>
         <CopyLine install tone="dark" />
-        <a class="footer-credit" href="https://www.pexels.com" target="_blank" rel="noopener noreferrer">Photos from Pexels</a>
       </div>
-      <nav class="footer-legal" aria-label="Legal">
-        {FOOTER_LEGAL.map(([href, label]) => <a href={href}>{label}</a>)}
-      </nav>
     </div>
   </div>
 </footer>
