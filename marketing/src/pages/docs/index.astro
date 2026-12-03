@@ -48,34 +48,34 @@ const toc = [
   { href: "#limits", label: "Limits" },
 ];
 
-const humanDeployCode = `ezhst register
-ezhst verify <code>
-ezhst link
-ezhst deploy`;
+const humanDeployCode = `rever register
+rever verify <code>
+rever link
+rever deploy`;
 
-const projectsCode = `ezhst projects create my-project
-ezhst projects list
-ezhst apps create my-api --project <project-slug>
-ezhst link --project <project-slug> --app <app-slug>`;
+const projectsCode = `rever projects create my-project
+rever projects list
+rever apps create my-api --project <project-slug>
+rever link --project <project-slug> --app <app-slug>`;
 
-const envCode = `ezhst env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun
-ezhst env import .env.production
-ezhst redeploy`;
+const envCode = `rever env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun
+rever env import .env.production
+rever redeploy`;
 
-const buildCode = `ezhst build dockerfile template
-ezhst build dockerfile template node > Dockerfile
-ezhst build dockerfile set -f Dockerfile
-ezhst build set --root-dir apps/web
-ezhst redeploy`;
+const buildCode = `rever build dockerfile template
+rever build dockerfile template node > Dockerfile
+rever build dockerfile set -f Dockerfile
+rever build set --root-dir apps/web
+rever redeploy`;
 
 const buildSecretCode = `RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; npm run build'`;
 
-const logsCode = `ezhst deployments log --json
-ezhst logs --tail 200`;
+const logsCode = `rever deployments log --json
+rever logs --tail 200`;
 
-const domainsCode = `ezhst domains add www.example.com
-ezhst domains list
-ezhst domains verify www.example.com`;
+const domainsCode = `rever domains add www.example.com
+rever domains list
+rever domains verify www.example.com`;
 
 const storageCode = `import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
@@ -100,9 +100,9 @@ export const uploadAvatar = async (userId: string, body: Buffer) => {
   );
 };`;
 
-const databaseCode = `ezhst db create main
-ezhst db info --json
-ezhst env set DATABASE_URL="postgresql://..."`;
+const databaseCode = `rever db create main
+rever db info --json
+rever env set DATABASE_URL="postgresql://..."`;
 
 const prismaCode = `datasource db {
   provider          = "postgresql"
@@ -115,16 +115,16 @@ const limits = readLimits();
 
 <Base>
   <Fragment slot="head">
-    <title>Reverhost Docs: ezhst CLI Reference for Deploying Apps</title>
-    <meta name="description" content="Every ezhst command: deploy apps in any language from a Dockerfile, set environment variables, read logs, add custom domains, and use S3 storage and Postgres." />
+    <title>Reverhost Docs: rever CLI Reference for Deploying Apps</title>
+    <meta name="description" content="Every rever command: deploy apps in any language from a Dockerfile, set environment variables, read logs, add custom domains, and use S3 storage and Postgres." />
     <link rel="canonical" href="https://reverhost.com/docs" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Reverhost" />
     <meta property="og:url" content="https://reverhost.com/docs" />
-    <meta property="og:title" content="Reverhost Docs: ezhst CLI Reference for Deploying Apps" />
-    <meta property="og:description" content="Every ezhst command: deploy apps from a Dockerfile, manage env vars, domains, S3 storage and Postgres." />
+    <meta property="og:title" content="Reverhost Docs: rever CLI Reference for Deploying Apps" />
+    <meta property="og:description" content="Every rever command: deploy apps from a Dockerfile, manage env vars, domains, S3 storage and Postgres." />
     <meta property="og:image" content="https://reverhost.com/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -136,8 +136,8 @@ const limits = readLimits();
         "@graph": [
           {
             "@type": "TechArticle",
-            "headline": "Reverhost docs: ezhst CLI reference",
-            "description": "Every ezhst command: deploy apps in any language from a Dockerfile, set environment variables, read logs, add custom domains, and use S3 storage and Postgres.",
+            "headline": "Reverhost docs: rever CLI reference",
+            "description": "Every rever command: deploy apps in any language from a Dockerfile, set environment variables, read logs, add custom domains, and use S3 storage and Postgres.",
             "url": "https://reverhost.com/docs",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-29",
@@ -166,15 +166,15 @@ const limits = readLimits();
   <Section size="full" space="none">
     <Frame padding="md">
       <Stack gap="md" align="center">
-        <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>Reverhost docs: the <Accent>ezhst CLI</Accent></Heading>
-        <Text size="lg" tone="muted" align="center" maxWidth="680px" balance reveal={1}>Everything on Reverhost runs through the <InlineCode>ezhst</InlineCode> CLI, which is built to be driven by coding agents. This page covers every command.</Text>
+        <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>Reverhost docs: the <Accent>rever CLI</Accent></Heading>
+        <Text size="lg" tone="muted" align="center" maxWidth="680px" balance reveal={1}>Everything on Reverhost runs through the <InlineCode>rever</InlineCode> CLI, which is built to be driven by coding agents. This page covers every command.</Text>
         <Box maxWidth="600px" reveal={2}>
           <CopyLine install />
         </Box>
         <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
           <Badge tone="white" icon="braces">--json on every command</Badge>
           <Badge tone="white" icon="terminal">No prompts without a TTY</Badge>
-          <Badge tone="white" icon="lock">EZHST_TOKEN for CI</Badge>
+          <Badge tone="white" icon="lock">REVER_TOKEN for CI</Badge>
         </Stack>
       </Stack>
     </Frame>
@@ -192,7 +192,7 @@ const limits = readLimits();
               <IconTile icon="bot" tone="green" size="sm" />
               <Heading level={3} size="sm">For agents</Heading>
               <Text size="sm" tone="muted">Run the installer and choose Global for all projects or Local for the current project, then ask your agent to deploy.</Text>
-              <CodeBlock code="ezhst skill install" install />
+              <CodeBlock code="rever skill install" install />
               <Text size="sm" tone="muted">Then tell it: <InlineCode>Deploy this to Reverhost</InlineCode>. The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> walks through it for each agent. The agent creates an account if you do not have one, creates and links a project, sets environment variables and deploys.</Text>
             </Stack>
           </Card>
@@ -200,9 +200,9 @@ const limits = readLimits();
             <Stack gap="sm">
               <IconTile icon="terminal" tone="dark" size="sm" />
               <Heading level={3} size="sm">For humans</Heading>
-              <Text size="sm" tone="muted">Install the CLI with npm (needs Node.js), or the standalone binary for macOS, Linux or Windows (no Node.js needed). Then create an account (or log in), link your app folder, set a Dockerfile and deploy.</Text>
+              <Text size="sm" tone="muted">Install the native CLI for macOS, Linux or Windows (no Node.js needed). Then create an account (or log in), link your app folder, set a Dockerfile and deploy.</Text>
               <CodeBlock code={humanDeployCode} install />
-              <Text size="sm" tone="muted">Already have an account? Use <InlineCode>ezhst login</InlineCode> instead of <InlineCode>register</InlineCode>. You can also sign up in the <Link href="https://app.reverhost.com/register">dashboard</Link>.</Text>
+              <Text size="sm" tone="muted">Already have an account? Use <InlineCode>rever login</InlineCode> instead of <InlineCode>register</InlineCode>. You can also sign up in the <Link href="https://app.reverhost.com/register">dashboard</Link>.</Text>
             </Stack>
           </Card>
         </Grid>
@@ -214,9 +214,9 @@ const limits = readLimits();
         <Heading level={2} size="lg">Installing the agent skill</Heading>
         <Text tone="muted">The skill is a single <InlineCode>SKILL.md</InlineCode> file that teaches your agent how to use Reverhost.</Text>
         <CommandList>
-          <CommandRow command="ezhst skill install">Asks which agent (Claude Code, Codex or Cursor), then Global or Local.</CommandRow>
-          <CommandRow command="ezhst skill install --agent claude --global">Writes <InlineCode>~/.claude/skills/reverhost/SKILL.md</InlineCode> for use across projects.</CommandRow>
-          <CommandRow command="ezhst skill install --agent cursor --local">Writes <InlineCode>.cursor/skills/reverhost/SKILL.md</InlineCode> in the current project.</CommandRow>
+          <CommandRow command="rever skill install">Asks which agent (Claude Code, Codex or Cursor), then Global or Local.</CommandRow>
+          <CommandRow command="rever skill install --agent claude --global">Writes <InlineCode>~/.claude/skills/reverhost/SKILL.md</InlineCode> for use across projects.</CommandRow>
+          <CommandRow command="rever skill install --agent cursor --local">Writes <InlineCode>.cursor/skills/reverhost/SKILL.md</InlineCode> in the current project.</CommandRow>
         </CommandList>
         <Text tone="muted">Claude Code uses <InlineCode>.claude/skills</InlineCode>, Codex uses <InlineCode>.agents/skills</InlineCode> and Cursor uses <InlineCode>.cursor/skills</InlineCode>, under your home folder for Global or the current directory for Local. Choose Local to check the skill into the repo for your team. For noninteractive use, including <InlineCode>--json</InlineCode>, pass <InlineCode>--agent &lt;claude|codex|cursor&gt;</InlineCode> and exactly one of <InlineCode>--global</InlineCode> or <InlineCode>--local</InlineCode>.</Text>
         <Text tone="muted">For other agents, ask them to read the raw file at <Link href="/skill.md">https://reverhost.com/skill.md</Link> before deploying.</Text>
@@ -227,17 +227,17 @@ const limits = readLimits();
       <Stack gap="md">
         <Heading level={2} size="lg">Authentication</Heading>
         <CommandList>
-          <CommandRow command={"ezhst register --name <name> --email <email> --password <password>"}>Create an account. A "Default project" is created and a 6-digit verification code is emailed to you.</CommandRow>
-          <CommandRow command={"ezhst verify <code>"}>Verify your email with the code. Required before any other command.</CommandRow>
-          <CommandRow command={"ezhst login --email <email> --password <password>"}>Log in.</CommandRow>
-          <CommandRow command="ezhst logout">Log out.</CommandRow>
-          <CommandRow command="ezhst whoami">Show the logged in account.</CommandRow>
-          <CommandRow command="ezhst resend-verification">Email a new code. Codes expire after 10 minutes, and you can request one every 60 seconds.</CommandRow>
-          <CommandRow command={"ezhst forgot-password --email <email>"}>Send a password reset link.</CommandRow>
+          <CommandRow command={"rever register --name <name> --email <email> --password <password>"}>Create an account. A "Default project" is created and a 6-digit verification code is emailed to you.</CommandRow>
+          <CommandRow command={"rever verify <code>"}>Verify your email with the code. Required before any other command.</CommandRow>
+          <CommandRow command={"rever login --email <email> --password <password>"}>Log in.</CommandRow>
+          <CommandRow command="rever logout">Log out.</CommandRow>
+          <CommandRow command="rever whoami">Show the logged in account.</CommandRow>
+          <CommandRow command="rever resend-verification">Email a new code. Codes expire after 10 minutes, and you can request one every 60 seconds.</CommandRow>
+          <CommandRow command={"rever forgot-password --email <email>"}>Send a password reset link.</CommandRow>
         </CommandList>
-        <Text tone="muted">Verification is mandatory. Until you run <InlineCode>ezhst verify</InlineCode> with the code from your inbox, other commands are rejected. In the dashboard, the same code is entered on the screen shown after sign up.</Text>
-        <Text tone="muted"><InlineCode>login</InlineCode> and <InlineCode>register</InlineCode> save your token in <InlineCode>~/.reverhost/config.json</InlineCode>. In CI or agent sandboxes, provide the token with the <InlineCode>EZHST_TOKEN</InlineCode> environment variable instead.</Text>
-        <CodeBlock code={"EZHST_TOKEN=<token> ezhst deploy --json"} />
+        <Text tone="muted">Verification is mandatory. Until you run <InlineCode>rever verify</InlineCode> with the code from your inbox, other commands are rejected. In the dashboard, the same code is entered on the screen shown after sign up.</Text>
+        <Text tone="muted"><InlineCode>login</InlineCode> and <InlineCode>register</InlineCode> save your token in <InlineCode>~/.reverhost/config.json</InlineCode>. In CI or agent sandboxes, provide the token with the <InlineCode>REVER_TOKEN</InlineCode> environment variable instead.</Text>
+        <CodeBlock code={"REVER_TOKEN=<token> rever deploy --json"} />
         <Heading level={3} size="sm">Output and prompts</Heading>
         <List gap="sm">
           <ListItem icon="braces" tone="green">Every command accepts <InlineCode>--json</InlineCode> for machine readable output. Agents should always use it.</ListItem>
@@ -251,12 +251,12 @@ const limits = readLimits();
         <Heading level={2} size="lg">Projects and linking</Heading>
         <Text tone="muted">A project contains up to 2 apps (your own apps and AI Builder apps count together) with a shared storage bucket and database. Each app has its own subdomain: <InlineCode>&lt;app-slug&gt;.easyhost.fun</InlineCode>.</Text>
         <CommandList>
-          <CommandRow command="ezhst projects list">List your projects.</CommandRow>
-          <CommandRow command={"ezhst projects create <name>"}>Create a project.</CommandRow>
-          <CommandRow command="ezhst projects info">Project details and apps.</CommandRow>
-          <CommandRow command={"ezhst projects rename <name>"}>Change the display name. The URL stays the same.</CommandRow>
-          <CommandRow command="ezhst projects delete --yes">Delete all apps, deployments, storage and the database.</CommandRow>
-          <CommandRow command={"ezhst link [--project <slug>]"}>Link the current folder to a project (writes <InlineCode>.reverhost.json</InlineCode>).</CommandRow>
+          <CommandRow command="rever projects list">List your projects.</CommandRow>
+          <CommandRow command={"rever projects create <name>"}>Create a project.</CommandRow>
+          <CommandRow command="rever projects info">Project details and apps.</CommandRow>
+          <CommandRow command={"rever projects rename <name>"}>Change the display name. The URL stays the same.</CommandRow>
+          <CommandRow command="rever projects delete --yes">Delete all apps, deployments, storage and the database.</CommandRow>
+          <CommandRow command={"rever link [--project <slug>]"}>Link the current folder to a project (writes <InlineCode>.reverhost.json</InlineCode>).</CommandRow>
         </CommandList>
         <Text tone="muted">Project-scoped commands use the project linked in <InlineCode>.reverhost.json</InlineCode>. Pass <InlineCode>--project &lt;slug&gt;</InlineCode> to any of them to target another project.</Text>
         <CodeBlock code={projectsCode} />
@@ -266,18 +266,18 @@ const limits = readLimits();
     <Box as="section" id="deploying" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Deploying</Heading>
-        <Text tone="muted">Use <InlineCode>ezhst apps list</InlineCode>, <InlineCode>ezhst apps create &lt;name&gt;</InlineCode>, <InlineCode>ezhst apps rename &lt;name&gt;</InlineCode>, <InlineCode>ezhst apps transfer --to &lt;project-slug&gt; --yes</InlineCode> and <InlineCode>ezhst apps delete --app &lt;slug&gt; --yes</InlineCode> to manage up to 2 apps per project. Transfer moves an app, with its deployments, environment variables and domains, to another project you own; in the dashboard it lives in the app's Settings tab. A new app with no deployments shows its exact <InlineCode>ezhst deploy</InlineCode> command on the Deployments tab. Deployment, environment, build, domain and runtime commands accept <InlineCode>--app &lt;slug-or-id&gt;</InlineCode>. Link an app with <InlineCode>ezhst link --project &lt;slug&gt; --app &lt;slug&gt;</InlineCode>.</Text>
+        <Text tone="muted">Use <InlineCode>rever apps list</InlineCode>, <InlineCode>rever apps create &lt;name&gt;</InlineCode>, <InlineCode>rever apps rename &lt;name&gt;</InlineCode>, <InlineCode>rever apps transfer --to &lt;project-slug&gt; --yes</InlineCode> and <InlineCode>rever apps delete --app &lt;slug&gt; --yes</InlineCode> to manage up to 2 apps per project. Transfer moves an app, with its deployments, environment variables and domains, to another project you own; in the dashboard it lives in the app's Settings tab. A new app with no deployments shows its exact <InlineCode>rever deploy</InlineCode> command on the Deployments tab. Deployment, environment, build, domain and runtime commands accept <InlineCode>--app &lt;slug-or-id&gt;</InlineCode>. Link an app with <InlineCode>rever link --project &lt;slug&gt; --app &lt;slug&gt;</InlineCode>.</Text>
         <CommandList>
-          <CommandRow command="ezhst deploy [--verbose]">Package the current folder, upload it, build it with the app Dockerfile and go live. Fails fast if the app has no Dockerfile.</CommandRow>
-          <CommandRow command="ezhst redeploy [--verbose]">Rebuild the latest upload, even a failed one. Use after fixing the Dockerfile or changing env vars.</CommandRow>
-          <CommandRow command="ezhst start">Start a stopped app, or wake a sleeping one.</CommandRow>
-          <CommandRow command="ezhst stop">Stop the app.</CommandRow>
-          <CommandRow command="ezhst deployments list">List deployments.</CommandRow>
+          <CommandRow command="rever deploy [--verbose]">Package the current folder, upload it, build it with the app Dockerfile and go live. Fails fast if the app has no Dockerfile.</CommandRow>
+          <CommandRow command="rever redeploy [--verbose]">Rebuild the latest upload, even a failed one. Use after fixing the Dockerfile or changing env vars.</CommandRow>
+          <CommandRow command="rever start">Start a stopped app, or wake a sleeping one.</CommandRow>
+          <CommandRow command="rever stop">Stop the app.</CommandRow>
+          <CommandRow command="rever deployments list">List deployments.</CommandRow>
         </CommandList>
         <Heading level={3} size="sm">What gets uploaded</Heading>
         <Text tone="muted"><InlineCode>deploy</InlineCode> uploads your project source. It skips <InlineCode>node_modules</InlineCode>, <InlineCode>.next</InlineCode>, <InlineCode>.git</InlineCode>, every <InlineCode>.env*</InlineCode> file, Python virtual environments, Rust <InlineCode>target</InlineCode> and Zig output. Reverhost then builds the Dockerfile stored on the app and runs the image.</Text>
         <Callout tone="warning">
-          <Text size="sm">Environment variables are not read from your <InlineCode>.env</InlineCode> files. Set them with <InlineCode>ezhst env set</InlineCode> or <InlineCode>ezhst env import .env</InlineCode> before deploying.</Text>
+          <Text size="sm">Environment variables are not read from your <InlineCode>.env</InlineCode> files. Set them with <InlineCode>rever env set</InlineCode> or <InlineCode>rever env import .env</InlineCode> before deploying.</Text>
         </Callout>
         <Text tone="muted">Your app is live at <InlineCode>https://&lt;slug&gt;.easyhost.fun</InlineCode> once the build finishes.</Text>
       </Stack>
@@ -288,10 +288,10 @@ const limits = readLimits();
         <Heading level={2} size="lg">Environment variables</Heading>
         <Text tone="muted">Variables are applied on the next <InlineCode>deploy</InlineCode> or <InlineCode>redeploy</InlineCode>.</Text>
         <CommandList>
-          <CommandRow command="ezhst env list">List variables.</CommandRow>
-          <CommandRow command="ezhst env set KEY=VALUE [KEY=VALUE...]">Set one or more variables.</CommandRow>
-          <CommandRow command="ezhst env unset KEY [KEY...]">Remove one or more variables.</CommandRow>
-          <CommandRow command={"ezhst env import <file>"}>Merge the variables from a .env file.</CommandRow>
+          <CommandRow command="rever env list">List variables.</CommandRow>
+          <CommandRow command="rever env set KEY=VALUE [KEY=VALUE...]">Set one or more variables.</CommandRow>
+          <CommandRow command="rever env unset KEY [KEY...]">Remove one or more variables.</CommandRow>
+          <CommandRow command={"rever env import <file>"}>Merge the variables from a .env file.</CommandRow>
         </CommandList>
         <CodeBlock code={envCode} />
       </Stack>
@@ -300,16 +300,16 @@ const limits = readLimits();
     <Box as="section" id="build" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Build settings</Heading>
-        <Text tone="muted">Every app is built from a Dockerfile stored on the app in Reverhost, so any language works: Node.js, Bun, Python, Go, Ruby, PHP, Rust, Zig or anything else you can write a Dockerfile for. A Dockerfile in your repository is not used automatically. Edit it in the dashboard Build tab or upload it with <InlineCode>ezhst build dockerfile set -f Dockerfile</InlineCode>.</Text>
+        <Text tone="muted">Every app is built from a Dockerfile stored on the app in Reverhost, so any language works: Node.js, Bun, Python, Go, Ruby, PHP, Rust, Zig or anything else you can write a Dockerfile for. A Dockerfile in your repository is not used automatically. Edit it in the dashboard Build tab or upload it with <InlineCode>rever build dockerfile set -f Dockerfile</InlineCode>.</Text>
         <CommandList>
-          <CommandRow command="ezhst build show">Show the root directory and the stored Dockerfile.</CommandRow>
-          <CommandRow command={"ezhst build set --root-dir <dir>"}>Set the build context folder, for example an app folder in a monorepo.</CommandRow>
-          <CommandRow command="ezhst build reset">Clear the root directory and the Dockerfile. Set a Dockerfile again before the next deploy.</CommandRow>
-          <CommandRow command="ezhst build dockerfile show">Print the stored Dockerfile.</CommandRow>
-          <CommandRow command={"ezhst build dockerfile set -f <file>"}>Upload a Dockerfile. Use <InlineCode>-f -</InlineCode> to read it from stdin.</CommandRow>
-          <CommandRow command={"ezhst build dockerfile template [id] [--apply]"}>List starter templates, print one, or save it to the app with <InlineCode>--apply</InlineCode>.</CommandRow>
+          <CommandRow command="rever build show">Show the root directory and the stored Dockerfile.</CommandRow>
+          <CommandRow command={"rever build set --root-dir <dir>"}>Set the build context folder, for example an app folder in a monorepo.</CommandRow>
+          <CommandRow command="rever build reset">Clear the root directory and the Dockerfile. Set a Dockerfile again before the next deploy.</CommandRow>
+          <CommandRow command="rever build dockerfile show">Print the stored Dockerfile.</CommandRow>
+          <CommandRow command={"rever build dockerfile set -f <file>"}>Upload a Dockerfile. Use <InlineCode>-f -</InlineCode> to read it from stdin.</CommandRow>
+          <CommandRow command={"rever build dockerfile template [id] [--apply]"}>List starter templates, print one, or save it to the app with <InlineCode>--apply</InlineCode>.</CommandRow>
         </CommandList>
-        <Text tone="muted">There are templates for popular frameworks in Node.js (Next.js, NestJS, Nuxt, SvelteKit, Astro, AdonisJS, Angular and more), Bun, Python (FastAPI, Django, Flask, Litestar, Streamlit), Ruby (Rails, Sinatra), PHP (Laravel, Symfony, CodeIgniter), Go (Gin, Echo, Fiber), Rust (Axum, Actix Web, Rocket), Zig and static sites (Vite, Angular, Astro, Docusaurus, Gatsby, Hugo, plain HTML). Run <InlineCode>ezhst build dockerfile template</InlineCode> for the current list of ids. In the dashboard, the same templates open in a searchable grid right after you create an app, and the Build tab has a <Text as="strong" weight="semibold" tone="default">Templates</Text> button next to the Dockerfile editor.</Text>
+        <Text tone="muted">There are templates for popular frameworks in Node.js (Next.js, NestJS, Nuxt, SvelteKit, Astro, AdonisJS, Angular and more), Bun, Python (FastAPI, Django, Flask, Litestar, Streamlit), Ruby (Rails, Sinatra), PHP (Laravel, Symfony, CodeIgniter), Go (Gin, Echo, Fiber), Rust (Axum, Actix Web, Rocket), Zig and static sites (Vite, Angular, Astro, Docusaurus, Gatsby, Hugo, plain HTML). Run <InlineCode>rever build dockerfile template</InlineCode> for the current list of ids. In the dashboard, the same templates open in a searchable grid right after you create an app, and the Build tab has a <Text as="strong" weight="semibold" tone="default">Templates</Text> button next to the Dockerfile editor.</Text>
         <Heading level={3} size="sm">Rules for the Dockerfile</Heading>
         <Table columns={["Rule", "Details"]}>
           <Row><Cell head>Port</Cell><Cell>Listen on <InlineCode>0.0.0.0</InlineCode> and <InlineCode>$PORT</InlineCode>, which is 3000</Cell></Row>
@@ -326,10 +326,10 @@ const limits = readLimits();
       <Stack gap="md">
         <Heading level={2} size="lg">Logs and build logs</Heading>
         <CommandList>
-          <CommandRow command={"ezhst logs [--tail <lines>]"}>Runtime logs from the running app.</CommandRow>
-          <CommandRow command="ezhst deployments log [deploymentId]">Full build log. Defaults to the latest deployment.</CommandRow>
+          <CommandRow command={"rever logs [--tail <lines>]"}>Runtime logs from the running app.</CommandRow>
+          <CommandRow command="rever deployments log [deploymentId]">Full build log. Defaults to the latest deployment.</CommandRow>
         </CommandList>
-        <Text tone="muted">When a deploy fails, read the build log, fix the cause and run <InlineCode>ezhst deploy</InlineCode> again.</Text>
+        <Text tone="muted">When a deploy fails, read the build log, fix the cause and run <InlineCode>rever deploy</InlineCode> again.</Text>
         <CodeBlock code={logsCode} />
       </Stack>
     </Box>
@@ -338,15 +338,15 @@ const limits = readLimits();
       <Stack gap="md">
         <Heading level={2} size="lg">Custom domains</Heading>
         <CommandList>
-          <CommandRow command="ezhst domains list">List domains with the DNS target for each.</CommandRow>
-          <CommandRow command={"ezhst domains add <hostname>"}>Add a domain.</CommandRow>
-          <CommandRow command={"ezhst domains verify <hostname>"}>Check DNS, then issue HTTPS.</CommandRow>
-          <CommandRow command={"ezhst domains remove <hostname>"}>Remove a domain.</CommandRow>
+          <CommandRow command="rever domains list">List domains with the DNS target for each.</CommandRow>
+          <CommandRow command={"rever domains add <hostname>"}>Add a domain.</CommandRow>
+          <CommandRow command={"rever domains verify <hostname>"}>Check DNS, then issue HTTPS.</CommandRow>
+          <CommandRow command={"rever domains remove <hostname>"}>Remove a domain.</CommandRow>
         </CommandList>
         <Heading level={3} size="sm">DNS records</Heading>
         <Table columns={["Domain", "Type", "Value"]}>
           <Row><Cell>Subdomain, like <InlineCode>www.example.com</InlineCode></Cell><Cell mono>CNAME</Cell><Cell><InlineCode>&lt;slug&gt;.easyhost.fun</InlineCode></Cell></Row>
-          <Row><Cell>Root domain, like <InlineCode>example.com</InlineCode></Cell><Cell mono>A</Cell><Cell>Server IP shown by <InlineCode>ezhst domains list</InlineCode></Cell></Row>
+          <Row><Cell>Root domain, like <InlineCode>example.com</InlineCode></Cell><Cell mono>A</Cell><Cell>Server IP shown by <InlineCode>rever domains list</InlineCode></Cell></Row>
         </Table>
         <CodeBlock code={domainsCode} />
       </Stack>
@@ -357,17 +357,17 @@ const limits = readLimits();
         <Heading level={2} size="lg">Storage <Badge tone="green">S3 compatible</Badge></Heading>
         <Text tone="muted">Each project gets one bucket. Files are public by URL.</Text>
         <CommandList>
-          <CommandRow command="ezhst storage info">Bucket, public base URL and S3 credentials.</CommandRow>
-          <CommandRow command={"ezhst storage create <name>"}>Create the bucket.</CommandRow>
-          <CommandRow command="ezhst storage rotate-keys">Issue new S3 credentials.</CommandRow>
-          <CommandRow command="ezhst storage ls [prefix]">List files.</CommandRow>
-          <CommandRow command={"ezhst storage upload <files...> [--prefix <path/>]"}>Upload files.</CommandRow>
-          <CommandRow command={"ezhst storage download <key> [output]"}>Download a file.</CommandRow>
-          <CommandRow command={"ezhst storage rm <key>"}>Delete a file.</CommandRow>
-          <CommandRow command="ezhst storage delete --yes">Delete the bucket.</CommandRow>
+          <CommandRow command="rever storage info">Bucket, public base URL and S3 credentials.</CommandRow>
+          <CommandRow command={"rever storage create <name>"}>Create the bucket.</CommandRow>
+          <CommandRow command="rever storage rotate-keys">Issue new S3 credentials.</CommandRow>
+          <CommandRow command="rever storage ls [prefix]">List files.</CommandRow>
+          <CommandRow command={"rever storage upload <files...> [--prefix <path/>]"}>Upload files.</CommandRow>
+          <CommandRow command={"rever storage download <key> [output]"}>Download a file.</CommandRow>
+          <CommandRow command={"rever storage rm <key>"}>Delete a file.</CommandRow>
+          <CommandRow command="rever storage delete --yes">Delete the bucket.</CommandRow>
         </CommandList>
         <Heading level={3} size="sm">Using it from your app</Heading>
-        <Text tone="muted">Run <InlineCode>ezhst storage info</InlineCode>, store the credentials with <InlineCode>ezhst env set</InlineCode>, then use any S3 client. The endpoint is <InlineCode>https://storage.reverhost.com</InlineCode>, the region is <InlineCode>us-east-1</InlineCode> and requests must use path-style URLs.</Text>
+        <Text tone="muted">Run <InlineCode>rever storage info</InlineCode>, store the credentials with <InlineCode>rever env set</InlineCode>, then use any S3 client. The endpoint is <InlineCode>https://storage.reverhost.com</InlineCode>, the region is <InlineCode>us-east-1</InlineCode> and requests must use path-style URLs.</Text>
         <CodeBlock code={storageCode} label="lib/storage.ts" />
         <Text tone="muted">The file is then served at the public base URL from <InlineCode>storage info</InlineCode> followed by its key.</Text>
       </Stack>
@@ -378,21 +378,21 @@ const limits = readLimits();
         <Heading level={2} size="lg">Database <Badge tone="green">Postgres</Badge></Heading>
         <Text tone="muted">Each project gets one managed Postgres database. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for what is included.</Text>
         <CommandList>
-          <CommandRow command="ezhst db info">Connection string, shadow connection string and tables.</CommandRow>
-          <CommandRow command={"ezhst db create <name>"}>Create the database.</CommandRow>
-          <CommandRow command={'ezhst db query "<sql>"'}>Run a SQL statement.</CommandRow>
-          <CommandRow command={"ezhst db query --file <file.sql>"}>Run a SQL file.</CommandRow>
-          <CommandRow command={"ezhst db rows <table> [--page <n>]"}>Browse rows in a table.</CommandRow>
-          <CommandRow command="ezhst db reset-password">Rotate the password and print the new connection string.</CommandRow>
-          <CommandRow command="ezhst db delete --yes">Delete the database.</CommandRow>
+          <CommandRow command="rever db info">Connection string, shadow connection string and tables.</CommandRow>
+          <CommandRow command={"rever db create <name>"}>Create the database.</CommandRow>
+          <CommandRow command={'rever db query "<sql>"'}>Run a SQL statement.</CommandRow>
+          <CommandRow command={"rever db query --file <file.sql>"}>Run a SQL file.</CommandRow>
+          <CommandRow command={"rever db rows <table> [--page <n>]"}>Browse rows in a table.</CommandRow>
+          <CommandRow command="rever db reset-password">Rotate the password and print the new connection string.</CommandRow>
+          <CommandRow command="rever db delete --yes">Delete the database.</CommandRow>
         </CommandList>
         <Heading level={3} size="sm">Connecting your app</Heading>
-        <Text tone="muted">Copy the connection string from <InlineCode>ezhst db info</InlineCode> into your app's environment. It works with Prisma, Drizzle or any Postgres client.</Text>
+        <Text tone="muted">Copy the connection string from <InlineCode>rever db info</InlineCode> into your app's environment. It works with Prisma, Drizzle or any Postgres client.</Text>
         <CodeBlock code={databaseCode} />
         <Heading level={3} size="sm">Prisma migrations</Heading>
-        <Text tone="muted"><InlineCode>prisma migrate dev</InlineCode> needs a shadow database. Use the shadow connection string from <InlineCode>ezhst db info</InlineCode>.</Text>
+        <Text tone="muted"><InlineCode>prisma migrate dev</InlineCode> needs a shadow database. Use the shadow connection string from <InlineCode>rever db info</InlineCode>.</Text>
         <CodeBlock code={prismaCode} label="prisma/schema.prisma" />
-        <Text tone="muted">After <InlineCode>ezhst db reset-password</InlineCode>, update <InlineCode>DATABASE_URL</InlineCode> with <InlineCode>ezhst env set</InlineCode> and run <InlineCode>ezhst redeploy</InlineCode>.</Text>
+        <Text tone="muted">After <InlineCode>rever db reset-password</InlineCode>, update <InlineCode>DATABASE_URL</InlineCode> with <InlineCode>rever env set</InlineCode> and run <InlineCode>rever redeploy</InlineCode>.</Text>
       </Stack>
     </Box>
 
@@ -401,12 +401,12 @@ const limits = readLimits();
         <Heading level={2} size="lg">Team members</Heading>
         <Text tone="muted">Invite people to a project by email. Members can manage everything in it. Only the owner can invite, revoke invites, remove members, rename or delete the project.</Text>
         <CommandList>
-          <CommandRow command="ezhst members list">Show the owner, members and pending invites.</CommandRow>
-          <CommandRow command={"ezhst members invite <email>"}>Email an invite. The link is valid for 7 days and is also printed.</CommandRow>
-          <CommandRow command={"ezhst members revoke <email>"}>Revoke a pending invite.</CommandRow>
-          <CommandRow command={"ezhst members remove <email> --yes"}>Remove a member.</CommandRow>
-          <CommandRow command="ezhst members leave --yes">Leave a project you were invited to.</CommandRow>
-          <CommandRow command={"ezhst accept-invite <link-or-token>"}>Join a project. Log in with the invited email first.</CommandRow>
+          <CommandRow command="rever members list">Show the owner, members and pending invites.</CommandRow>
+          <CommandRow command={"rever members invite <email>"}>Email an invite. The link is valid for 7 days and is also printed.</CommandRow>
+          <CommandRow command={"rever members revoke <email>"}>Revoke a pending invite.</CommandRow>
+          <CommandRow command={"rever members remove <email> --yes"}>Remove a member.</CommandRow>
+          <CommandRow command="rever members leave --yes">Leave a project you were invited to.</CommandRow>
+          <CommandRow command={"rever accept-invite <link-or-token>"}>Join a project. Log in with the invited email first.</CommandRow>
         </CommandList>
       </Stack>
     </Box>
@@ -428,7 +428,7 @@ const limits = readLimits();
     <Box as="section" id="limits" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Limits</Heading>
-        <Text tone="muted">Reverhost hosting is free within these limits. Pro costs $10 a month for 10 projects, and a bigger database and bucket. AI tokens are bought separately; see <Link href="/pricing">pricing</Link>. Run <InlineCode>ezhst billing</InlineCode> to see your plan and usage, and <InlineCode>ezhst billing upgrade</InlineCode> for a Pro checkout link. Apps in any language are supported, including Next.js and HTTP APIs. The <Link href="/free-nextjs-hosting">free Next.js hosting</Link> page explains what each limit means in practice.</Text>
+        <Text tone="muted">Reverhost hosting is free within these limits. Pro costs $10 a month for 10 projects, and a bigger database and bucket. AI tokens are bought separately; see <Link href="/pricing">pricing</Link>. Run <InlineCode>rever billing</InlineCode> to see your plan and usage, and <InlineCode>rever billing upgrade</InlineCode> for a Pro checkout link. Apps in any language are supported, including Next.js and HTTP APIs. The <Link href="/free-nextjs-hosting">free Next.js hosting</Link> page explains what each limit means in practice.</Text>
         <Table columns={["Resource", "Limit"]}>
           <Row><Cell head>Projects</Cell><Cell>{limits.projects} ({limits.proProjects} on Pro)</Cell></Row>
           <Row><Cell head>Apps</Cell><Cell>{limits.apps} per project</Cell></Row>

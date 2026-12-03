@@ -37,8 +37,18 @@
         return button.dataset.copy;
       });
     });
-    const storageKey = "ezhst-install-method";
-    const methods = ["npm", "macos", "linux", "windows"];
+    const storageKey = "rever-install-method";
+    const methods = ["macos", "linux", "windows"];
+    const detectMethod = () => {
+      const agent = navigator.userAgent;
+      if (/Windows/i.test(agent)) {
+        return "windows";
+      }
+      if (/Linux|X11|CrOS/i.test(agent) && !/Android/i.test(agent)) {
+        return "linux";
+      }
+      return "macos";
+    };
     const readMethod = () => {
       try {
         const saved = localStorage.getItem(storageKey);
@@ -46,9 +56,9 @@
           return saved;
         }
       } catch {
-        return "npm";
+        return detectMethod();
       }
-      return "npm";
+      return detectMethod();
     };
     const applyMethod = (method) => {
       document.querySelectorAll(".cli-tab[data-method]").forEach((tab) => {
@@ -96,7 +106,7 @@
       });
     });
     const initial = readMethod();
-    if (initial !== "npm") {
+    if (initial !== "macos") {
       applyMethod(initial);
     }
   })();

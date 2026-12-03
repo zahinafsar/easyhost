@@ -45,10 +45,10 @@ const toc = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const createCode = `ezhst db create main
-ezhst db info --json
-ezhst env set DATABASE_URL="postgresql://..."
-ezhst redeploy`;
+const createCode = `rever db create main
+rever db info --json
+rever env set DATABASE_URL="postgresql://..."
+rever redeploy`;
 
 const drizzleCode = `import { drizzle } from "drizzle-orm/node-postgres";
 
@@ -234,7 +234,7 @@ const prismaCode = `datasource db {
     <Box as="section" id="prisma" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Prisma migrations and the shadow database</Heading>
-        <Text tone="muted"><InlineCode>prisma migrate dev</InlineCode> needs a second, empty database to detect drift. On a host that gives you a single database, you have to find one somewhere else. Reverhost creates it for you and returns its URL from <InlineCode>ezhst db info</InlineCode>.</Text>
+        <Text tone="muted"><InlineCode>prisma migrate dev</InlineCode> needs a second, empty database to detect drift. On a host that gives you a single database, you have to find one somewhere else. Reverhost creates it for you and returns its URL from <InlineCode>rever db info</InlineCode>.</Text>
         <CodeBlock code={prismaCode} label="prisma/schema.prisma" />
         <Text tone="muted">Run migrations from your machine against the connection string, for example <InlineCode>prisma migrate deploy</InlineCode> before a deploy.</Text>
       </Stack>
@@ -244,10 +244,10 @@ const prismaCode = `datasource db {
       <Stack gap="md">
         <Heading level={2} size="lg">Query it from the command line</Heading>
         <CommandList>
-          <CommandRow command={'ezhst db query "select count(*) from users"'}>Run one SQL statement.</CommandRow>
-          <CommandRow command="ezhst db query --file seed.sql">Run a SQL file.</CommandRow>
-          <CommandRow command="ezhst db rows users --page 2">Browse rows in a table.</CommandRow>
-          <CommandRow command="ezhst db reset-password">Rotate the password and print the new connection string.</CommandRow>
+          <CommandRow command={'rever db query "select count(*) from users"'}>Run one SQL statement.</CommandRow>
+          <CommandRow command="rever db query --file seed.sql">Run a SQL file.</CommandRow>
+          <CommandRow command="rever db rows users --page 2">Browse rows in a table.</CommandRow>
+          <CommandRow command="rever db reset-password">Rotate the password and print the new connection string.</CommandRow>
         </CommandList>
         <Text tone="muted">All of them accept <InlineCode>--json</InlineCode>, which is how agents inspect a schema or check that a migration worked. Statements run through the CLI and dashboard time out after 15 seconds. See the <Link href="/docs#database">database docs</Link> for every command.</Text>
       </Stack>

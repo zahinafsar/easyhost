@@ -10,7 +10,7 @@ fn find_domain(domains: &[Value], hostname: &str) -> Value {
     let wanted = hostname.to_lowercase();
     match domains.iter().find(|item| s(item, "hostname") == wanted) {
         Some(domain) => domain.clone(),
-        None => ui::fail(&format!("{hostname} is not connected to this project. See `ezhst domains list`.")),
+        None => ui::fail(&format!("{hostname} is not connected to this project. See `rever domains list`.")),
     }
 }
 
@@ -20,7 +20,7 @@ pub fn list_domains(scope: &Scope) -> Result<()> {
     let target = &detail["dnsTarget"];
     ui::output(&json!({ "domains": domains, "dnsTarget": target }), || {
         if domains.is_empty() {
-            ui::info("No custom domains yet. Add one with `ezhst domains add <hostname>`.");
+            ui::info("No custom domains yet. Add one with `rever domains add <hostname>`.");
         }
         for domain in &domains {
             ui::info(&format!("{} {}", ui::bold(&ui::pad_end(&s(domain, "hostname"), 32)), s(domain, "status")));
@@ -53,7 +53,7 @@ pub fn add_domain(hostname: String, scope: &Scope) -> Result<()> {
         ui::success(&format!("Added {name}."));
         ui::info(&format!("Create a CNAME record for {name} pointing to {}", s(target, "cname")));
         ui::info(&format!(
-            "(for a root domain, an A record pointing to {}), then run `ezhst domains verify {name}`.",
+            "(for a root domain, an A record pointing to {}), then run `rever domains verify {name}`.",
             s(target, "ip")
         ));
     });

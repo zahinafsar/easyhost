@@ -57,7 +57,7 @@ pub fn transfer_app(scope: &Scope, to: String, yes: bool) -> Result<()> {
     let projects = list(&api::get("/projects")?, "projects");
     let target = match projects.iter().find(|project| s(project, "slug") == to || s(project, "id") == to) {
         Some(target) => target.clone(),
-        None => ui::fail(&format!("Project {to} not found. List projects with `ezhst projects list`.")),
+        None => ui::fail(&format!("Project {to} not found. List projects with `rever projects list`.")),
     };
     ui::confirmed(
         yes,

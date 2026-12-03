@@ -10,7 +10,7 @@ fn find_database(scope: &Scope) -> Result<(String, Value)> {
     let project = resolve_project(scope)?;
     let project_id = s(&project, "id");
     let Some(database) = list(&api::get_in("/databases", &project_id)?, "databases").first().cloned() else {
-        ui::fail("This project has no database yet. Create it with `ezhst db create <name>`.");
+        ui::fail("This project has no database yet. Create it with `rever db create <name>`.");
     };
     Ok((project_id, database))
 }
@@ -53,7 +53,7 @@ pub fn create_database(name: String, scope: &Scope) -> Result<()> {
     let database = &data["database"];
     ui::output(&json!({ "database": database }), || {
         ui::success(&format!(
-            "Database {} created. Run `ezhst db info` for the connection string.",
+            "Database {} created. Run `rever db info` for the connection string.",
             s(database, "name")
         ))
     });

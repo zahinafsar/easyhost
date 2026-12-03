@@ -17,7 +17,7 @@ export const FOOTER_COLUMNS = [
       ["/products/storage", "S3 storage"],
       ["/products/custom-domains", "Custom domains"],
       ["/languages", "Dockerfile templates"],
-      ["/products/cli", "ezhst CLI"],
+      ["/products/cli", "rever CLI"],
       ["/products/agent-skill", "Agent skill"],
       ["/products/ai-builder", "AI Builder"],
       ["/products/team-members", "Team members"],

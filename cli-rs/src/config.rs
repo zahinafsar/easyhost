@@ -49,7 +49,7 @@ pub fn read_config() -> Result<GlobalConfig> {
     }
     let mut config =
         GlobalConfig { api_url: stored.api_url.unwrap_or_else(|| PRODUCTION_API_URL.to_string()), token: stored.token };
-    if let Ok(token) = std::env::var("EZHST_TOKEN")
+    if let Ok(token) = std::env::var("REVER_TOKEN")
         && !token.is_empty()
     {
         config.token = Some(token);

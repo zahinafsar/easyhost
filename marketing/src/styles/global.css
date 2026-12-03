@@ -1500,10 +1500,6 @@ label.text {
   color: var(--ink);
 }
 
-.cli-tab .icon-logo-npm {
-  color: #cb3837;
-}
-
 .cli-tab .icon-logo-apple {
   color: #000000;
 }

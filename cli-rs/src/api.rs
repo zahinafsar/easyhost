@@ -57,7 +57,7 @@ fn active_scope() -> Option<String> {
 pub fn client() -> &'static Client {
     CLIENT.get_or_init(|| {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        match Client::builder().timeout(None).user_agent(concat!("ezhst/", env!("CARGO_PKG_VERSION"))).build() {
+        match Client::builder().timeout(None).user_agent(concat!("rever/", env!("CARGO_PKG_VERSION"))).build() {
             Ok(client) => client,
             Err(error) => crate::ui::fail(&format!("Could not start the HTTP client: {error}")),
         }
@@ -97,7 +97,7 @@ pub fn call(method: Method, pathname: &str, body: Body, project_id: Option<&str>
     }
     let response = request.send().map_err(|_| {
         CliError::new(format!(
-            "Could not reach {}. Log in again with `ezhst login --api <url>` to change it.",
+            "Could not reach {}. Log in again with `rever login --api <url>` to change it.",
             config.api_url
         ))
     })?;
@@ -108,11 +108,11 @@ pub fn call(method: Method, pathname: &str, body: Body, project_id: Option<&str>
         return Ok(data);
     }
     if status == 401 && !pathname.starts_with("/auth/") {
-        return Err(CliError::new("Not logged in. Run `ezhst login` or set EZHST_TOKEN."));
+        return Err(CliError::new("Not logged in. Run `rever login` or set REVER_TOKEN."));
     }
     if data["code"] == "EMAIL_NOT_VERIFIED" {
         return Err(CliError::new(
-            "Your email is not verified. Run `ezhst verify <code>` with the 6-digit code from your inbox, or `ezhst resend-verification` to get a new code.",
+            "Your email is not verified. Run `rever verify <code>` with the 6-digit code from your inbox, or `rever resend-verification` to get a new code.",
         ));
     }
     if let Some(error) = data["error"].as_str() {

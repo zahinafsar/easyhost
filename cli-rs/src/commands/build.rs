@@ -64,7 +64,7 @@ pub fn set_build(scope: &Scope, root_dir: Option<String>) -> Result<()> {
     };
     let app = save_settings(&current, json!({ "rootDir": root_dir }))?;
     ui::output(&json!({ "build": settings_of(&app) }), || {
-        ui::success(&format!("Root directory set to {}. Run `ezhst redeploy` to apply it.", root_dir_label(&app)))
+        ui::success(&format!("Root directory set to {}. Run `rever redeploy` to apply it.", root_dir_label(&app)))
     });
     Ok(())
 }
@@ -82,7 +82,7 @@ pub fn show_dockerfile(scope: &Scope) -> Result<()> {
     let app = resolve_app(scope, false)?;
     ui::output(&json!({ "dockerfile": app["dockerfile"] }), || match dockerfile_of(&app) {
         Some(dockerfile) => ui::raw(&format!("{dockerfile}\n")),
-        None => ui::info("No Dockerfile set. Run `ezhst build dockerfile template` to list templates."),
+        None => ui::info("No Dockerfile set. Run `rever build dockerfile template` to list templates."),
     });
     Ok(())
 }
@@ -92,7 +92,7 @@ pub fn set_dockerfile(scope: &Scope, file: String) -> Result<()> {
     let content = read_dockerfile(&file)?;
     let app = save_settings(&current, json!({ "dockerfile": content }))?;
     ui::output(&json!({ "build": settings_of(&app) }), || {
-        ui::success("Dockerfile saved. Run `ezhst deploy` or `ezhst redeploy` to build with it.")
+        ui::success("Dockerfile saved. Run `rever deploy` or `rever redeploy` to build with it.")
     });
     Ok(())
 }
@@ -128,7 +128,7 @@ pub fn dockerfile_template(id: Option<String>, apply: bool, scope: &Scope) -> Re
     let app = save_settings(&current, json!({ "dockerfile": template["content"] }))?;
     ui::output(&json!({ "build": settings_of(&app) }), || {
         ui::success(&format!(
-            "{} Dockerfile saved. Review it with `ezhst build dockerfile show`.",
+            "{} Dockerfile saved. Review it with `rever build dockerfile show`.",
             s(template, "label")
         ))
     });
@@ -139,7 +139,7 @@ pub fn ensure_dockerfile(app: Value) -> Result<Value> {
     if dockerfile_of(&app).is_some() {
         return Ok(app);
     }
-    let hint = "This app has no Dockerfile. Pipe one in with `ezhst build dockerfile set -f -`, or start from a template with `ezhst build dockerfile template <id> --apply`.";
+    let hint = "This app has no Dockerfile. Pipe one in with `rever build dockerfile set -f -`, or start from a template with `rever build dockerfile template <id> --apply`.";
     if !ui::is_interactive() {
         ui::fail(hint);
     }
@@ -168,7 +168,7 @@ pub fn ensure_dockerfile(app: Value) -> Result<Value> {
     };
     let saved = save_settings(&app, json!({ "dockerfile": template["content"] }))?;
     ui::success(&format!(
-        "{} Dockerfile saved. Edit it later in the Build tab or with `ezhst build dockerfile set -f -`.",
+        "{} Dockerfile saved. Edit it later in the Build tab or with `rever build dockerfile set -f -`.",
         s(template, "label")
     ));
     Ok(saved)

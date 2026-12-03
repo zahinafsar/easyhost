@@ -36,11 +36,11 @@ const makeRoute = (framework, { method, path, body, result, imports = "" }) => {
 };
 
 const deploySteps = (framework) => {
-  const lines = ["ezhst projects create my-project --link", "ezhst apps create my-app", "ezhst link --project <project-slug> --app <app-slug>"];
+  const lines = ["rever projects create my-project --link", "rever apps create my-app", "rever link --project <project-slug> --app <app-slug>"];
   for (const command of framework.commands) {
     lines.push(command);
   }
-  lines.push(`ezhst build dockerfile template ${framework.template} --apply`, "ezhst env import .env", "ezhst deploy");
+  lines.push(`rever build dockerfile template ${framework.template} --apply`, "rever env import .env", "rever deploy");
   return lines.join("\n");
 };
 
@@ -68,7 +68,7 @@ const hostingPages = (limits, templates) => {
 
 ## How ${framework.name} builds and runs
 
-Every app builds from a Dockerfile stored on the app. For ${framework.name}, start from the ${q(framework.template)} template (${q(`ezhst build dockerfile template ${framework.template}`)}). In the dashboard, pick ${template.label} from the template grid after you create the app.
+Every app builds from a Dockerfile stored on the app. For ${framework.name}, start from the ${q(framework.template)} template (${q(`rever build dockerfile template ${framework.template}`)}). In the dashboard, pick ${template.label} from the template grid after you create the app.
 
 | Step | What your Dockerfile runs |
 | --- | --- |
@@ -82,7 +82,7 @@ ${fence(framework.entry.code, framework.entry.label)}
 
 ## The Dockerfile
 
-This is the ${q(framework.template)} template, exactly as ${q(`ezhst build dockerfile template ${framework.template}`)} prints it.
+This is the ${q(framework.template)} template, exactly as ${q(`rever build dockerfile template ${framework.template}`)} prints it.
 
 ${fence(template.content.trimEnd(), "Dockerfile")}
 
@@ -90,7 +90,7 @@ The build step mounts your variables as a secret, so they are available while ${
 
 ## Deploy it
 
-Run these in your project folder. ${q("--apply")} saves the template to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")} instead.
+Run these in your project folder. ${q("--apply")} saves the template to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("rever build dockerfile set -f Dockerfile")} instead.
 
 ${fence(deploySteps(framework))}
 
@@ -106,7 +106,7 @@ ${frameworkLinks(framework)} To let an agent do this for you, read [deploy with 
       faq: [
         { q: `Is ${framework.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
         { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
-        { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`ezhst build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`ezhst build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
+        { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`rever build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`rever build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
       ],
     };
   });
@@ -129,7 +129,7 @@ const ormPage = (framework, orm, migrateNote) => {
   const path = `/guides/${framework.id}-${orm.id}-postgres`;
   let buildBlock = "";
   if (orm.build) {
-    buildBlock = `\n\nGenerate the client in your Dockerfile build step, then upload the Dockerfile again with ${q("ezhst build dockerfile set -f Dockerfile")}.\n\n${fence(buildStep(orm.build), "Dockerfile")}`;
+    buildBlock = `\n\nGenerate the client in your Dockerfile build step, then upload the Dockerfile again with ${q("rever build dockerfile set -f Dockerfile")}.\n\n${fence(buildStep(orm.build), "Dockerfile")}`;
   }
   let bundlerBlock = "";
   if (framework.bundlerNote) {
@@ -145,7 +145,7 @@ const ormPage = (framework, orm, migrateNote) => {
     crumbs: [HOME, GUIDES, { name: framework.name, path: hubPath(framework) }, { name: orm.name, path }],
     body: `## Create the database
 
-${fence('ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL="postgresql://..."')}
+${fence('rever db create main\nrever db info --json\nrever env set DATABASE_URL="postgresql://..."')}
 
 The connection string uses a public host with TLS, so it works from your laptop too. Put it in your local ${q(".env")} for development.
 
@@ -173,7 +173,7 @@ ${migrateNote}
 
 ## Deploy
 
-${fence("ezhst deploy")}${buildBlock}
+${fence("rever deploy")}${buildBlock}
 
 Each database allows 20 concurrent connections, and ${framework.name} shares them across requests. ${frameworkLinks(framework)} See also the [Postgres product page](/products/postgres).`,
     faq: [
@@ -215,7 +215,7 @@ ${framework.publicEnv}
 
 ## Set your variables
 
-${fence(`ezhst env set ${framework.publicExample}\nezhst env import .env\nezhst env list\nezhst redeploy`)}
+${fence(`rever env set ${framework.publicExample}\nrever env import .env\nrever env list\nrever redeploy`)}
 
 Variables apply on the next ${q("deploy")} or ${q("redeploy")}.
 
@@ -241,7 +241,7 @@ Never pass secrets with ${q("ARG")} or ${q("ENV")}, because they end up in the i
 
 ${frameworkLinks(framework)}`,
       faq: [
-        { q: "Are my .env files uploaded?", a: "No. `ezhst deploy` skips every `.env*` file. Use `ezhst env set` or `ezhst env import`." },
+        { q: "Are my .env files uploaded?", a: "No. `rever deploy` skips every `.env*` file. Use `rever env set` or `rever env import`." },
       ],
     };
   });
@@ -260,7 +260,7 @@ const unreachablePages = () => {
       crumbs: [HOME, ERRORS_HUB, { name: framework.name, path }],
       body: `## Check the logs
 
-${fence("ezhst logs --tail 200")}
+${fence("rever logs --tail 200")}
 
 An exception here means the app crashed at boot. A missing variable is a common reason.
 
@@ -274,7 +274,7 @@ ${fence(framework.entry.code, framework.entry.label)}
 
 ${framework.name} starts with ${framework.start}, from the ${q("CMD")} line of your Dockerfile.
 
-${fence("ezhst build dockerfile show")}
+${fence("rever build dockerfile show")}
 
 ## Known cause for ${framework.name}
 
@@ -299,7 +299,7 @@ const dnsPages = () => {
       crumbs: [HOME, GUIDES, { name: `${provider.name} domain`, path }],
       body: `## Add the domain to your app
 
-${fence("ezhst domains add www.example.com\nezhst domains list")}
+${fence("rever domains add www.example.com\nrever domains list")}
 
 ## Create the record at ${provider.name}
 
@@ -308,13 +308,13 @@ In ${provider.name}, open ${provider.path}.
 | Domain | Type | Value |
 | --- | --- | --- |
 | Subdomain, like ${q("www.example.com")} | CNAME | ${q("<slug>.easyhost.fun")} |
-| Root domain, like ${q("example.com")} | A | Server IP from ${q("ezhst domains list")} |
+| Root domain, like ${q("example.com")} | A | Server IP from ${q("rever domains list")} |
 
 ${provider.note}
 
 ## Verify
 
-${fence("dig +short www.example.com\nezhst domains verify www.example.com")}
+${fence("dig +short www.example.com\nrever domains verify www.example.com")}
 
 If verification fails, see [domain verification fails](/errors/domain-verify-failed). Also see the [custom domains product page](/products/custom-domains).`,
       faq: [
@@ -391,8 +391,8 @@ const migrationHubPages = () => {
 
 1. Export your variables. ${exportInstruction(competitor)}.
 2. Remove or ignore ${q(competitor.configFile)}, because Reverhost does not read it.
-3. Save a Dockerfile to the app with ${q("ezhst build dockerfile set -f Dockerfile")}. Start from ${q("ezhst build dockerfile template")} if you do not have one.
-4. Deploy with ${q("ezhst deploy")}, and test the ${q("easyhost.fun")} URL.
+3. Save a Dockerfile to the app with ${q("rever build dockerfile set -f Dockerfile")}. Start from ${q("rever build dockerfile template")} if you do not have one.
+4. Deploy with ${q("rever deploy")}, and test the ${q("easyhost.fun")} URL.
 5. Move your data, then point your domain at Reverhost.
 
 ## What changes
@@ -423,7 +423,7 @@ const postgresMigrationPages = () => {
 
 For ${source.name}, use ${source.url}. ${source.note}
 
-${fence("ezhst db create main\nezhst db info --json")}
+${fence("rever db create main\nrever db info --json")}
 
 ## Copy the data
 
@@ -433,7 +433,7 @@ ${fence('pg_dump --no-owner --no-acl --format=custom "$SOURCE_URL" -f backup.dum
 
 ## Check and switch
 
-${fence('ezhst db query "select count(*) from users"\nezhst env set DATABASE_URL="$REVERHOST_URL"\nezhst redeploy')}
+${fence('rever db query "select count(*) from users"\nrever env set DATABASE_URL="$REVERHOST_URL"\nrever redeploy')}
 
 Each database allows 20 connections and lives on a shared server, so check that your workload fits. Keep your own backups. See the [Postgres product page](/products/postgres).`,
       faq: [],
@@ -494,11 +494,11 @@ ${source.note}
 
 ## Copy
 
-${fence("ezhst storage create files\nezhst storage info --json\nrclone copy source:my-bucket reverhost:<bucket> --progress")}
+${fence("rever storage create files\nrever storage info --json\nrclone copy source:my-bucket reverhost:<bucket> --progress")}
 
 ## Update your app
 
-${fence("ezhst env set S3_ENDPOINT=https://storage.reverhost.com S3_BUCKET=<bucket>\nezhst redeploy")}
+${fence("rever env set S3_ENDPOINT=https://storage.reverhost.com S3_BUCKET=<bucket>\nrever redeploy")}
 
 Use path-style URLs in your client. See the [storage product page](/products/storage).`,
       faq: [],
@@ -573,7 +573,7 @@ const pricingPage = (limits) => {
 | Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on |
 | AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
 
-Upgrade from the Subscription page in the dashboard or with \`ezhst billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
+Upgrade from the Subscription page in the dashboard or with \`rever billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
 
 ## Other limits
 
@@ -612,7 +612,7 @@ const cliPages = () => {
   return CLI_COMMANDS.map((command) => {
     const [group, name, usage, summary, note] = command;
     const siblings = CLI_COMMANDS.filter((item) => item[0] === group && item[1] !== name)
-      .map((item) => `- [${q(`ezhst ${item[1]}`)}](${commandPath(item)}): ${item[3]}`)
+      .map((item) => `- [${q(`rever ${item[1]}`)}](${commandPath(item)}): ${item[3]}`)
       .join("\n");
     let relatedBlock = "";
     if (siblings) {
@@ -621,9 +621,9 @@ const cliPages = () => {
     return {
       family: "cli-reference",
       path: commandPath(command),
-      title: `ezhst ${name} Command: CLI Reference | Reverhost`,
-      description: `${summary} Usage, notes and JSON output for the ezhst ${name} command in the Reverhost CLI.`,
-      h1: `ezhst ${name}`,
+      title: `rever ${name} Command: CLI Reference | Reverhost`,
+      description: `${summary} Usage, notes and JSON output for the rever ${name} command in the Reverhost CLI.`,
+      h1: `rever ${name}`,
       lead: summary,
       crumbs: [HOME, CLI, { name, path: commandPath(command) }],
       body: `## Usage
@@ -779,7 +779,7 @@ ${links}
 
 ## The starter Dockerfile
 
-This is the ${q(language.template)} template, exactly as ${q(`ezhst build dockerfile template ${language.template}`)} prints it.
+This is the ${q(language.template)} template, exactly as ${q(`rever build dockerfile template ${language.template}`)} prints it.
 
 ${fence(template.content.trimEnd(), "Dockerfile")}
 
@@ -795,9 +795,9 @@ ${fence(language.listen.code, language.listen.label)}
 
 ## Deploy it
 
-${fence(`ezhst projects create my-project --link\nezhst apps create my-app\nezhst build dockerfile template ${language.template} --apply\nezhst env import .env\nezhst deploy`)}
+${fence(`rever projects create my-project --link\nrever apps create my-app\nrever build dockerfile template ${language.template} --apply\nrever env import .env\nrever deploy`)}
 
-${q("--apply")} saves the template to the app. To use an edited copy instead, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")}. Read [how to write a Dockerfile for Reverhost](/guides/write-a-dockerfile) for the general rules.
+${q("--apply")} saves the template to the app. To use an edited copy instead, save it as ${q("Dockerfile")} and run ${q("rever build dockerfile set -f Dockerfile")}. Read [how to write a Dockerfile for Reverhost](/guides/write-a-dockerfile) for the general rules.
 
 ## Limits
 
@@ -805,12 +805,12 @@ Each app gets ${runtimeLimits(limits)}. A project holds ${limits.apps} apps, a $
 
 ## Connect Postgres and S3
 
-${fence("ezhst db create main\nezhst db info --json\nezhst storage create files\nezhst storage info --json")}
+${fence("rever db create main\nrever db info --json\nrever storage create files\nrever storage info --json")}
 
 ${language.postgres} ${language.storage} See the [Postgres](/products/postgres) and [storage](/products/storage) product pages.`,
       faq: [
         { q: `Is ${language.name} hosting on Reverhost free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Is a Dockerfile in my repository used automatically?`, a: "No. The Dockerfile is stored on the app. Save it with `ezhst build dockerfile set -f Dockerfile`, or apply a template, before you deploy." },
+        { q: `Is a Dockerfile in my repository used automatically?`, a: "No. The Dockerfile is stored on the app. Save it with `rever build dockerfile set -f Dockerfile`, or apply a template, before you deploy." },
         language.faq,
       ],
     };
@@ -836,7 +836,7 @@ ${links}
 
 ## Use a template
 
-${fence("ezhst build dockerfile template\nezhst build dockerfile template fastapi\nezhst build dockerfile template fastapi --apply")}
+${fence("rever build dockerfile template\nrever build dockerfile template fastapi\nrever build dockerfile template fastapi --apply")}
 
 Without an id, the command lists every template. With an id it prints the Dockerfile, and ${q("--apply")} saves it to the linked app. In the dashboard, the same templates appear in a searchable grid, grouped by language, right after you create an app and from the Build tab.
 
@@ -856,11 +856,11 @@ const stackPages = (limits, templates) => {
     const path = stackPath(stack);
     const language = languageOf(stack);
     const template = templateFor(templates, stack.template);
-    const steps = ["ezhst projects create my-project --link", "ezhst apps create my-app"];
+    const steps = ["rever projects create my-project --link", "rever apps create my-app"];
     for (const command of stack.commands) {
       steps.push(command);
     }
-    steps.push(`ezhst build dockerfile template ${stack.template} --apply`, "ezhst env import .env", "ezhst deploy");
+    steps.push(`rever build dockerfile template ${stack.template} --apply`, "rever env import .env", "rever deploy");
     return {
       family: "hosting",
       path,
@@ -891,11 +891,11 @@ ${fence(stack.entry.code, stack.entry.label)}
 
 ## The Dockerfile
 
-This is the ${q(stack.template)} template, exactly as ${q(`ezhst build dockerfile template ${stack.template}`)} prints it. In the dashboard, pick ${template.label} from the template grid after you create the app.
+This is the ${q(stack.template)} template, exactly as ${q(`rever build dockerfile template ${stack.template}`)} prints it. In the dashboard, pick ${template.label} from the template grid after you create the app.
 
 ${fence(template.content.trimEnd(), "Dockerfile")}
 
-${q("--apply")} below saves it to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")} instead. See the [${language.name} page](${languagePath(language)}) for the other ${language.name} templates.
+${q("--apply")} below saves it to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("rever build dockerfile set -f Dockerfile")} instead. See the [${language.name} page](${languagePath(language)}) for the other ${language.name} templates.
 
 ## Deploy it
 
@@ -903,7 +903,7 @@ ${fence(steps.join("\n"))}
 
 ## Connect Postgres
 
-${fence("ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL=\"postgresql://...\"\nezhst redeploy")}
+${fence("rever db create main\nrever db info --json\nrever env set DATABASE_URL=\"postgresql://...\"\nrever redeploy")}
 
 ${language.postgres}
 
@@ -934,7 +934,7 @@ const dockerfileGuidePages = (limits) => {
       "Every Reverhost app builds from a Dockerfile stored on the app. These rules keep it fast to build, small and safe.",
       `## Start from a template
 
-${fence("ezhst build dockerfile template\nezhst build dockerfile template node > Dockerfile")}
+${fence("rever build dockerfile template\nrever build dockerfile template node > Dockerfile")}
 
 Templates exist for popular frameworks in [Node.js](/languages/nodejs), [Bun](/languages/bun), [Python](/languages/python), [Go](/languages/go), [Ruby](/languages/ruby), [PHP](/languages/php), [Rust](/languages/rust) and [Zig](/languages/zig), plus static sites. See [every template](/languages). Any other language works if you write the Dockerfile yourself.
 
@@ -966,17 +966,17 @@ Compile in one stage and copy only the output into a small runtime image. Compil
 
 ## Keep the upload small with .dockerignore
 
-${q("ezhst deploy")} already skips ${q("node_modules")}, ${q(".git")}, ${q(".env*")}, Python virtual environments, Rust ${q("target")} and Zig output. Add a ${q(".dockerignore")} for anything else that should not reach the build, such as test fixtures or local data.
+${q("rever deploy")} already skips ${q("node_modules")}, ${q(".git")}, ${q(".env*")}, Python virtual environments, Rust ${q("target")} and Zig output. Add a ${q(".dockerignore")} for anything else that should not reach the build, such as test fixtures or local data.
 
 ${fence("node_modules\ncoverage\n*.log\ndata/", ".dockerignore")}
 
 ## Save it to the app
 
-${fence("ezhst build dockerfile set -f Dockerfile\nezhst deploy")}
+${fence("rever build dockerfile set -f Dockerfile\nrever deploy")}
 
-A Dockerfile in your repository is not used until you upload it. After editing it, upload again and run ${q("ezhst redeploy")}, which rebuilds the latest upload even if it failed.`,
+A Dockerfile in your repository is not used until you upload it. After editing it, upload again and run ${q("rever redeploy")}, which rebuilds the latest upload even if it failed.`,
       [
-        { q: "Can I keep the Dockerfile in a subfolder?", a: "Yes. Upload it from anywhere with `ezhst build dockerfile set -f path/to/Dockerfile`. Its `COPY` paths are relative to the build context, which `ezhst build set --root-dir` controls." },
+        { q: "Can I keep the Dockerfile in a subfolder?", a: "Yes. Upload it from anywhere with `rever build dockerfile set -f path/to/Dockerfile`. Its `COPY` paths are relative to the build context, which `rever build set --root-dir` controls." },
         { q: "What happens when the image is too large?", a: "The build fails with the image size and the limit. Use a slimmer base image or a multi-stage build." },
       ],
     ),
@@ -988,7 +988,7 @@ A Dockerfile in your repository is not used until you upload it. After editing i
       "Your variables are runtime env in the container. When a build step needs them, mount them as a secret for that one step.",
       `## Set your variables
 
-${fence("ezhst env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun\nezhst env import .env")}
+${fence("rever env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun\nrever env import .env")}
 
 ${q(".env")} files are never uploaded by ${q("deploy")}, so set values with the CLI or the dashboard.
 
@@ -1014,7 +1014,7 @@ ${q("ARG")} values are recorded in the image history, and ${q("ENV")} values are
 
 ## Apply changes
 
-${fence("ezhst env set NEXT_PUBLIC_API_URL=https://api.example.com\nezhst redeploy")}
+${fence("rever env set NEXT_PUBLIC_API_URL=https://api.example.com\nrever redeploy")}
 
 Build-time values are fixed into the build output, so changing one needs a rebuild. Runtime values apply on the next ${q("deploy")} or ${q("redeploy")}. See [write a Dockerfile](/guides/write-a-dockerfile) for the other rules.`,
       [
@@ -1029,7 +1029,7 @@ Build-time values are fixed into the build output, so changing one needs a rebui
       "Run a FastAPI or Django app on Reverhost and connect it to the project's free Postgres 16 database.",
       `## Create the database
 
-${fence('ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL="postgresql://..."')}
+${fence('rever db create main\nrever db info --json\nrever env set DATABASE_URL="postgresql://..."')}
 
 The connection string uses a public host with TLS, so it also works from your laptop for migrations.
 
@@ -1059,11 +1059,11 @@ Use Alembic for SQLAlchemy and ${q("manage.py migrate")} for Django. Commit migr
 
 ## Deploy
 
-${fence("ezhst build dockerfile template fastapi --apply\nezhst deploy")}
+${fence("rever build dockerfile template fastapi --apply\nrever deploy")}
 
 Each database allows 20 connections, so keep pools small. See the [Postgres product page](/products/postgres).`,
       [
-        { q: "Which Postgres driver should I use?", a: "psycopg 3 for SQLAlchemy and Django, or asyncpg for async code. Both accept the connection string from `ezhst db info`." },
+        { q: "Which Postgres driver should I use?", a: "psycopg 3 for SQLAlchemy and Django, or asyncpg for async code. Both accept the connection string from `rever db info`." },
       ],
     ),
     guide(
@@ -1090,9 +1090,9 @@ Read ${q("PORT")} and bind to ${q("0.0.0.0")}: ${q('"0.0.0.0:" + os.Getenv("PORT
 
 ## Deploy
 
-${fence("ezhst build dockerfile set -f Dockerfile\nezhst deploy")}
+${fence("rever build dockerfile set -f Dockerfile\nrever deploy")}
 
-Or start from the [Go](/languages/go) or [Rust](/languages/rust) template with ${q("ezhst build dockerfile template go --apply")}. Framework examples are on the [Gin](/free-gin-hosting) and [Axum](/free-axum-hosting) pages.
+Or start from the [Go](/languages/go) or [Rust](/languages/rust) template with ${q("rever build dockerfile template go --apply")}. Framework examples are on the [Gin](/free-gin-hosting) and [Axum](/free-axum-hosting) pages.
 
 ## Size and memory
 
@@ -1116,7 +1116,7 @@ const indexPages = (pages) => {
   const cliGroups = [...new Set(CLI_COMMANDS.map((command) => command[0]))]
     .map((group) => {
       const links = CLI_COMMANDS.filter((command) => command[0] === group)
-        .map((command) => `- [${q(`ezhst ${command[1]}`)}](${commandPath(command)})`)
+        .map((command) => `- [${q(`rever ${command[1]}`)}](${commandPath(command)})`)
         .join("\n");
       return `## ${group}\n\n${links}`;
     })
@@ -1145,7 +1145,7 @@ const indexPages = (pages) => {
     hub("/errors", "Deployment Errors and Fixes | Reverhost", "Fixes for common deployment errors: missing Dockerfiles, failed installs, missing modules, memory limits, database connections, S3 signatures and domain verification.", "Deployment errors", "Find your error message, why it happens and the commands that fix it.", `## All errors\n\n${listFamily("errors")}`),
     hub("/migrate", "Migrate to Reverhost From Other Hosts | Reverhost", "Move an app to Reverhost from Vercel, Render, Railway, Netlify, Fly.io, Heroku or Koyeb, along with your Postgres database and S3 files.", "Migrate to Reverhost", "Guides for moving your app and data.", `## Move your app\n\n${migrateLinks}\n\n## Move your data\n\n- [Postgres](/migrate/postgres)\n- [S3 files](/migrate/storage)`),
     hub("/alternatives", "Free Alternatives to Popular Hosting Platforms | Reverhost", "Honest comparisons between Reverhost and Vercel, Render, Railway, Netlify, Fly.io, Heroku and Koyeb, including what you give up by switching.", "Alternatives", "Honest comparisons, including when the other platform is the better choice.", `## Compare\n\n${competitorLinks}`),
-    hub("/docs/cli", "ezhst CLI Reference: Every Command | Reverhost", "Reference for every ezhst command: account, deploy, env, build, domains, storage, database and members, with usage and JSON output notes.", "CLI reference", "One page per `ezhst` command. The [main docs](/docs) cover the same commands on a single page.", cliGroups),
+    hub("/docs/cli", "rever CLI Reference: Every Command | Reverhost", "Reference for every rever command: account, deploy, env, build, domains, storage, database and members, with usage and JSON output notes.", "CLI reference", "One page per `rever` command. The [main docs](/docs) cover the same commands on a single page.", cliGroups),
     hub("/products", "Reverhost Products: Hosting, Postgres, Storage, Domains", "On Reverhost: free app hosting in any language, Postgres, S3 storage, custom domains, team members, a CLI, an agent skill and an AI app builder.", "Products", "Hosting is free within the [published limits](/pricing). Pro adds more projects, database and storage.", `## All products\n\n${productLinks}`),
   ];
 };

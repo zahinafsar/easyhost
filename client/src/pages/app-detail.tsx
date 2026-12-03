@@ -529,7 +529,7 @@ export const AppDetailPage = () => {
 
   const { app, deployments } = data;
   const project = projects.data?.projects.find((item) => item.id === selectedProjectId());
-  const deployCommand = `ezhst deploy${project ? ` --project ${project.slug}` : ""} --app ${app.slug}`;
+  const deployCommand = `rever deploy${project ? ` --project ${project.slug}` : ""} --app ${app.slug}`;
   const activeDeployment = selected ?? deployments[0]?.id;
   const isAi = app.kind === "AI";
   let defaultTab = "deployments";

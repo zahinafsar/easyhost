@@ -33,7 +33,7 @@ flowchart LR
 
 - **server**: Hono API on Node with Prisma and Zod. Runs the build queue and AI jobs in the same process. In production it also serves the marketing site and the dashboard, both baked into its image.
 - **client**: React 19 dashboard (Vite, React Query, shadcn/ui), calling the API through a typed Hono client.
-- **cli**: `ezhst`, with the same features as the dashboard. Supports `--json` and token auth so AI agents can drive it.
+- **cli**: `rever`, with the same features as the dashboard. Supports `--json` and token auth so AI agents can drive it.
 - **marketing**: Astro static site with docs and generated SEO pages.
 - **ai-runtime**: Docker image that AI-built apps run on.
 
@@ -48,7 +48,7 @@ Nginx Proxy Manager terminates TLS with a wildcard certificate and does all HTTP
 
 ## Deploys
 
-1. `ezhst deploy` uploads the source as a tarball, stored in MinIO.
+1. `rever deploy` uploads the source as a tarball, stored in MinIO.
 2. The API queues the build in Postgres. Workers claim jobs with `FOR UPDATE SKIP LOCKED`, run a few at once, and never two for the same app.
 3. The API generates a Dockerfile from the detected package manager, build and start commands (overridable per app) and uploads the context to Cloud Storage.
 4. Cloud Build builds the image and pushes it to the self-hosted registry. The API streams the build log into the deployment.

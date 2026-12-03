@@ -52,29 +52,29 @@ jobs:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
-            asset: ezhst-darwin-arm64
+            asset: rever-darwin-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
-            asset: ezhst-darwin-x64
+            asset: rever-darwin-x64
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             zig: x86_64-unknown-linux-gnu.2.17
-            asset: ezhst-linux-x64
+            asset: rever-linux-x64
           - os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
             zig: aarch64-unknown-linux-gnu.2.17
-            asset: ezhst-linux-arm64
+            asset: rever-linux-arm64
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             zig: x86_64-unknown-linux-musl
-            asset: ezhst-linux-x64-musl
+            asset: rever-linux-x64-musl
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             zig: aarch64-unknown-linux-musl
-            asset: ezhst-linux-arm64-musl
+            asset: rever-linux-arm64-musl
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            asset: ezhst-windows-x64.exe
+            asset: rever-windows-x64.exe
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -106,7 +106,7 @@ jobs:
       - name: Collect binary
         run: |
           mkdir -p dist
-          BINARY="target/${{ matrix.target }}/release/ezhst"
+          BINARY="target/${{ matrix.target }}/release/rever"
           if [ "${{ runner.os }}" = "Windows" ]; then
             BINARY="$BINARY.exe"
           fi
@@ -125,13 +125,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: ezhst-*
+          pattern: rever-*
           merge-multiple: true
       - name: Write checksums
         working-directory: dist
-        run: sha256sum ezhst-* > checksums.txt
+        run: sha256sum rever-* > checksums.txt
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: gh release create "cli-v$VERSION" dist/* --target "$GITHUB_SHA" --title "ezhst $VERSION" --generate-notes --latest
+        run: gh release create "cli-v$VERSION" dist/* --target "$GITHUB_SHA" --title "rever $VERSION" --generate-notes --latest

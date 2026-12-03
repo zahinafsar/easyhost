@@ -11,7 +11,7 @@ pub fn list_projects() -> Result<()> {
     let projects = list(&api::get("/projects")?, "projects");
     ui::output(&json!({ "projects": projects }), || {
         if projects.is_empty() {
-            ui::info("No projects yet. Create one with `ezhst projects create <name>`.");
+            ui::info("No projects yet. Create one with `rever projects create <name>`.");
         }
         for project in &projects {
             ui::info(&format!(

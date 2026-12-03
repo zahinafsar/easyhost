@@ -114,7 +114,7 @@ pub fn accept_invite(token_or_url: String) -> Result<()> {
     ui::output(&result, || {
         let slug = s(&result["project"], "slug");
         ui::success(&s(&result, "message"));
-        ui::info(&format!("Use it with `--project {slug}` or `ezhst link --project {slug}`."));
+        ui::info(&format!("Use it with `--project {slug}` or `rever link --project {slug}`."));
     });
     Ok(())
 }

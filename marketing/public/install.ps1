@@ -2,10 +2,10 @@ $ErrorActionPreference = "Stop"
 
 $Repo = "zahinafsar/easyhost"
 $InstallDir = Join-Path $env:USERPROFILE ".reverhost\bin"
-$Asset = "ezhst-windows-x64.exe"
+$Asset = "rever-windows-x64.exe"
 
 if (-not [Environment]::Is64BitOperatingSystem) {
-  throw "ezhst needs 64-bit Windows"
+  throw "rever needs 64-bit Windows"
 }
 
 if ($args.Count -gt 0) {
@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Path $Tmp | Out-Null
 
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $Binary = Join-Path $Tmp "ezhst.exe"
+  $Binary = Join-Path $Tmp "rever.exe"
   $Checksums = Join-Path $Tmp "checksums.txt"
 
   Write-Host "Downloading $Asset"
@@ -37,8 +37,9 @@ try {
   }
 
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-  Move-Item -Force $Binary (Join-Path $InstallDir "ezhst.exe")
-  Write-Host "Installed ezhst to $InstallDir\ezhst.exe"
+  Move-Item -Force $Binary (Join-Path $InstallDir "rever.exe")
+  Remove-Item -Force (Join-Path $InstallDir "ezhst.exe") -ErrorAction SilentlyContinue
+  Write-Host "Installed rever to $InstallDir\rever.exe"
 
   $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
   $Entries = @()
@@ -52,7 +53,7 @@ try {
     Write-Host "Added $InstallDir to your PATH. Open a new terminal to use it everywhere."
   }
 
-  Write-Host "Run: ezhst --help"
+  Write-Host "Run: rever --help"
 } finally {
   Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 }

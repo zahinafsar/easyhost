@@ -253,7 +253,7 @@ export const appRoutes = new Hono<UserEnv>()
       orderBy: { createdAt: "desc" },
     });
     if (!latest) {
-      return c.json({ error: "Nothing to redeploy yet. Upload the source with ezhst deploy first." }, 400);
+      return c.json({ error: "Nothing to redeploy yet. Upload the source with rever deploy first." }, 400);
     }
 
     const deployment = await enqueueDeployment(app.id, latest.artifactKey);

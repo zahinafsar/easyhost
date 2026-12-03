@@ -44,12 +44,12 @@ const toc = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const deployCode = `ezhst register
-ezhst verify <code>
-ezhst link
-ezhst apps create web
-ezhst build dockerfile template nextjs --apply
-ezhst deploy`;
+const deployCode = `rever register
+rever verify <code>
+rever link
+rever apps create web
+rever build dockerfile template nextjs --apply
+rever deploy`;
 
 const nextTemplate = readTemplates().find((template) => template.id === "nextjs");
 if (!nextTemplate) {
@@ -141,7 +141,7 @@ const dockerfileCode = nextTemplate.content.trim();
                 "name": "Do I need to change my Next.js project to deploy it?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with ezhst build dockerfile template nextjs --apply, or pick Next.js from the template grid after you create the app in the dashboard."
+                  "text": "No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with rever build dockerfile template nextjs --apply, or pick Next.js from the template grid after you create the app in the dashboard."
                 }
               }
             ]
@@ -216,13 +216,13 @@ const dockerfileCode = nextTemplate.content.trim();
             <Text size="sm" tone="muted">The template installs with npm, pnpm or yarn, based on your lockfile.</Text>
           </FeatureCard>
           <FeatureCard title="Monorepos" icon="folder" variant="frosted">
-            <Text size="sm" tone="muted">Set the build context folder with <InlineCode>ezhst build set --root-dir apps/web</InlineCode>.</Text>
+            <Text size="sm" tone="muted">Set the build context folder with <InlineCode>rever build set --root-dir apps/web</InlineCode>.</Text>
           </FeatureCard>
           <FeatureCard title="Environment variables" icon="lock" variant="frosted">
             <Text size="sm" tone="muted">Runtime env in the container. The build step mounts them as a secret, so <InlineCode>NEXT_PUBLIC_</InlineCode> values work.</Text>
           </FeatureCard>
         </Grid>
-        <Text tone="muted">This is the Next.js template, exactly as <InlineCode>ezhst build dockerfile template nextjs</InlineCode> prints it. For a smaller image, use <InlineCode>output: "standalone"</InlineCode> and copy only the standalone output into the last stage. See <Link href="/docs#build">build settings</Link>.</Text>
+        <Text tone="muted">This is the Next.js template, exactly as <InlineCode>rever build dockerfile template nextjs</InlineCode> prints it. For a smaller image, use <InlineCode>output: "standalone"</InlineCode> and copy only the standalone output into the last stage. See <Link href="/docs#build">build settings</Link>.</Text>
         <CodeBlock code={dockerfileCode} />
       </Stack>
     </Box>
@@ -232,8 +232,8 @@ const dockerfileCode = nextTemplate.content.trim();
         <Heading level={2} size="lg">Deploy in a few commands</Heading>
         <Text tone="muted">Run these inside your Next.js project folder, using the 6-digit code emailed to you after <InlineCode>register</InlineCode>. The CLI saves the Next.js template to the app and uploads your source, then Reverhost builds the image and starts it.</Text>
         <CodeBlock code={deployCode} install />
-        <Text tone="muted">Or let a coding agent do it. Run <InlineCode>ezhst skill install</InlineCode>, choose Global or Local, and tell Claude Code, Cursor or Codex to "deploy this to Reverhost". The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how to load the instructions and deploy.</Text>
-        <Text tone="muted">Your <InlineCode>.env</InlineCode> files are never uploaded. Import them once with <InlineCode>ezhst env import .env</InlineCode>.</Text>
+        <Text tone="muted">Or let a coding agent do it. Run <InlineCode>rever skill install</InlineCode>, choose Global or Local, and tell Claude Code, Cursor or Codex to "deploy this to Reverhost". The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how to load the instructions and deploy.</Text>
+        <Text tone="muted">Your <InlineCode>.env</InlineCode> files are never uploaded. Import them once with <InlineCode>rever env import .env</InlineCode>.</Text>
       </Stack>
     </Box>
 
@@ -279,7 +279,7 @@ const dockerfileCode = nextTemplate.content.trim();
             <Text tone="muted">Yes. Each project can have one <Link href="/free-postgres-hosting">Postgres database</Link> and one S3 compatible bucket alongside the app, all free.</Text>
           </AccordionItem>
           <AccordionItem question="Do I need to change my Next.js project to deploy it?">
-            <Text tone="muted">No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with <InlineCode>ezhst build dockerfile template nextjs --apply</InlineCode>, or pick Next.js from the template grid after you create the app in the dashboard.</Text>
+            <Text tone="muted">No code changes are needed, but every app builds from a Dockerfile stored on the app. Apply the Next.js template with <InlineCode>rever build dockerfile template nextjs --apply</InlineCode>, or pick Next.js from the template grid after you create the app in the dashboard.</Text>
           </AccordionItem>
         </Accordion>
       </Stack>

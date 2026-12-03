@@ -45,12 +45,12 @@ const toc = [
 ];
 
 const migrateCode = `vercel env pull .env.production
-ezhst projects create my-app --link
-ezhst env import .env.production
-ezhst apps create web
-ezhst build dockerfile template nextjs --apply
-ezhst deploy
-ezhst domains add www.example.com`;
+rever projects create my-app --link
+rever env import .env.production
+rever apps create web
+rever build dockerfile template nextjs --apply
+rever deploy
+rever domains add www.example.com`;
 ---
 
 <Base>
@@ -136,7 +136,7 @@ ezhst domains add www.example.com`;
                 "name": "Can I keep my custom domain when I move?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Add it with ezhst domains add, set the DNS record that ezhst domains list shows, then run ezhst domains verify to issue HTTPS."
+                  "text": "Yes. Add it with rever domains add, set the DNS record that rever domains list shows, then run rever domains verify to issue HTTPS."
                 }
               }
             ]
@@ -218,10 +218,10 @@ ezhst domains add www.example.com`;
             <Text size="sm" tone="muted">Your app is a single long-running process. In-memory caches survive between requests, and you do not need to think about function size or invocation counts.</Text>
           </FeatureCard>
           <FeatureCard title="You want the backend in the same place" icon="database" iconTone="green">
-            <Text size="sm" tone="muted">A side project usually needs a database and somewhere to put uploads. On Reverhost those are two commands in the same CLI: <InlineCode>ezhst db create</InlineCode> and <InlineCode>ezhst storage create</InlineCode>. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for the database details.</Text>
+            <Text size="sm" tone="muted">A side project usually needs a database and somewhere to put uploads. On Reverhost those are two commands in the same CLI: <InlineCode>rever db create</InlineCode> and <InlineCode>rever storage create</InlineCode>. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for the database details.</Text>
           </FeatureCard>
           <FeatureCard title="Your coding agent does the deploying" icon="bot" iconTone="green">
-            <Text size="sm" tone="muted">Every <InlineCode>ezhst</InlineCode> command takes <InlineCode>--json</InlineCode>, never prompts without a terminal, and returns errors an agent can act on. Sign-up works from the command line too: after you give the agent the 6-digit code from your inbox, it can go from an empty account to a live URL without a browser. The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how.</Text>
+            <Text size="sm" tone="muted">Every <InlineCode>rever</InlineCode> command takes <InlineCode>--json</InlineCode>, never prompts without a terminal, and returns errors an agent can act on. Sign-up works from the command line too: after you give the agent the 6-digit code from your inbox, it can go from an empty account to a live URL without a browser. The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how.</Text>
           </FeatureCard>
           <FeatureCard title="You want limits you can predict" icon="gauge" iconTone="green">
             <Text size="sm" tone="muted">There is no usage meter. An app gets 256 MB of RAM and 0.5 CPU, and that is what it has at any traffic level.</Text>
@@ -278,7 +278,7 @@ ezhst domains add www.example.com`;
             <Text tone="muted">It depends on where your visitors are. Reverhost runs next start in one container in one region, while Vercel serves static assets from a global CDN.</Text>
           </AccordionItem>
           <AccordionItem question="Can I keep my custom domain when I move?">
-            <Text tone="muted">Yes. Add it with <InlineCode>ezhst domains add</InlineCode>, set the DNS record that <InlineCode>ezhst domains list</InlineCode> shows, then run <InlineCode>ezhst domains verify</InlineCode> to issue HTTPS. Details in the <Link href="/docs#domains">domains docs</Link>.</Text>
+            <Text tone="muted">Yes. Add it with <InlineCode>rever domains add</InlineCode>, set the DNS record that <InlineCode>rever domains list</InlineCode> shows, then run <InlineCode>rever domains verify</InlineCode> to issue HTTPS. Details in the <Link href="/docs#domains">domains docs</Link>.</Text>
           </AccordionItem>
         </Accordion>
       </Stack>

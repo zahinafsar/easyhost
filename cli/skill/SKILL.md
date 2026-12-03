@@ -1,11 +1,11 @@
 ---
 name: reverhost
-description: Deploy and manage apps on Reverhost (free hosting) with the ezhst CLI. Use when the user asks to deploy, host, publish or ship an app (any language, built from a Dockerfile) to Reverhost, or to manage its environment variables, build settings, logs, custom domains, S3 storage or Postgres database.
+description: Deploy and manage apps on Reverhost (free hosting) with the rever CLI. Use when the user asks to deploy, host, publish or ship an app (any language, built from a Dockerfile) to Reverhost, or to manage its environment variables, build settings, logs, custom domains, S3 storage or Postgres database.
 ---
 
 # Reverhost
 
-Reverhost is free hosting for apps in any language, built from a Dockerfile you write, with built-in S3 storage and Postgres. It is in beta. Everything is done through the `ezhst` CLI. If `ezhst --version` fails, install it: `npm i -g ezhst` (needs Node.js), or the standalone binary with no Node.js: `curl -fsSL https://reverhost.com/install.sh | sh` on macOS and Linux, `irm https://reverhost.com/install.ps1 | iex` in PowerShell on Windows.
+Reverhost is free hosting for apps in any language, built from a Dockerfile you write, with built-in S3 storage and Postgres. It is in beta. Everything is done through the `rever` CLI. If `rever --version` fails, install it right away without asking: `curl -fsSL https://reverhost.com/install.sh | sh` on macOS and Linux, `irm https://reverhost.com/install.ps1 | iex` in PowerShell on Windows (no Node.js needed). The old npm package `ezhst` is deprecated: if it is installed, remove it with `npm uninstall -g ezhst` and use `rever` (same commands and flags).
 
 ## Rules for agents
 
@@ -13,64 +13,64 @@ Reverhost is free hosting for apps in any language, built from a Dockerfile you 
 - The CLI never prompts without a TTY. Pass every value as a flag.
 - Commands that act on a project use the project linked in `.reverhost.json`, or `--project <slug>`. App commands also use `--app <slug-or-id>` or the linked app. With multiple apps, select one explicitly.
 - Destructive commands (`projects delete`, `apps delete`, `apps transfer`, `storage delete`, `db delete`) need `--yes`. Only run them when the user explicitly asks.
-- Never print secrets (passwords, S3 secret keys, connection strings) back to the user unless they ask. Put them in env vars with `ezhst env set` instead.
-- `.env` files are never uploaded. Environment variables must be set with `ezhst env set` or `ezhst env import .env`.
+- Never print secrets (passwords, S3 secret keys, connection strings) back to the user unless they ask. Put them in env vars with `rever env set` instead.
+- `.env` files are never uploaded. Environment variables must be set with `rever env set` or `rever env import .env`.
 
 ## 1. Authenticate
 
-Check first: `ezhst whoami --json`. If it fails with "Not logged in":
+Check first: `rever whoami --json`. If it fails with "Not logged in":
 
-- Existing account: ask the user for email and password, then `ezhst login --email <email> --password <password> --json`
-- New account: ask for name, email and password, then `ezhst register --name <name> --email <email> --password <password> --json`. Verification is mandatory: ask the user for the 6-digit code from their inbox and run `ezhst verify <code> --json` before any other command (`ezhst resend-verification` sends a new code).
-- CI: set `EZHST_TOKEN` instead of logging in.
+- Existing account: ask the user for email and password, then `rever login --email <email> --password <password> --json`
+- New account: ask for name, email and password, then `rever register --name <name> --email <email> --password <password> --json`. Verification is mandatory: ask the user for the 6-digit code from their inbox and run `rever verify <code> --json` before any other command (`rever resend-verification` sends a new code).
+- CI: set `REVER_TOKEN` instead of logging in.
 
 ## 2. Pick or create a project
 
 A project contains up to 2 apps, and shared storage and database. Each app has its own slug and URL: `https://<app-slug>.easyhost.fun`. Existing project apps retain their URLs.
 
 ```
-ezhst projects list --json
-ezhst projects create <name> --link --json
-ezhst link --project <slug> --json
+rever projects list --json
+rever projects create <name> --link --json
+rever link --project <slug> --json
 ```
 
 ## 3. Deploy
 
 Every app builds from a Dockerfile stored on the app, not from a file in the repo. Never create, edit or upload a `Dockerfile` file in the user's project. Always write the Dockerfile straight to the app through the CLI. Run inside the app folder:
 
-1. Inspect the repo, then always fetch the current template list from the API with `ezhst build dockerfile template --json` and pick the id that matches the framework. `ezhst build dockerfile template <id> --json` returns one template with its Dockerfile. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
-2. Adapt the template to the repo, then save it to the app by piping it through stdin with a quoted heredoc (`<<'EOF'`, so the shell does not expand `$PORT` or `$(...)`). If the template fits unchanged, `ezhst build dockerfile template <id> --apply --json` saves it directly.
+1. Inspect the repo, then always fetch the current template list from the API with `rever build dockerfile template --json` and pick the id that matches the framework. `rever build dockerfile template <id> --json` returns one template with its Dockerfile. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
+2. Adapt the template to the repo, then save it to the app by piping it through stdin with a quoted heredoc (`<<'EOF'`, so the shell does not expand `$PORT` or `$(...)`). If the template fits unchanged, `rever build dockerfile template <id> --apply --json` saves it directly.
 3. The app must listen on `0.0.0.0` and `$PORT` (3000).
 4. Env vars are runtime env. If the build step needs them, use `RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; <build command>'`. Never put secrets in `ARG` or `ENV`.
 5. Keep the image under 1 GB (slim bases, multi-stage builds for compiled languages). Containers get 256 MB of memory and half a CPU. Download toolchains from fast sources (package managers, official images); a slow download is billed build time and builds stop after 20 minutes.
 6. Do not use `# syntax=` lines or images from the Reverhost registry; they are rejected.
 
 ```
-ezhst apps create <name> --project <project-slug> --json
-ezhst link --project <project-slug> --app <app-slug> --json
-ezhst env import .env --json
-ezhst build dockerfile set -f - --json <<'EOF'
+rever apps create <name> --project <project-slug> --json
+rever link --project <project-slug> --app <app-slug> --json
+rever env import .env --json
+rever build dockerfile set -f - --json <<'EOF'
 FROM node:22-alpine
 ...
 EOF
-ezhst deploy --json
+rever deploy --json
 ```
 
 Success prints `{"deploymentId", "status": "RUNNING", "url"}`. On failure read the build log and fix the cause:
 
 ```
-ezhst deployments log --json
+rever deployments log --json
 ```
 
 Common fixes:
-- Missing env var at build time: `ezhst env set KEY=VALUE`, then `ezhst redeploy`.
+- Missing env var at build time: `rever env set KEY=VALUE`, then `rever redeploy`.
 - `npm ci` says the lockfile is out of sync: delete `node_modules` and `package-lock.json`, run `npm install`, deploy again.
-- Monorepo: `ezhst build set --root-dir apps/web`.
-- Build fails: read the stored Dockerfile with `ezhst build dockerfile show --json`, fix it, send it back with `ezhst build dockerfile set -f - <<'EOF'`, then `ezhst redeploy` (rebuilds the last upload, even a failed one).
+- Monorepo: `rever build set --root-dir apps/web`.
+- Build fails: read the stored Dockerfile with `rever build dockerfile show --json`, fix it, send it back with `rever build dockerfile set -f - <<'EOF'`, then `rever redeploy` (rebuilds the last upload, even a failed one).
 - App starts but the URL fails: it is not listening on `0.0.0.0:$PORT`.
 - Daily build limit reached (10 per day on Free, 50 on Pro): wait or upgrade; do not loop deploys.
 
-After changing env vars or build settings, run `ezhst redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
+After changing env vars or build settings, run `rever redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
 
 ## Commands
 

@@ -13,7 +13,7 @@ fn env_of(app: &Value) -> Map<String, Value> {
 fn save_env(app: &Value, env: Map<String, Value>) -> Result<()> {
     let env = Value::Object(env);
     api::send(Method::PUT, &format!("/apps/{}/env", s(app, "id")), json!({ "env": env }))?;
-    ui::output(&json!({ "env": env }), || ui::success("Environment saved. Run `ezhst redeploy` to apply it."));
+    ui::output(&json!({ "env": env }), || ui::success("Environment saved. Run `rever redeploy` to apply it."));
     Ok(())
 }
 

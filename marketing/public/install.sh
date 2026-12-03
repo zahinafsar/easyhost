@@ -188,7 +188,7 @@ if [ "$os" = "linux" ]; then
   fi
 fi
 
-asset="ezhst-$os-$arch$suffix"
+asset="rever-$os-$arch$suffix"
 
 if [ "$#" -gt 0 ]; then
   base="https://github.com/$REPO/releases/download/cli-v$1"
@@ -203,17 +203,17 @@ ok "Detected $os_label $arch$suffix"
 
 tmp="$(mktemp -d)"
 
-download_with_progress "$base/$asset" "$tmp/ezhst" "Downloading $asset" || fail "download failed: $base/$asset"
-size_mb="$(awk -v s="$(wc -c <"$tmp/ezhst" | tr -d ' ')" 'BEGIN { printf "%.1f", s / 1048576 }')"
+download_with_progress "$base/$asset" "$tmp/rever" "Downloading $asset" || fail "download failed: $base/$asset"
+size_mb="$(awk -v s="$(wc -c <"$tmp/rever" | tr -d ' ')" 'BEGIN { printf "%.1f", s / 1048576 }')"
 ok "Downloaded $asset ${dim}($size_mb MB)${reset}"
 
 download "$base/checksums.txt" "$tmp/checksums.txt" || fail "download failed: $base/checksums.txt"
 expected="$(grep " $asset\$" "$tmp/checksums.txt" | cut -d ' ' -f 1)"
 [ -n "$expected" ] || fail "no checksum for $asset"
 if command -v sha256sum >/dev/null 2>&1; then
-  actual="$(sha256sum "$tmp/ezhst" | cut -d ' ' -f 1)"
+  actual="$(sha256sum "$tmp/rever" | cut -d ' ' -f 1)"
 elif command -v shasum >/dev/null 2>&1; then
-  actual="$(shasum -a 256 "$tmp/ezhst" | cut -d ' ' -f 1)"
+  actual="$(shasum -a 256 "$tmp/rever" | cut -d ' ' -f 1)"
 else
   fail "sha256sum or shasum is required"
 fi
@@ -221,14 +221,15 @@ fi
 ok "Verified checksum"
 
 mkdir -p "$INSTALL_DIR"
-chmod +x "$tmp/ezhst"
-mv "$tmp/ezhst" "$INSTALL_DIR/ezhst"
+chmod +x "$tmp/rever"
+mv "$tmp/rever" "$INSTALL_DIR/rever"
+rm -f "$INSTALL_DIR/ezhst"
 
 version=""
-if version_output="$("$INSTALL_DIR/ezhst" --version 2>/dev/null)"; then
+if version_output="$("$INSTALL_DIR/rever" --version 2>/dev/null)"; then
   version=" $version_output"
 fi
-ok "Installed ezhst$version ${dim}to $INSTALL_DIR/ezhst${reset}"
+ok "Installed rever$version ${dim}to $INSTALL_DIR/rever${reset}"
 
 path_line=""
 case ":$PATH:" in
@@ -269,5 +270,5 @@ if [ -n "$path_line" ]; then
   say "    ${cyan}$path_line${reset}"
   say ""
 fi
-say "  Next: ${cyan}ezhst skill install${reset} ${dim}or${reset} ${cyan}ezhst --help${reset}"
+say "  Next: ${cyan}rever skill install${reset} ${dim}or${reset} ${cyan}rever --help${reset}"
 say ""

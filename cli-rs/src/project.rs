@@ -50,7 +50,7 @@ pub fn link_project(slug: Option<&str>) -> Result<Value> {
     let project = match slug {
         Some(slug) => fetch_project(slug)?,
         None if ui::is_interactive() => choose_project()?,
-        None => ui::fail("Missing --project <slug>. List projects with `ezhst projects list`."),
+        None => ui::fail("Missing --project <slug>. List projects with `rever projects list`."),
     };
     write_linked_project(&LinkedProject { project_id: s(&project, "id"), slug: s(&project, "slug"), app_id: None })?;
     ui::dim("Saved project link in .reverhost.json");
@@ -65,7 +65,7 @@ pub fn resolve_project(scope: &Scope) -> Result<Value> {
         return fetch_project(&linked.project_id);
     }
     if !ui::is_interactive() {
-        ui::fail("No project linked. Pass --project <slug> or run `ezhst link --project <slug>`.");
+        ui::fail("No project linked. Pass --project <slug> or run `rever link --project <slug>`.");
     }
     link_project(None)
 }
@@ -88,7 +88,7 @@ pub fn resolve_app(scope: &Scope, create: bool) -> Result<Value> {
             .find(|item| &s(item, "id") == wanted || &s(item, "slug") == wanted || &s(item, "name") == wanted)
             .cloned();
         if app.is_none() {
-            ui::fail(&format!("App \"{wanted}\" not found in this project. List apps with `ezhst apps list`."));
+            ui::fail(&format!("App \"{wanted}\" not found in this project. List apps with `rever apps list`."));
         }
     }
     if app.is_none() && apps.len() == 1 {
@@ -109,7 +109,7 @@ pub fn resolve_app(scope: &Scope, create: bool) -> Result<Value> {
     }
     match app {
         Some(app) => Ok(app),
-        None => ui::fail("This project has no apps. Create one with `ezhst apps create <name>`."),
+        None => ui::fail("This project has no apps. Create one with `rever apps create <name>`."),
     }
 }
 

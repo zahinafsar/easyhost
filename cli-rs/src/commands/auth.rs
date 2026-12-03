@@ -35,7 +35,7 @@ fn save_session(api_url: &str, token: &str, user: &Value, message: &str) -> Resu
         ui::success(&format!("{message} {} <{}>", s(user, "name"), s(user, "email")));
         if !is_verified(user) && !ui::is_interactive() {
             ui::warn(
-                "Verify your email before using Reverhost: run `ezhst verify <code>` with the 6-digit code we emailed you.",
+                "Verify your email before using Reverhost: run `rever verify <code>` with the 6-digit code we emailed you.",
             );
         }
     });
@@ -53,7 +53,7 @@ fn ask_for_code(user: &Value) -> Result<()> {
     loop {
         let code = ui::ask_input("Verification code", None, true)?.trim().to_string();
         if code.is_empty() {
-            ui::warn("Skipped. Run `ezhst verify <code>` before using other commands.");
+            ui::warn("Skipped. Run `rever verify <code>` before using other commands.");
             return Ok(());
         }
         match api::send(Method::POST, "/auth/verify-email", json!({ "code": code })) {
@@ -113,7 +113,7 @@ pub fn whoami() -> Result<()> {
     ui::output(&json!({ "user": user, "apiUrl": api_url }), || {
         ui::info(&format!("{} <{}>", s(&user, "name"), s(&user, "email")));
         if !is_verified(&user) {
-            ui::warn("Email not verified. Run `ezhst verify <code>`.");
+            ui::warn("Email not verified. Run `rever verify <code>`.");
         }
         ui::dim(&api_url);
     });

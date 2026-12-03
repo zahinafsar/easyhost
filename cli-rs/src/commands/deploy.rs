@@ -292,7 +292,7 @@ fn follow_deployment(app_id: &str, deployment_id: &str, verbose: bool) -> Result
 fn warn_missing_env(app: &Value, cwd: &Path) {
     let empty = app["env"].as_object().map(|env| env.is_empty()).unwrap_or(true);
     if empty && cwd.join(".env").exists() {
-        ui::warn(".env files are not uploaded. Set variables with `ezhst env set KEY=VALUE` and redeploy.");
+        ui::warn(".env files are not uploaded. Set variables with `rever env set KEY=VALUE` and redeploy.");
     }
 }
 
@@ -308,7 +308,7 @@ fn finish(app: &Value, deployment_id: &str, url: &str, result: FollowResult, cwd
             warn_missing_env(app, cwd);
         }
         ui::fail(&format!(
-            "Deployment {deployment_id} failed. See the full build log with `ezhst deployments log {deployment_id}`."
+            "Deployment {deployment_id} failed. See the full build log with `rever deployments log {deployment_id}`."
         ));
     }
     ui::output(&json!({ "deploymentId": deployment_id, "status": "RUNNING", "url": url }), || {
@@ -364,7 +364,7 @@ pub fn list_deployments(scope: &Scope) -> Result<()> {
     let deployments = list(&detail, "deployments");
     ui::output(&json!({ "deployments": deployments }), || {
         if deployments.is_empty() {
-            ui::info("No deployments yet. Run `ezhst deploy`.");
+            ui::info("No deployments yet. Run `rever deploy`.");
             return;
         }
         for deployment in &deployments {
@@ -383,7 +383,7 @@ pub fn deployment_log(deployment_id: Option<String>, scope: &Scope) -> Result<()
     let detail = resolve_app_detail(scope)?;
     let latest = list(&detail, "deployments").first().map(|deployment| s(deployment, "id"));
     let Some(id) = deployment_id.or(latest) else {
-        ui::fail("No deployments yet. Run `ezhst deploy`.");
+        ui::fail("No deployments yet. Run `rever deploy`.");
     };
     let data = api::get(&format!("/apps/{}/deployments/{id}", s(&detail["app"], "id")))?;
     let deployment = &data["deployment"];

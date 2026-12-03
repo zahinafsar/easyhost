@@ -44,7 +44,7 @@ pub fn show_billing() -> Result<()> {
         if s(plan, "id") == "FREE" {
             let pro = &overview["plans"]["pro"];
             ui::info(&format!(
-                "Upgrade to Pro (${}/mo, {} projects) with `ezhst billing upgrade`.",
+                "Upgrade to Pro (${}/mo, {} projects) with `rever billing upgrade`.",
                 s(pro, "price"),
                 s(pro, "projects")
             ));

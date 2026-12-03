@@ -55,15 +55,15 @@ const faqs = [
   },
   {
     q: "Which AI coding agents can deploy to Reverhost?",
-    a: 'Any agent that can run shell commands. Run <code>ezhst skill install</code>, pick Claude Code, Codex or Cursor, then Global or Local. For any other agent, ask it to read the installed <code>SKILL.md</code> or <a href="/skill.md">https://reverhost.com/skill.md</a> before deploying. The <a href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</a> has the steps for each.',
+    a: 'Any agent that can run shell commands. Run <code>rever skill install</code>, pick Claude Code, Codex or Cursor, then Global or Local. For any other agent, ask it to read the installed <code>SKILL.md</code> or <a href="/skill.md">https://reverhost.com/skill.md</a> before deploying. The <a href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</a> has the steps for each.',
   },
   {
     q: "Do I need to connect GitHub or change my project?",
-    a: "No. <code>ezhst deploy</code> packages the project folder and uploads it, and there is no Git integration. The only thing an app needs is a Dockerfile, which you or your agent start from a template with <code>ezhst build dockerfile template</code>.",
+    a: "No. <code>rever deploy</code> packages the project folder and uploads it, and there is no Git integration. The only thing an app needs is a Dockerfile, which you or your agent start from a template with <code>rever build dockerfile template</code>.",
   },
   {
     q: "Can I use my own domain?",
-    a: 'Yes. Every app gets <code>https://&lt;app-slug&gt;.easyhost.fun</code>, and you can add <a href="/docs#domains">custom domains</a> with <code>ezhst domains add</code>. HTTPS certificates are issued automatically once DNS is verified.',
+    a: 'Yes. Every app gets <code>https://&lt;app-slug&gt;.easyhost.fun</code>, and you can add <a href="/docs#domains">custom domains</a> with <code>rever domains add</code>. HTTPS certificates are issued automatically once DNS is verified.',
   },
   {
     q: "How is Reverhost different from Vercel?",
@@ -93,7 +93,6 @@ const jsonLd = JSON.stringify({
       url: "https://reverhost.com/",
       logo: "https://reverhost.com/icon-512.png",
       email: "hello@reverhost.com",
-      sameAs: ["https://www.npmjs.com/package/ezhst"],
     },
     {
       "@type": "WebSite",
@@ -107,7 +106,7 @@ const jsonLd = JSON.stringify({
       "@id": "https://reverhost.com/#software",
       name: "Reverhost",
       url: "https://reverhost.com/",
-      description: "Free hosting for apps in any language, built from a Dockerfile, with managed Postgres, S3 compatible storage and custom domains, operated through the ezhst CLI by AI coding agents.",
+      description: "Free hosting for apps in any language, built from a Dockerfile, with managed Postgres, S3 compatible storage and custom domains, operated through the rever CLI by AI coding agents.",
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Web, macOS, Linux, Windows",
       offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
@@ -129,11 +128,11 @@ const jsonLd = JSON.stringify({
 const sessionSteps = [
   { kind: "prompt" as const, text: "deploy this to Reverhost" },
   { kind: "say" as const, text: "I'll deploy it with the Reverhost CLI. Checking the login first." },
-  { kind: "tool" as const, text: "ezhst whoami --json", output: ["Logged in as ada@example.com"] },
-  { kind: "tool" as const, text: "ezhst projects create my-app --json", output: ["Created project my-app"] },
-  { kind: "tool" as const, text: "ezhst db create main --json", output: ["Postgres database main is ready"] },
-  { kind: "tool" as const, text: "ezhst env set DATABASE_URL=postgres://...", output: ["Saved DATABASE_URL"] },
-  { kind: "tool" as const, text: "ezhst deploy --json", output: ["Uploaded, built, started"], running: "Deploying" },
+  { kind: "tool" as const, text: "rever whoami --json", output: ["Logged in as ada@example.com"] },
+  { kind: "tool" as const, text: "rever projects create my-app --json", output: ["Created project my-app"] },
+  { kind: "tool" as const, text: "rever db create main --json", output: ["Postgres database main is ready"] },
+  { kind: "tool" as const, text: "rever env set DATABASE_URL=postgres://...", output: ["Saved DATABASE_URL"] },
+  { kind: "tool" as const, text: "rever deploy --json", output: ["Uploaded, built, started"], running: "Deploying" },
   { kind: "done" as const, text: "Deployed. Your app is live at <strong>https://my-app.easyhost.fun</strong>" },
 ];
 
@@ -227,7 +226,7 @@ if (!goTemplate) {
               <Stack gap="lg">
                 <Stack gap="xs">
                   <Text size="xs" tone="muted" uppercase weight="medium">In your project</Text>
-                  <CopyLine command="ezhst skill install" />
+                  <CopyLine command="rever skill install" />
                 </Stack>
                 <Stack gap="xs">
                   <Text size="xs" tone="muted" uppercase weight="medium">Then tell your agent</Text>
@@ -246,7 +245,7 @@ if (!goTemplate) {
         <Stack gap="md">
           <Heading level={2}>Give your agent the <Accent>manual</Accent>.</Heading>
           <Text size="md" tone="muted">
-            The Reverhost skill teaches your agent every <InlineCode>ezhst</InlineCode> command, when to use <InlineCode>--json</InlineCode>, and how to recover from a failed build. Install it once, then just ask.
+            The Reverhost skill teaches your agent every <InlineCode>rever</InlineCode> command, when to use <InlineCode>--json</InlineCode>, and how to recover from a failed build. Install it once, then just ask.
           </Text>
           <Text size="sm" tone="muted">
             Pick Claude Code, Codex or Cursor, then Global for all projects or Local for this project. Add <InlineCode>--agent</InlineCode> and <InlineCode>--global</InlineCode> or <InlineCode>--local</InlineCode> to skip the prompts. If your agent does not discover the skill, ask it to read <Link href="/skill.md">/skill.md</Link>.
@@ -273,13 +272,13 @@ if (!goTemplate) {
           <Stack gap="xl">
             <NumberedList>
               <NumberedItem title="Pick a template">
-                <Text size="sm" tone="muted"><InlineCode>ezhst build dockerfile template go --apply</InlineCode></Text>
+                <Text size="sm" tone="muted"><InlineCode>rever build dockerfile template go --apply</InlineCode></Text>
               </NumberedItem>
               <NumberedItem title="Make it yours">
                 <Text size="sm" tone="muted">Change the base image, build and start command. Listen on <InlineCode>0.0.0.0:$PORT</InlineCode>.</Text>
               </NumberedItem>
               <NumberedItem title="Deploy">
-                <Text size="sm" tone="muted"><InlineCode>ezhst deploy</InlineCode> uploads the folder, builds the image and runs it.</Text>
+                <Text size="sm" tone="muted"><InlineCode>rever deploy</InlineCode> uploads the folder, builds the image and runs it.</Text>
               </NumberedItem>
             </NumberedList>
             <Text size="sm" tone="muted">
@@ -303,32 +302,32 @@ if (!goTemplate) {
           <FeatureCard title="Deploy anything" text="Package the folder, upload, build your Dockerfile and go live on its own subdomain." span={2}>
             <Box slot="visual" maxWidth="520px" style="width:100%">
               <Terminal
-                title="ezhst deploy"
+                title="rever deploy"
                 tone="light"
                 lines={[
-                  { prompt: "$", text: "ezhst deploy", tone: "cmd" },
+                  { prompt: "$", text: "rever deploy", tone: "cmd" },
                   { prompt: "", text: "Uploading source", tone: "muted" },
                   { prompt: "", text: "Building image", tone: "muted" },
                   { prompt: "", text: "done  Uploaded, built, started", tone: "ok" },
                 ]}
               />
             </Box>
-            <InlineCode>ezhst deploy</InlineCode>
+            <InlineCode>rever deploy</InlineCode>
           </FeatureCard>
           <FeatureCard title="Create an account" text="Register, verify with the 6-digit code from your inbox and log in, all without a browser." icon="user-plus">
-            <InlineCode>ezhst register --name --email --password</InlineCode>
+            <InlineCode>rever register --name --email --password</InlineCode>
           </FeatureCard>
           <FeatureCard title="Environment variables" text="Set, unset or import a whole .env file. Applied on the next deploy." icon="braces">
-            <InlineCode>ezhst env set KEY=VALUE</InlineCode>
+            <InlineCode>rever env set KEY=VALUE</InlineCode>
           </FeatureCard>
           <FeatureCard title="Dockerfile" text="Start from a language template or upload your own. Stored on the app and used for every deploy." icon="settings">
-            <InlineCode>ezhst build dockerfile template rust --apply</InlineCode>
+            <InlineCode>rever build dockerfile template rust --apply</InlineCode>
           </FeatureCard>
           <FeatureCard title="Logs and build logs" text="Read runtime logs and the full build log, so the agent can fix what broke." icon="terminal">
-            <InlineCode>ezhst deployments log</InlineCode>
+            <InlineCode>rever deployments log</InlineCode>
           </FeatureCard>
           <FeatureCard title="S3 storage" text="An S3 compatible bucket with public file URLs and its own keys." icon="hard-drive">
-            <InlineCode>ezhst storage create uploads</InlineCode>
+            <InlineCode>rever storage create uploads</InlineCode>
           </FeatureCard>
           <FeatureCard title="Custom domains" text="Add a hostname, get the DNS record to set, verify and get HTTPS." span={2}>
             <Stack slot="visual" gap="xs" maxWidth="420px" style="width:100%">
@@ -351,13 +350,13 @@ if (!goTemplate) {
                 </Stack>
               </Card>
             </Stack>
-            <InlineCode>ezhst domains add shop.example.com</InlineCode>
+            <InlineCode>rever domains add shop.example.com</InlineCode>
           </FeatureCard>
           <FeatureCard title="Postgres" text="A managed database with a connection string and a shadow DB for Prisma." icon="database">
-            <InlineCode>ezhst db query "select 1"</InlineCode>
+            <InlineCode>rever db query "select 1"</InlineCode>
           </FeatureCard>
           <FeatureCard title="Team members" text="Invite people to a project by email. Members manage everything in it." icon="users" span={2}>
-            <InlineCode>ezhst members invite you@team.com</InlineCode>
+            <InlineCode>rever members invite you@team.com</InlineCode>
           </FeatureCard>
         </Grid>
       </Stack>
@@ -377,7 +376,7 @@ if (!goTemplate) {
           <Stack gap="xl">
             <NumberedList>
               <NumberedItem title="Install the skill">
-                <Text size="sm" tone="muted">Run <InlineCode>ezhst skill install</InlineCode>, pick your agent, then Global or Local.</Text>
+                <Text size="sm" tone="muted">Run <InlineCode>rever skill install</InlineCode>, pick your agent, then Global or Local.</Text>
               </NumberedItem>
               <NumberedItem title="Ask your agent">
                 <Text size="sm" tone="muted">"Deploy this to Reverhost." It signs you up if needed, creates a project and sets the env vars your app uses.</Text>

@@ -21,7 +21,7 @@ fn find_bucket(scope: &Scope) -> Result<Found> {
     let project_id = s(&project, "id");
     let data = api::get_in("/storage/buckets", &project_id)?;
     let Some(bucket) = list(&data, "buckets").first().cloned() else {
-        ui::fail("This project has no storage yet. Create it with `ezhst storage create <name>`.");
+        ui::fail("This project has no storage yet. Create it with `rever storage create <name>`.");
     };
     Ok(Found { project_id, bucket, used_bytes: data["usedBytes"].clone(), limit_bytes: data["limitBytes"].clone() })
 }

@@ -12,7 +12,7 @@ use error::Result;
 use project::Scope;
 
 #[derive(Parser)]
-#[command(name = "ezhst", version, about = "Reverhost from the terminal: deploy apps and manage storage and databases")]
+#[command(name = "rever", version, about = "Reverhost from the terminal: deploy apps and manage storage and databases")]
 struct Cli {
     #[arg(long, global = true, help = "Print machine-readable JSON")]
     json: bool,

@@ -44,7 +44,7 @@ const createLogger = (deploymentId: string) => {
 
 const isBuildLine = (line: string) => /^#\d+ /.test(line);
 
-export const MISSING_DOCKERFILE_ERROR = "This app has no Dockerfile. Set one in the Build tab or run `ezhst build dockerfile set -f Dockerfile`.";
+export const MISSING_DOCKERFILE_ERROR = "This app has no Dockerfile. Set one in the Build tab or run `rever build dockerfile set -f Dockerfile`.";
 
 export const runDeployment = async (deploymentId: string) => {
   const deployment = await prisma.deployment.findUnique({
