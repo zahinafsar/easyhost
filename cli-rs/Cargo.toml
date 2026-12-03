@@ -1,0 +1,28 @@
+[package]
+name = "ezhst"
+version = "1.5.0"
+edition = "2024"
+description = "Reverhost CLI: deploy apps in any language with storage and databases"
+publish = false
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+console = "0.16.6"
+dialoguer = "0.12.0"
+dirs = "7.0.0"
+flate2 = "1.1.11"
+indicatif = "0.18.6"
+percent-encoding = "2.3.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "multipart", "rustls-no-provider", "http2"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+tar = "0.4.46"
+url = "2.5.9"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
