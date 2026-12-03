@@ -75,7 +75,7 @@ const SidebarBody = ({
     <Stack gap={6} className="h-full">
       <Stack direction="row" align="center" justify="between" gap={2} className="px-1.5 pt-1">
         <Link to="/apps" variant="plain" aria-label="Reverhost home" onClick={onNavigate}>
-          <Logo beta />
+          <Logo />
         </Link>
       </Stack>
       <Stack as="nav" gap={1} aria-label="Main">

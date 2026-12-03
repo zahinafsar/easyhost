@@ -48,10 +48,10 @@ const toc = [
   { href: "#limits", label: "Limits" },
 ];
 
-const humanDeployCode = `npx ezhst register
-npx ezhst verify <code>
-npx ezhst link
-npx ezhst deploy`;
+const humanDeployCode = `ezhst register
+ezhst verify <code>
+ezhst link
+ezhst deploy`;
 
 const projectsCode = `ezhst projects create my-project
 ezhst projects list
@@ -168,8 +168,8 @@ const limits = readLimits();
       <Stack gap="md" align="center">
         <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>Reverhost docs: the <Accent>ezhst CLI</Accent></Heading>
         <Text size="lg" tone="muted" align="center" maxWidth="680px" balance reveal={1}>Everything on Reverhost runs through the <InlineCode>ezhst</InlineCode> CLI, which is built to be driven by coding agents. This page covers every command.</Text>
-        <Box maxWidth="460px" reveal={2}>
-          <CopyLine command="npx ezhst skill install" />
+        <Box maxWidth="600px" reveal={2}>
+          <CopyLine install />
         </Box>
         <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
           <Badge tone="white" icon="braces">--json on every command</Badge>
@@ -192,7 +192,7 @@ const limits = readLimits();
               <IconTile icon="bot" tone="green" size="sm" />
               <Heading level={3} size="sm">For agents</Heading>
               <Text size="sm" tone="muted">Run the installer and choose Global for all projects or Local for the current project, then ask your agent to deploy.</Text>
-              <CodeBlock code="npx ezhst skill install" />
+              <CodeBlock code="ezhst skill install" install />
               <Text size="sm" tone="muted">Then tell it: <InlineCode>Deploy this to Reverhost</InlineCode>. The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> walks through it for each agent. The agent creates an account if you do not have one, creates and links a project, sets environment variables and deploys.</Text>
             </Stack>
           </Card>
@@ -200,11 +200,9 @@ const limits = readLimits();
             <Stack gap="sm">
               <IconTile icon="terminal" tone="dark" size="sm" />
               <Heading level={3} size="sm">For humans</Heading>
-              <Text size="sm" tone="muted">Install the CLI globally or run it with <InlineCode>npx</InlineCode>.</Text>
-              <CodeBlock code="npm i -g ezhst" />
-              <Text size="sm" tone="muted">Create an account (or log in), link your app folder, set a Dockerfile and deploy.</Text>
-              <CodeBlock code={humanDeployCode} />
-              <Text size="sm" tone="muted">Already have an account? Use <InlineCode>npx ezhst login</InlineCode> instead of <InlineCode>register</InlineCode>. You can also sign up in the <Link href="https://app.reverhost.com/register">dashboard</Link>.</Text>
+              <Text size="sm" tone="muted">Install the CLI with npm (needs Node.js), or the standalone binary for macOS, Linux or Windows (no Node.js needed). Then create an account (or log in), link your app folder, set a Dockerfile and deploy.</Text>
+              <CodeBlock code={humanDeployCode} install />
+              <Text size="sm" tone="muted">Already have an account? Use <InlineCode>ezhst login</InlineCode> instead of <InlineCode>register</InlineCode>. You can also sign up in the <Link href="https://app.reverhost.com/register">dashboard</Link>.</Text>
             </Stack>
           </Card>
         </Grid>
@@ -239,7 +237,7 @@ const limits = readLimits();
         </CommandList>
         <Text tone="muted">Verification is mandatory. Until you run <InlineCode>ezhst verify</InlineCode> with the code from your inbox, other commands are rejected. In the dashboard, the same code is entered on the screen shown after sign up.</Text>
         <Text tone="muted"><InlineCode>login</InlineCode> and <InlineCode>register</InlineCode> save your token in <InlineCode>~/.reverhost/config.json</InlineCode>. In CI or agent sandboxes, provide the token with the <InlineCode>EZHST_TOKEN</InlineCode> environment variable instead.</Text>
-        <CodeBlock code={"EZHST_TOKEN=<token> npx ezhst deploy --json"} />
+        <CodeBlock code={"EZHST_TOKEN=<token> ezhst deploy --json"} />
         <Heading level={3} size="sm">Output and prompts</Heading>
         <List gap="sm">
           <ListItem icon="braces" tone="green">Every command accepts <InlineCode>--json</InlineCode> for machine readable output. Agents should always use it.</ListItem>
@@ -432,13 +430,13 @@ const limits = readLimits();
         <Heading level={2} size="lg">Limits</Heading>
         <Text tone="muted">Reverhost hosting is free within these limits. Pro costs $10 a month for 10 projects, and a bigger database and bucket. AI tokens are bought separately; see <Link href="/pricing">pricing</Link>. Run <InlineCode>ezhst billing</InlineCode> to see your plan and usage, and <InlineCode>ezhst billing upgrade</InlineCode> for a Pro checkout link. Apps in any language are supported, including Next.js and HTTP APIs. The <Link href="/free-nextjs-hosting">free Next.js hosting</Link> page explains what each limit means in practice.</Text>
         <Table columns={["Resource", "Limit"]}>
-          <Row><Cell head>Projects</Cell><Cell>3 (10 on Pro)</Cell></Row>
-          <Row><Cell head>Apps</Cell><Cell>2 per project</Cell></Row>
-          <Row><Cell head>Storage</Cell><Cell>1 bucket per project, 256 MB (512 MB on Pro)</Cell></Row>
-          <Row><Cell head>Database</Cell><Cell>1 Postgres database per project, 128 MB (256 MB on Pro)</Cell></Row>
-          <Row><Cell head>Team members</Cell><Cell>10 per project, including pending invites</Cell></Row>
+          <Row><Cell head>Projects</Cell><Cell>{limits.projects} ({limits.proProjects} on Pro)</Cell></Row>
+          <Row><Cell head>Apps</Cell><Cell>{limits.apps} per project</Cell></Row>
+          <Row><Cell head>Storage</Cell><Cell>1 bucket per project, {limits.storageMb} MB ({limits.proStorageMb} MB on Pro)</Cell></Row>
+          <Row><Cell head>Database</Cell><Cell>1 Postgres database per project, {limits.dbMb} MB ({limits.proDbMb} MB on Pro)</Cell></Row>
+          <Row><Cell head>Team members</Cell><Cell>{limits.projectMembers} per project, including pending invites</Cell></Row>
           <Row><Cell head>AI Builder prompts</Cell><Cell>30 per day, per project</Cell></Row>
-          <Row><Cell head>Builds per day</Cell><Cell>10 (50 on Pro), per account owner</Cell></Row>
+          <Row><Cell head>Builds per day</Cell><Cell>{limits.buildsPerDay} ({limits.proBuildsPerDay} on Pro), per account owner</Cell></Row>
           <Row><Cell head>Concurrent builds</Cell><Cell>1 per app</Cell></Row>
           <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
           <Row><Cell head>Idle apps</Cell><Cell>Sleep after {limits.sleepLabel} without traffic and wake on the next request, which shows a short loading page (always on with Pro)</Cell></Row>

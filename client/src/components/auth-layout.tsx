@@ -21,7 +21,7 @@ export const AuthScreen = ({ children }: { children: React.ReactNode }) => {
         />
         <Box className="relative">
           <Link to="/" variant="plain" aria-label="Reverhost home">
-            <Logo beta />
+            <Logo />
           </Link>
         </Box>
         <Box className="relative mx-auto my-auto w-full max-w-sm py-10">{children}</Box>

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import { readFileSync } from "node:fs";
 import { forgotPassword, login, logout, register, resendVerification, verify, whoami } from "./commands/auth.js";
 import { createApp, deleteApp, listApps, renameApp, transferApp } from "./commands/apps.js";
 import { createProject, deleteProject, link, listProjects, logs, projectInfo, renameProject, start, stop } from "./commands/projects.js";
@@ -23,18 +22,15 @@ import { acceptInvite, inviteMember, leaveProject, listMembers, removeMember, re
 import { installSkill } from "./commands/skill.js";
 import { billingPortal, buyTokens, cancelBilling, resumeBilling, showBilling, upgradeBilling } from "./commands/billing.js";
 import { fail, setJsonMode } from "./lib/ui.js";
+import { VERSION } from "./embedded.js";
 
-const packageMetadata: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-if (!packageMetadata || typeof packageMetadata !== "object" || !("version" in packageMetadata) || typeof packageMetadata.version !== "string") {
-  throw new Error("CLI package version is missing or malformed");
-}
 
 const program = new Command();
 
 program
   .name("ezhst")
   .description("Reverhost from the terminal: deploy apps and manage storage and databases")
-  .version(packageMetadata.version)
+  .version(VERSION)
   .option("--json", "Print machine-readable JSON")
   .hook("preAction", (_command, action) => {
     setJsonMode(!!action.optsWithGlobals().json);

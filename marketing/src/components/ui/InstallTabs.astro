@@ -1,0 +1,26 @@
+---
+import Icon from "./Icon.astro";
+import { DEFAULT_INSTALL_METHOD, INSTALL_METHODS } from "../../lib/install.mjs";
+
+interface Props {
+  variant?: "inline" | "segmented";
+  class?: string;
+}
+
+const { variant = "inline", class: className } = Astro.props;
+let iconSize = 13;
+if (variant === "segmented") {
+  iconSize = 15;
+}
+---
+
+<div class:list={["cli-tabs-list", `cli-tabs-list-${variant}`, className]} role="tablist" aria-label="Install method">
+  {
+    INSTALL_METHODS.map((method) => (
+      <button type="button" role="tab" class="cli-tab" data-method={method.id} aria-selected={String(method.id === DEFAULT_INSTALL_METHOD)}>
+        <Icon name={method.icon} size={iconSize} />
+        {method.label}
+      </button>
+    ))
+  }
+</div>

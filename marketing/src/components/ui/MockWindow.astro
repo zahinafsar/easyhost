@@ -1,19 +1,46 @@
 ---
+import Icon from "./Icon.astro";
+import { DEFAULT_INSTALL_METHOD } from "../../lib/install.mjs";
+
 interface Props {
   title?: string;
   tone?: "light" | "dark" | "frosted";
   padding?: "none" | "sm" | "md";
+  os?: boolean;
   class?: string;
 }
 
-const { title, tone = "light", padding = "md", class: className } = Astro.props;
+const { title, tone = "light", padding = "md", os = false, class: className } = Astro.props;
+let osAttribute: string | undefined;
+if (os) {
+  osAttribute = DEFAULT_INSTALL_METHOD;
+}
 ---
 
-<figure class:list={["mock", `mock-${tone}`, `mock-pad-${padding}`, className]}>
+<figure class:list={["mock", `mock-${tone}`, `mock-pad-${padding}`, className]} data-os={osAttribute}>
   <div class="mock-bar">
     <span class="mock-dots" aria-hidden="true"><i /><i /><i /></span>
+    {os && <span class="mock-app-icon" aria-hidden="true"><Icon name="terminal" size={11} stroke={2.25} /></span>}
     {title && <span class="mock-title">{title}</span>}
     <span class="mock-actions"><slot name="actions" /></span>
+    {
+      os && (
+        <span class="mock-controls mock-controls-windows" aria-hidden="true">
+          <span><Icon name="minus" size={13} stroke={1} /></span>
+          <span><Icon name="square" size={11} stroke={1.25} /></span>
+          <span><Icon name="x" size={13} stroke={1} /></span>
+        </span>
+      )
+    }
+    {
+      os && (
+        <span class="mock-controls mock-controls-linux" aria-hidden="true">
+          <span><Icon name="minus" size={12} stroke={2} /></span>
+          <span><Icon name="square" size={11} stroke={2} /></span>
+          <span><Icon name="x" size={12} stroke={2} /></span>
+        </span>
+      )
+    }
   </div>
   <div class="mock-body">
     <slot />

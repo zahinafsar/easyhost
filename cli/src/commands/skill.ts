@@ -1,11 +1,9 @@
 import { select } from "@inquirer/prompts";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { fail, log, output, required } from "../lib/ui.js";
-
-const SKILL_SOURCE = fileURLToPath(new URL("../../skill/SKILL.md", import.meta.url));
+import { SKILL } from "../embedded.js";
 
 const AGENTS: Record<string, { name: string; folder: string }> = {
   claude: { name: "Claude Code", folder: ".claude" },
@@ -53,7 +51,7 @@ export const installSkill = async (options: { agent?: string; global?: boolean; 
   const directory = path.join(base, agent.folder, "skills", "reverhost");
   const target = path.join(directory, "SKILL.md");
   mkdirSync(directory, { recursive: true });
-  copyFileSync(SKILL_SOURCE, target);
+  writeFileSync(target, SKILL);
   output({ agent: agentKey, scope, path: target }, () => {
     log.success(`Installed the Reverhost skill for ${agent.name} at ${target}`);
     log.info('Ask your agent: "Deploy this app to Reverhost."');

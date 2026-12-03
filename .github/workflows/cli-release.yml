@@ -1,0 +1,74 @@
+name: CLI release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "cli/**"
+      - ".github/workflows/cli-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cli-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check for a new version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "cli-v$VERSION" >/dev/null 2>&1; then
+            echo "github=false" >> "$GITHUB_OUTPUT"
+            echo "Release cli-v$VERSION already exists"
+          else
+            echo "github=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$(npm view "ezhst@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "npm=false" >> "$GITHUB_OUTPUT"
+            echo "ezhst@$VERSION is already on npm"
+          else
+            echo "npm=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.github == 'true' || steps.version.outputs.npm == 'true'
+      - run: npm ci
+        if: steps.version.outputs.github == 'true' || steps.version.outputs.npm == 'true'
+      - run: npm run typecheck
+        if: steps.version.outputs.github == 'true' || steps.version.outputs.npm == 'true'
+      - run: npm run build:bin
+        if: steps.version.outputs.github == 'true'
+      - name: Publish GitHub release
+        if: steps.version.outputs.github == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "cli-v$VERSION" bin/* --target "$GITHUB_SHA" --title "ezhst $VERSION" --generate-notes --latest
+      - name: Publish to npm
+        if: steps.version.outputs.npm == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "NPM_TOKEN secret is not set"
+            exit 1
+          fi
+          npm run build
+          npm publish

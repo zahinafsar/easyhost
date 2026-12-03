@@ -1464,6 +1464,275 @@ label.text {
   color: #ffffff;
 }
 
+.cli-tabs {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cli-tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cli-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cli-tab .icon {
+  flex: none;
+}
+
+.cli-tab:hover {
+  color: var(--ink);
+}
+
+.cli-tab .icon-logo-npm {
+  color: #cb3837;
+}
+
+.cli-tab .icon-logo-apple {
+  color: #000000;
+}
+
+.cli-tab .icon-logo-linux {
+  color: #e5a50a;
+}
+
+.cli-tab .icon-logo-windows {
+  color: #0078d4;
+}
+
+.cli-tabs-dark .cli-tab .icon-logo-apple {
+  color: #ffffff;
+}
+
+.cli-tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+}
+
+.cli-tabs-list-segmented {
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.cli-tabs-list-segmented .cli-tab {
+  gap: 7px;
+  padding: 6px 12px;
+  border-color: transparent;
+  border-radius: 7px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cli-tabs-list-segmented .cli-tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.install-switch {
+  position: relative;
+  margin: 0 auto 20px;
+}
+
+.cli-tabs-dark .cli-tab {
+  border-color: var(--dark-line);
+  color: var(--dark-muted);
+}
+
+.cli-tabs-dark .cli-tab:hover,
+.cli-tabs-dark .cli-tab[aria-selected="true"] {
+  color: #ffffff;
+}
+
+.cli-tabs-dark .cli-tab[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cli-tabs-panel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-method-panel][hidden] {
+  display: none !important;
+}
+
+.copy-line.copy-line-install {
+  width: min(100%, 600px);
+  padding: 0 6px 0 0;
+}
+
+.copy-line-install .cli-menu {
+  align-self: stretch;
+}
+
+.copy-line-install .cli-menu-trigger {
+  height: 100%;
+  padding: 0 12px 0 18px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  background: transparent;
+}
+
+.copy-line-install .cli-menu-trigger:hover .cli-menu-chevron {
+  color: var(--ink);
+}
+
+.copy-line-install .copy-line-text {
+  flex: 1;
+  scrollbar-width: none;
+}
+
+.copy-line-install .copy-line-text::-webkit-scrollbar {
+  display: none;
+}
+
+.copy-line-install .copy {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.cli-menu {
+  position: relative;
+  flex: none;
+}
+
+.cli-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cli-menu-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.cli-menu-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cli-menu-chevron {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.cli-menu[open] .cli-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.cli-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.cli-menu-option {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-color: transparent;
+  border-radius: 7px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.cli-menu-option:hover,
+.cli-menu-option[aria-selected="true"] {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.footer-bottom .cli-menu-list {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.copy-line-dark .cli-menu-trigger {
+  border-color: var(--dark-line);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.copy-line-dark.copy-line-install .cli-menu-trigger {
+  background: transparent;
+}
+
+.copy-line-dark.copy-line-install .cli-menu-trigger:hover .cli-menu-chevron {
+  color: #ffffff;
+}
+
+.copy-line-dark .cli-menu-chevron {
+  color: var(--dark-muted);
+}
+
+.copy-line-dark .cli-menu-list {
+  border-color: var(--dark-line);
+  background: var(--dark-2);
+}
+
+.copy-line-dark .cli-menu-option {
+  color: var(--dark-muted);
+}
+
+.copy-line-dark .cli-menu-option:hover,
+.copy-line-dark .cli-menu-option[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.copy-line-dark .icon-logo-apple {
+  color: #ffffff;
+}
+
 .copy-line {
   display: flex;
   align-items: center;
@@ -2485,6 +2754,127 @@ a.logo-strip-item:hover img {
   justify-content: flex-end;
 }
 
+.mock-controls {
+  display: none;
+  align-items: center;
+}
+
+.mock[data-os] {
+  transition: border-radius 0.2s ease;
+}
+
+.mock[data-os] .mock-dots i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.mock[data-os] .mock-dots i:nth-child(2) {
+  background: #febc2e;
+}
+
+.mock[data-os] .mock-dots i:nth-child(3) {
+  background: #28c840;
+}
+
+.mock[data-os="windows"] {
+  border-radius: 8px;
+}
+
+.mock[data-os="linux"] {
+  border-radius: 10px;
+}
+
+.mock[data-os="windows"] .mock-dots,
+.mock[data-os="linux"] .mock-dots,
+.mock[data-os="windows"] .mock-actions,
+.mock[data-os="linux"] .mock-actions {
+  display: none;
+}
+
+.mock-app-icon {
+  display: none;
+}
+
+.mock[data-os="windows"] .mock-app-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--ink-2);
+  color: #ffffff;
+}
+
+.mock[data-os="windows"] .mock-bar {
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  background: #f3f3f3;
+}
+
+.mock[data-os="windows"] .mock-title {
+  text-align: left;
+  font-family: var(--font);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.mock[data-os="windows"] .mock-controls-windows {
+  display: inline-flex;
+  align-self: stretch;
+}
+
+.mock-controls-windows > span {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 44px;
+  color: var(--ink-2);
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.mock-controls-windows > span:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.mock-controls-windows > span:last-child:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+.mock[data-os="linux"] .mock-bar {
+  min-height: 44px;
+  padding: 0 10px 0 14px;
+  background: var(--surface-3);
+}
+
+.mock[data-os="linux"] .mock-title {
+  padding-left: 88px;
+  font-family: var(--font);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.mock[data-os="linux"] .mock-controls-linux {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.mock-controls-linux > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  color: var(--ink-2);
+}
+
+.mock-controls-linux > span:last-child {
+  background: #e95420;
+  color: #ffffff;
+}
+
 .mock-body {
   position: relative;
   min-width: 0;
@@ -2852,19 +3242,6 @@ a.logo-strip-item:hover img {
 .logo img {
   width: 18px;
   height: 24px;
-}
-
-.logo .beta {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: var(--radius-full);
-  background: var(--green-soft);
-  color: var(--green-ink);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
 }
 
 .logo-docs {

@@ -44,12 +44,12 @@ const toc = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const deployCode = `npx ezhst register
-npx ezhst verify <code>
-npx ezhst link
-npx ezhst apps create web
-npx ezhst build dockerfile template nextjs --apply
-npx ezhst deploy`;
+const deployCode = `ezhst register
+ezhst verify <code>
+ezhst link
+ezhst apps create web
+ezhst build dockerfile template nextjs --apply
+ezhst deploy`;
 
 const nextTemplate = readTemplates().find((template) => template.id === "nextjs");
 if (!nextTemplate) {
@@ -231,8 +231,8 @@ const dockerfileCode = nextTemplate.content.trim();
       <Stack gap="md">
         <Heading level={2} size="lg">Deploy in a few commands</Heading>
         <Text tone="muted">Run these inside your Next.js project folder, using the 6-digit code emailed to you after <InlineCode>register</InlineCode>. The CLI saves the Next.js template to the app and uploads your source, then Reverhost builds the image and starts it.</Text>
-        <CodeBlock code={deployCode} />
-        <Text tone="muted">Or let a coding agent do it. Run <InlineCode>npx ezhst skill install</InlineCode>, choose Global or Local, and tell Claude Code, Cursor or Codex to "deploy this to Reverhost". The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how to load the instructions and deploy.</Text>
+        <CodeBlock code={deployCode} install />
+        <Text tone="muted">Or let a coding agent do it. Run <InlineCode>ezhst skill install</InlineCode>, choose Global or Local, and tell Claude Code, Cursor or Codex to "deploy this to Reverhost". The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how to load the instructions and deploy.</Text>
         <Text tone="muted">Your <InlineCode>.env</InlineCode> files are never uploaded. Import them once with <InlineCode>ezhst env import .env</InlineCode>.</Text>
       </Stack>
     </Box>

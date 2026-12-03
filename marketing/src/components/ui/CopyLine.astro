@@ -1,21 +1,81 @@
 ---
 import Icon from "./Icon.astro";
+import { DEFAULT_INSTALL_METHOD, INSTALL_METHODS, installLines, usesCli } from "../../lib/install.mjs";
 
 interface Props {
-  command: string;
+  command?: string;
+  install?: boolean;
   prompt?: string;
   copyLabel?: string;
   tone?: "light" | "dark";
   class?: string;
 }
 
-const { command, prompt = "$", copyLabel = "Copy command", tone = "light", class: className } = Astro.props;
+const { command = "", install = false, prompt = "$", copyLabel = "Copy command", tone = "light", class: className } = Astro.props;
+const synced = !install && usesCli(command);
+const panels = INSTALL_METHODS.map((method) => {
+  return { id: method.id, lines: installLines(command, method.id) };
+});
 ---
 
-<div class:list={["copy-line", `copy-line-${tone}`, className]}>
-  <code class="copy-line-text">{prompt && <span class="copy-line-prompt">{prompt}</span>}{command}</code>
-  <button class="copy" type="button" data-copy={command} aria-label={copyLabel}>
-    <Icon name="copy" size={15} class="icon-copy" />
-    <Icon name="check" size={15} class="icon-done" />
-  </button>
-</div>
+{
+  install ? (
+    <div class:list={["copy-line", "copy-line-install", `copy-line-${tone}`, className]}>
+      <details class="cli-menu" data-cli-menu>
+        <summary class="cli-menu-trigger" aria-label="Install method">
+          {INSTALL_METHODS.map((method) => (
+            <span class="cli-menu-current" data-method-panel={method.id} hidden={method.id !== DEFAULT_INSTALL_METHOD}>
+              <Icon name={method.icon} size={14} />
+              {method.label}
+            </span>
+          ))}
+          <Icon name="chevron-down" size={14} class="cli-menu-chevron" />
+        </summary>
+        <div class="cli-menu-list" role="listbox" aria-label="Install method">
+          {INSTALL_METHODS.map((method) => (
+            <button type="button" role="option" class="cli-tab cli-menu-option" data-method={method.id} aria-selected={String(method.id === DEFAULT_INSTALL_METHOD)}>
+              <Icon name={method.icon} size={14} />
+              {method.label}
+            </button>
+          ))}
+        </div>
+      </details>
+      {INSTALL_METHODS.map((method) => (
+        <code class="copy-line-text" data-method-panel={method.id} hidden={method.id !== DEFAULT_INSTALL_METHOD}>
+          {prompt && <span class="copy-line-prompt">{prompt}</span>}
+          {method.install}
+        </code>
+      ))}
+      {INSTALL_METHODS.map((method) => (
+        <button class="copy" type="button" data-copy={method.install} data-method-panel={method.id} hidden={method.id !== DEFAULT_INSTALL_METHOD} aria-label={copyLabel}>
+          <Icon name="copy" size={15} class="icon-copy" />
+          <Icon name="check" size={15} class="icon-done" />
+        </button>
+      ))}
+    </div>
+  ) : synced ? (
+    <div class:list={["cli-tabs", tone === "dark" && "cli-tabs-dark", className]} data-cli-tabs>
+      {panels.map((panel) => (
+        <div class="cli-tabs-panel" data-method-panel={panel.id} hidden={panel.id !== DEFAULT_INSTALL_METHOD}>
+          {panel.lines.map((line) => (
+            <div class:list={["copy-line", `copy-line-${tone}`]}>
+              <code class="copy-line-text">{prompt && <span class="copy-line-prompt">{prompt}</span>}{line}</code>
+              <button class="copy" type="button" data-copy={line} aria-label={copyLabel}>
+                <Icon name="copy" size={15} class="icon-copy" />
+                <Icon name="check" size={15} class="icon-done" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div class:list={["copy-line", `copy-line-${tone}`, className]}>
+      <code class="copy-line-text">{prompt && <span class="copy-line-prompt">{prompt}</span>}{command}</code>
+      <button class="copy" type="button" data-copy={command} aria-label={copyLabel}>
+        <Icon name="copy" size={15} class="icon-copy" />
+        <Icon name="check" size={15} class="icon-done" />
+      </button>
+    </div>
+  )
+}

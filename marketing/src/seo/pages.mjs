@@ -36,11 +36,11 @@ const makeRoute = (framework, { method, path, body, result, imports = "" }) => {
 };
 
 const deploySteps = (framework) => {
-  const lines = ["npx ezhst projects create my-project --link", "npx ezhst apps create my-app", "npx ezhst link --project <project-slug> --app <app-slug>"];
+  const lines = ["ezhst projects create my-project --link", "ezhst apps create my-app", "ezhst link --project <project-slug> --app <app-slug>"];
   for (const command of framework.commands) {
-    lines.push(command.replace(/^ezhst/, "npx ezhst"));
+    lines.push(command);
   }
-  lines.push(`npx ezhst build dockerfile template ${framework.template} --apply`, "npx ezhst env import .env", "npx ezhst deploy");
+  lines.push(`ezhst build dockerfile template ${framework.template} --apply`, "ezhst env import .env", "ezhst deploy");
   return lines.join("\n");
 };
 
@@ -90,7 +90,7 @@ The build step mounts your variables as a secret, so they are available while ${
 
 ## Deploy it
 
-Run these in your project folder. ${q("--apply")} saves the template to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("npx ezhst build dockerfile set -f Dockerfile")} instead.
+Run these in your project folder. ${q("--apply")} saves the template to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")} instead.
 
 ${fence(deploySteps(framework))}
 
@@ -145,7 +145,7 @@ const ormPage = (framework, orm, migrateNote) => {
     crumbs: [HOME, GUIDES, { name: framework.name, path: hubPath(framework) }, { name: orm.name, path }],
     body: `## Create the database
 
-${fence('npx ezhst db create main\nnpx ezhst db info --json\nnpx ezhst env set DATABASE_URL="postgresql://..."')}
+${fence('ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL="postgresql://..."')}
 
 The connection string uses a public host with TLS, so it works from your laptop too. Put it in your local ${q(".env")} for development.
 
@@ -173,7 +173,7 @@ ${migrateNote}
 
 ## Deploy
 
-${fence("npx ezhst deploy")}${buildBlock}
+${fence("ezhst deploy")}${buildBlock}
 
 Each database allows 20 concurrent connections, and ${framework.name} shares them across requests. ${frameworkLinks(framework)} See also the [Postgres product page](/products/postgres).`,
     faq: [
@@ -215,7 +215,7 @@ ${framework.publicEnv}
 
 ## Set your variables
 
-${fence(`npx ezhst env set ${framework.publicExample}\nnpx ezhst env import .env\nnpx ezhst env list\nnpx ezhst redeploy`)}
+${fence(`ezhst env set ${framework.publicExample}\nezhst env import .env\nezhst env list\nezhst redeploy`)}
 
 Variables apply on the next ${q("deploy")} or ${q("redeploy")}.
 
@@ -260,7 +260,7 @@ const unreachablePages = () => {
       crumbs: [HOME, ERRORS_HUB, { name: framework.name, path }],
       body: `## Check the logs
 
-${fence("npx ezhst logs --tail 200")}
+${fence("ezhst logs --tail 200")}
 
 An exception here means the app crashed at boot. A missing variable is a common reason.
 
@@ -274,7 +274,7 @@ ${fence(framework.entry.code, framework.entry.label)}
 
 ${framework.name} starts with ${framework.start}, from the ${q("CMD")} line of your Dockerfile.
 
-${fence("npx ezhst build dockerfile show")}
+${fence("ezhst build dockerfile show")}
 
 ## Known cause for ${framework.name}
 
@@ -299,7 +299,7 @@ const dnsPages = () => {
       crumbs: [HOME, GUIDES, { name: `${provider.name} domain`, path }],
       body: `## Add the domain to your app
 
-${fence("npx ezhst domains add www.example.com\nnpx ezhst domains list")}
+${fence("ezhst domains add www.example.com\nezhst domains list")}
 
 ## Create the record at ${provider.name}
 
@@ -314,7 +314,7 @@ ${provider.note}
 
 ## Verify
 
-${fence("dig +short www.example.com\nnpx ezhst domains verify www.example.com")}
+${fence("dig +short www.example.com\nezhst domains verify www.example.com")}
 
 If verification fails, see [domain verification fails](/errors/domain-verify-failed). Also see the [custom domains product page](/products/custom-domains).`,
       faq: [
@@ -391,8 +391,8 @@ const migrationHubPages = () => {
 
 1. Export your variables. ${exportInstruction(competitor)}.
 2. Remove or ignore ${q(competitor.configFile)}, because Reverhost does not read it.
-3. Save a Dockerfile to the app with ${q("npx ezhst build dockerfile set -f Dockerfile")}. Start from ${q("npx ezhst build dockerfile template")} if you do not have one.
-4. Deploy with ${q("npx ezhst deploy")}, and test the ${q("easyhost.fun")} URL.
+3. Save a Dockerfile to the app with ${q("ezhst build dockerfile set -f Dockerfile")}. Start from ${q("ezhst build dockerfile template")} if you do not have one.
+4. Deploy with ${q("ezhst deploy")}, and test the ${q("easyhost.fun")} URL.
 5. Move your data, then point your domain at Reverhost.
 
 ## What changes
@@ -423,7 +423,7 @@ const postgresMigrationPages = () => {
 
 For ${source.name}, use ${source.url}. ${source.note}
 
-${fence("npx ezhst db create main\nnpx ezhst db info --json")}
+${fence("ezhst db create main\nezhst db info --json")}
 
 ## Copy the data
 
@@ -433,7 +433,7 @@ ${fence('pg_dump --no-owner --no-acl --format=custom "$SOURCE_URL" -f backup.dum
 
 ## Check and switch
 
-${fence('npx ezhst db query "select count(*) from users"\nnpx ezhst env set DATABASE_URL="$REVERHOST_URL"\nnpx ezhst redeploy')}
+${fence('ezhst db query "select count(*) from users"\nezhst env set DATABASE_URL="$REVERHOST_URL"\nezhst redeploy')}
 
 Each database allows 20 connections and lives on a shared server, so check that your workload fits. Keep your own backups. See the [Postgres product page](/products/postgres).`,
       faq: [],
@@ -494,11 +494,11 @@ ${source.note}
 
 ## Copy
 
-${fence("npx ezhst storage create files\nnpx ezhst storage info --json\nrclone copy source:my-bucket reverhost:<bucket> --progress")}
+${fence("ezhst storage create files\nezhst storage info --json\nrclone copy source:my-bucket reverhost:<bucket> --progress")}
 
 ## Update your app
 
-${fence("npx ezhst env set S3_ENDPOINT=https://storage.reverhost.com S3_BUCKET=<bucket>\nnpx ezhst redeploy")}
+${fence("ezhst env set S3_ENDPOINT=https://storage.reverhost.com S3_BUCKET=<bucket>\nezhst redeploy")}
 
 Use path-style URLs in your client. See the [storage product page](/products/storage).`,
       faq: [],
@@ -636,7 +636,7 @@ ${note}
 
 Add ${q("--json")} to read the result from stdout. Progress goes to stderr. On failure the process exits with code 1 and prints ${q('{"error": "..."}')}. Without a TTY the CLI never prompts, so pass every value as a flag.
 
-${fence(`npx ${usage.split(" <")[0].split(" [")[0]} --json`)}${relatedBlock}`,
+${fence(`${usage.split(" <")[0].split(" [")[0]} --json`)}${relatedBlock}`,
       faq: [],
     };
   });
@@ -795,9 +795,9 @@ ${fence(language.listen.code, language.listen.label)}
 
 ## Deploy it
 
-${fence(`npx ezhst projects create my-project --link\nnpx ezhst apps create my-app\nnpx ezhst build dockerfile template ${language.template} --apply\nnpx ezhst env import .env\nnpx ezhst deploy`)}
+${fence(`ezhst projects create my-project --link\nezhst apps create my-app\nezhst build dockerfile template ${language.template} --apply\nezhst env import .env\nezhst deploy`)}
 
-${q("--apply")} saves the template to the app. To use an edited copy instead, save it as ${q("Dockerfile")} and run ${q("npx ezhst build dockerfile set -f Dockerfile")}. Read [how to write a Dockerfile for Reverhost](/guides/write-a-dockerfile) for the general rules.
+${q("--apply")} saves the template to the app. To use an edited copy instead, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")}. Read [how to write a Dockerfile for Reverhost](/guides/write-a-dockerfile) for the general rules.
 
 ## Limits
 
@@ -805,7 +805,7 @@ Each app gets ${runtimeLimits(limits)}. A project holds ${limits.apps} apps, a $
 
 ## Connect Postgres and S3
 
-${fence("npx ezhst db create main\nnpx ezhst db info --json\nnpx ezhst storage create files\nnpx ezhst storage info --json")}
+${fence("ezhst db create main\nezhst db info --json\nezhst storage create files\nezhst storage info --json")}
 
 ${language.postgres} ${language.storage} See the [Postgres](/products/postgres) and [storage](/products/storage) product pages.`,
       faq: [
@@ -836,7 +836,7 @@ ${links}
 
 ## Use a template
 
-${fence("npx ezhst build dockerfile template\nnpx ezhst build dockerfile template fastapi\nnpx ezhst build dockerfile template fastapi --apply")}
+${fence("ezhst build dockerfile template\nezhst build dockerfile template fastapi\nezhst build dockerfile template fastapi --apply")}
 
 Without an id, the command lists every template. With an id it prints the Dockerfile, and ${q("--apply")} saves it to the linked app. In the dashboard, the same templates appear in a searchable grid, grouped by language, right after you create an app and from the Build tab.
 
@@ -856,11 +856,11 @@ const stackPages = (limits, templates) => {
     const path = stackPath(stack);
     const language = languageOf(stack);
     const template = templateFor(templates, stack.template);
-    const steps = ["npx ezhst projects create my-project --link", "npx ezhst apps create my-app"];
+    const steps = ["ezhst projects create my-project --link", "ezhst apps create my-app"];
     for (const command of stack.commands) {
-      steps.push(`npx ${command}`);
+      steps.push(command);
     }
-    steps.push(`npx ezhst build dockerfile template ${stack.template} --apply`, "npx ezhst env import .env", "npx ezhst deploy");
+    steps.push(`ezhst build dockerfile template ${stack.template} --apply`, "ezhst env import .env", "ezhst deploy");
     return {
       family: "hosting",
       path,
@@ -895,7 +895,7 @@ This is the ${q(stack.template)} template, exactly as ${q(`ezhst build dockerfil
 
 ${fence(template.content.trimEnd(), "Dockerfile")}
 
-${q("--apply")} below saves it to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("npx ezhst build dockerfile set -f Dockerfile")} instead. See the [${language.name} page](${languagePath(language)}) for the other ${language.name} templates.
+${q("--apply")} below saves it to the app. To use an edited copy, save it as ${q("Dockerfile")} and run ${q("ezhst build dockerfile set -f Dockerfile")} instead. See the [${language.name} page](${languagePath(language)}) for the other ${language.name} templates.
 
 ## Deploy it
 
@@ -903,7 +903,7 @@ ${fence(steps.join("\n"))}
 
 ## Connect Postgres
 
-${fence("npx ezhst db create main\nnpx ezhst db info --json\nnpx ezhst env set DATABASE_URL=\"postgresql://...\"\nnpx ezhst redeploy")}
+${fence("ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL=\"postgresql://...\"\nezhst redeploy")}
 
 ${language.postgres}
 
@@ -934,7 +934,7 @@ const dockerfileGuidePages = (limits) => {
       "Every Reverhost app builds from a Dockerfile stored on the app. These rules keep it fast to build, small and safe.",
       `## Start from a template
 
-${fence("npx ezhst build dockerfile template\nnpx ezhst build dockerfile template node > Dockerfile")}
+${fence("ezhst build dockerfile template\nezhst build dockerfile template node > Dockerfile")}
 
 Templates exist for popular frameworks in [Node.js](/languages/nodejs), [Bun](/languages/bun), [Python](/languages/python), [Go](/languages/go), [Ruby](/languages/ruby), [PHP](/languages/php), [Rust](/languages/rust) and [Zig](/languages/zig), plus static sites. See [every template](/languages). Any other language works if you write the Dockerfile yourself.
 
@@ -972,9 +972,9 @@ ${fence("node_modules\ncoverage\n*.log\ndata/", ".dockerignore")}
 
 ## Save it to the app
 
-${fence("npx ezhst build dockerfile set -f Dockerfile\nnpx ezhst deploy")}
+${fence("ezhst build dockerfile set -f Dockerfile\nezhst deploy")}
 
-A Dockerfile in your repository is not used until you upload it. After editing it, upload again and run ${q("npx ezhst redeploy")}, which rebuilds the latest upload even if it failed.`,
+A Dockerfile in your repository is not used until you upload it. After editing it, upload again and run ${q("ezhst redeploy")}, which rebuilds the latest upload even if it failed.`,
       [
         { q: "Can I keep the Dockerfile in a subfolder?", a: "Yes. Upload it from anywhere with `ezhst build dockerfile set -f path/to/Dockerfile`. Its `COPY` paths are relative to the build context, which `ezhst build set --root-dir` controls." },
         { q: "What happens when the image is too large?", a: "The build fails with the image size and the limit. Use a slimmer base image or a multi-stage build." },
@@ -988,7 +988,7 @@ A Dockerfile in your repository is not used until you upload it. After editing i
       "Your variables are runtime env in the container. When a build step needs them, mount them as a secret for that one step.",
       `## Set your variables
 
-${fence("npx ezhst env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun\nnpx ezhst env import .env")}
+${fence("ezhst env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun\nezhst env import .env")}
 
 ${q(".env")} files are never uploaded by ${q("deploy")}, so set values with the CLI or the dashboard.
 
@@ -1014,7 +1014,7 @@ ${q("ARG")} values are recorded in the image history, and ${q("ENV")} values are
 
 ## Apply changes
 
-${fence("npx ezhst env set NEXT_PUBLIC_API_URL=https://api.example.com\nnpx ezhst redeploy")}
+${fence("ezhst env set NEXT_PUBLIC_API_URL=https://api.example.com\nezhst redeploy")}
 
 Build-time values are fixed into the build output, so changing one needs a rebuild. Runtime values apply on the next ${q("deploy")} or ${q("redeploy")}. See [write a Dockerfile](/guides/write-a-dockerfile) for the other rules.`,
       [
@@ -1029,7 +1029,7 @@ Build-time values are fixed into the build output, so changing one needs a rebui
       "Run a FastAPI or Django app on Reverhost and connect it to the project's free Postgres 16 database.",
       `## Create the database
 
-${fence('npx ezhst db create main\nnpx ezhst db info --json\nnpx ezhst env set DATABASE_URL="postgresql://..."')}
+${fence('ezhst db create main\nezhst db info --json\nezhst env set DATABASE_URL="postgresql://..."')}
 
 The connection string uses a public host with TLS, so it also works from your laptop for migrations.
 
@@ -1059,7 +1059,7 @@ Use Alembic for SQLAlchemy and ${q("manage.py migrate")} for Django. Commit migr
 
 ## Deploy
 
-${fence("npx ezhst build dockerfile template fastapi --apply\nnpx ezhst deploy")}
+${fence("ezhst build dockerfile template fastapi --apply\nezhst deploy")}
 
 Each database allows 20 connections, so keep pools small. See the [Postgres product page](/products/postgres).`,
       [
@@ -1090,9 +1090,9 @@ Read ${q("PORT")} and bind to ${q("0.0.0.0")}: ${q('"0.0.0.0:" + os.Getenv("PORT
 
 ## Deploy
 
-${fence("npx ezhst build dockerfile set -f Dockerfile\nnpx ezhst deploy")}
+${fence("ezhst build dockerfile set -f Dockerfile\nezhst deploy")}
 
-Or start from the [Go](/languages/go) or [Rust](/languages/rust) template with ${q("npx ezhst build dockerfile template go --apply")}. Framework examples are on the [Gin](/free-gin-hosting) and [Axum](/free-axum-hosting) pages.
+Or start from the [Go](/languages/go) or [Rust](/languages/rust) template with ${q("ezhst build dockerfile template go --apply")}. Framework examples are on the [Gin](/free-gin-hosting) and [Axum](/free-axum-hosting) pages.
 
 ## Size and memory
 

@@ -45,10 +45,10 @@ const toc = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const createCode = `npx ezhst db create main
-npx ezhst db info --json
-npx ezhst env set DATABASE_URL="postgresql://..."
-npx ezhst redeploy`;
+const createCode = `ezhst db create main
+ezhst db info --json
+ezhst env set DATABASE_URL="postgresql://..."
+ezhst redeploy`;
 
 const drizzleCode = `import { drizzle } from "drizzle-orm/node-postgres";
 

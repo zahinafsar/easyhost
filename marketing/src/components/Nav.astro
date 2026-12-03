@@ -15,7 +15,7 @@ const links = await Astro.slots.render("default");
 <header class="nav">
   <div class="container container-xl">
     <div class="nav-bar">
-      <Logo beta docs={docs} />
+      <Logo docs={docs} />
       <nav class="nav-links" aria-label="Main" set:html={links} />
       <div class="nav-actions">
         {login && <Button href="https://app.reverhost.com/login" variant="ghost" size="sm" class="nav-login">Log in</Button>}

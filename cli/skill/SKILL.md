@@ -5,7 +5,7 @@ description: Deploy and manage apps on Reverhost (free hosting) with the ezhst C
 
 # Reverhost
 
-Reverhost is free hosting for apps in any language, built from a Dockerfile you write, with built-in S3 storage and Postgres. It is in beta. Everything is done through the `ezhst` CLI. Run it with `npx ezhst <command>` (or `ezhst` if installed globally with `npm i -g ezhst`).
+Reverhost is free hosting for apps in any language, built from a Dockerfile you write, with built-in S3 storage and Postgres. It is in beta. Everything is done through the `ezhst` CLI. If `ezhst --version` fails, install it: `npm i -g ezhst` (needs Node.js), or the standalone binary with no Node.js: `curl -fsSL https://reverhost.com/install.sh | sh` on macOS and Linux, `irm https://reverhost.com/install.ps1 | iex` in PowerShell on Windows.
 
 ## Rules for agents
 
@@ -18,10 +18,10 @@ Reverhost is free hosting for apps in any language, built from a Dockerfile you 
 
 ## 1. Authenticate
 
-Check first: `npx ezhst whoami --json`. If it fails with "Not logged in":
+Check first: `ezhst whoami --json`. If it fails with "Not logged in":
 
-- Existing account: ask the user for email and password, then `npx ezhst login --email <email> --password <password> --json`
-- New account: ask for name, email and password, then `npx ezhst register --name <name> --email <email> --password <password> --json`. Verification is mandatory: ask the user for the 6-digit code from their inbox and run `npx ezhst verify <code> --json` before any other command (`npx ezhst resend-verification` sends a new code).
+- Existing account: ask the user for email and password, then `ezhst login --email <email> --password <password> --json`
+- New account: ask for name, email and password, then `ezhst register --name <name> --email <email> --password <password> --json`. Verification is mandatory: ask the user for the 6-digit code from their inbox and run `ezhst verify <code> --json` before any other command (`ezhst resend-verification` sends a new code).
 - CI: set `EZHST_TOKEN` instead of logging in.
 
 ## 2. Pick or create a project
@@ -29,37 +29,37 @@ Check first: `npx ezhst whoami --json`. If it fails with "Not logged in":
 A project contains up to 2 apps, and shared storage and database. Each app has its own slug and URL: `https://<app-slug>.easyhost.fun`. Existing project apps retain their URLs.
 
 ```
-npx ezhst projects list --json
-npx ezhst projects create <name> --link --json
-npx ezhst link --project <slug> --json
+ezhst projects list --json
+ezhst projects create <name> --link --json
+ezhst link --project <slug> --json
 ```
 
 ## 3. Deploy
 
 Every app builds from a Dockerfile stored on the app, not from a file in the repo. Never create, edit or upload a `Dockerfile` file in the user's project. Always write the Dockerfile straight to the app through the CLI. Run inside the app folder:
 
-1. Inspect the repo, then always fetch the current template list from the API with `npx ezhst build dockerfile template --json` and pick the id that matches the framework. `npx ezhst build dockerfile template <id> --json` returns one template with its Dockerfile. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
-2. Adapt the template to the repo, then save it to the app by piping it through stdin with a quoted heredoc (`<<'EOF'`, so the shell does not expand `$PORT` or `$(...)`). If the template fits unchanged, `npx ezhst build dockerfile template <id> --apply --json` saves it directly.
+1. Inspect the repo, then always fetch the current template list from the API with `ezhst build dockerfile template --json` and pick the id that matches the framework. `ezhst build dockerfile template <id> --json` returns one template with its Dockerfile. A Dockerfile already in the repo is only a reference: read it, adapt it, and send the result through the CLI like any other.
+2. Adapt the template to the repo, then save it to the app by piping it through stdin with a quoted heredoc (`<<'EOF'`, so the shell does not expand `$PORT` or `$(...)`). If the template fits unchanged, `ezhst build dockerfile template <id> --apply --json` saves it directly.
 3. The app must listen on `0.0.0.0` and `$PORT` (3000).
 4. Env vars are runtime env. If the build step needs them, use `RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; <build command>'`. Never put secrets in `ARG` or `ENV`.
 5. Keep the image under 1 GB (slim bases, multi-stage builds for compiled languages). Containers get 256 MB of memory and half a CPU. Download toolchains from fast sources (package managers, official images); a slow download is billed build time and builds stop after 20 minutes.
 6. Do not use `# syntax=` lines or images from the Reverhost registry; they are rejected.
 
 ```
-npx ezhst apps create <name> --project <project-slug> --json
-npx ezhst link --project <project-slug> --app <app-slug> --json
-npx ezhst env import .env --json
-npx ezhst build dockerfile set -f - --json <<'EOF'
+ezhst apps create <name> --project <project-slug> --json
+ezhst link --project <project-slug> --app <app-slug> --json
+ezhst env import .env --json
+ezhst build dockerfile set -f - --json <<'EOF'
 FROM node:22-alpine
 ...
 EOF
-npx ezhst deploy --json
+ezhst deploy --json
 ```
 
 Success prints `{"deploymentId", "status": "RUNNING", "url"}`. On failure read the build log and fix the cause:
 
 ```
-npx ezhst deployments log --json
+ezhst deployments log --json
 ```
 
 Common fixes:
@@ -70,7 +70,7 @@ Common fixes:
 - App starts but the URL fails: it is not listening on `0.0.0.0:$PORT`.
 - Daily build limit reached (10 per day on Free, 50 on Pro): wait or upgrade; do not loop deploys.
 
-After changing env vars or build settings, run `npx ezhst redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
+After changing env vars or build settings, run `ezhst redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
 
 ## Commands
 

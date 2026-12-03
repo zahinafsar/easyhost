@@ -1,4 +1,4 @@
-import { openAsBlob, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pc from "picocolors";
 import { json, request } from "../lib/api.js";
@@ -101,7 +101,7 @@ export const uploadStorage = async (files: string[], options: ProjectOption & { 
   const uploaded: { key: string; url: string }[] = [];
   for (const file of files) {
     const form = new FormData();
-    form.append("file", await openAsBlob(file), path.basename(file));
+    form.append("file", new Blob([readFileSync(file)]), path.basename(file));
     if (options.prefix) {
       form.append("prefix", options.prefix);
     }

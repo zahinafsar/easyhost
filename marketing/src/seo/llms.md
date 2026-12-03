@@ -15,7 +15,8 @@ Key facts:
 - Any language works: Node.js, Bun, Python, Go, Ruby, PHP, Rust, Zig or anything else you can write a Dockerfile for. Node.js framework guides cover Next.js, Nuxt, Express, NestJS, Fastify, Hono, Koa, AdonisJS, Remix, SvelteKit, Astro and Strapi; adapter-based frameworks need their Node adapter.
 - Apps are served from one region at `https://<project>.easyhost.fun`, with custom domains and automatic HTTPS.
 - There is no Git integration, no preview deployments and no edge network.
-- Install the agent skill with `npx ezhst skill install` and choose the agent (Claude Code, Codex or Cursor), then Global or Local. Claude Code uses `.claude/skills`, Codex uses `.agents/skills`, Cursor uses `.cursor/skills` (under `~` for Global, the current directory for Local). For noninteractive use, including `--json`, pass `--agent <claude|codex|cursor>` and exactly one of `--global` or `--local`.
+- Install the CLI with `npm i -g ezhst` (needs Node.js), or the standalone binary with no Node.js: `curl -fsSL https://reverhost.com/install.sh | sh` on macOS and Linux, `irm https://reverhost.com/install.ps1 | iex` in PowerShell on Windows. Then run `ezhst`.
+- Install the agent skill with `ezhst skill install` and choose the agent (Claude Code, Codex or Cursor), then Global or Local. Claude Code uses `.claude/skills`, Codex uses `.agents/skills`, Cursor uses `.cursor/skills` (under `~` for Global, the current directory for Local). For noninteractive use, including `--json`, pass `--agent <claude|codex|cursor>` and exactly one of `--global` or `--local`.
 - Ask the agent to "Deploy this to Reverhost". If it does not discover the skill, ask it to read the installed `SKILL.md` or https://reverhost.com/skill.md first.
 
 ## Docs

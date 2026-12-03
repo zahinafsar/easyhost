@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, openAsBlob, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as tar from "tar";
@@ -203,7 +203,7 @@ export const deploy = async (options: ProjectOption & { verbose?: boolean }) => 
       "Uploading",
       (result) => `Uploaded ${result.size}`,
       async () => {
-        const blob = await openAsBlob(archive);
+        const blob = new Blob([readFileSync(archive)]);
         const form = new FormData();
         form.append("file", blob, "app.tgz");
         const result = await request<{ deployment: Deployment; url: string }>(`/apps/${project.id}/deploy`, {

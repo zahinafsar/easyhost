@@ -65,6 +65,10 @@ const marketing = serveStatic({
     } else {
       c.header("Cache-Control", "public, max-age=86400");
     }
+    if (path.endsWith("/install.sh") || path.endsWith("/install.ps1")) {
+      c.header("Content-Type", "text/plain; charset=utf-8");
+      c.header("Cache-Control", "public, max-age=300");
+    }
     if (path.includes(".md") && !path.includes("skill.md")) {
       c.header("X-Robots-Tag", "noindex");
     }

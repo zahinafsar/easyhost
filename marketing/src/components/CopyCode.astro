@@ -37,5 +37,67 @@
         return button.dataset.copy;
       });
     });
+    const storageKey = "ezhst-install-method";
+    const methods = ["npm", "macos", "linux", "windows"];
+    const readMethod = () => {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (methods.includes(saved)) {
+          return saved;
+        }
+      } catch {
+        return "npm";
+      }
+      return "npm";
+    };
+    const applyMethod = (method) => {
+      document.querySelectorAll(".cli-tab[data-method]").forEach((tab) => {
+        tab.setAttribute("aria-selected", String(tab.dataset.method === method));
+      });
+      document.querySelectorAll("[data-method-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.methodPanel !== method;
+      });
+      document.querySelectorAll("[data-os]").forEach((element) => {
+        element.dataset.os = method;
+      });
+    };
+    document.querySelectorAll(".cli-tab[data-method]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const method = tab.dataset.method;
+        applyMethod(method);
+        try {
+          localStorage.setItem(storageKey, method);
+        } catch {
+          return;
+        }
+      });
+    });
+    const menus = document.querySelectorAll("[data-cli-menu]");
+    menus.forEach((menu) => {
+      menu.querySelectorAll(".cli-tab[data-method]").forEach((option) => {
+        option.addEventListener("click", () => {
+          menu.open = false;
+        });
+      });
+    });
+    document.addEventListener("click", (event) => {
+      menus.forEach((menu) => {
+        if (menu.open && !menu.contains(event.target)) {
+          menu.open = false;
+        }
+      });
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      menus.forEach((menu) => {
+        menu.open = false;
+      });
+    });
+    const initial = readMethod();
+    if (initial !== "npm") {
+      applyMethod(initial);
+    }
   })();
 </script>

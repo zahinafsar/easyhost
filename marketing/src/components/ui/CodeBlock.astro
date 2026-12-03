@@ -1,17 +1,36 @@
 ---
+import InstallTabs from "./InstallTabs.astro";
+import { DEFAULT_INSTALL_METHOD, INSTALL_METHODS, installLines } from "../../lib/install.mjs";
+
 interface Props {
   code: string;
   label?: string;
   tone?: "light" | "dark";
   wrap?: boolean;
   copy?: boolean;
+  install?: boolean;
   class?: string;
 }
 
-const { code, label, tone = "light", wrap = false, copy = true, class: className } = Astro.props;
+const { code, label, tone = "light", wrap = false, copy = true, install = false, class: className } = Astro.props;
+const blockClass = ["code", tone === "dark" && "code-dark", wrap && "code-wrap", !copy && "code-nocopy"];
 ---
 
-<div class:list={["code", tone === "dark" && "code-dark", wrap && "code-wrap", !copy && "code-nocopy", className]}>
-  {label && <div class="code-label">{label}</div>}
-  <pre>{code}</pre>
-</div>
+{
+  install ? (
+    <div class:list={["cli-tabs", tone === "dark" && "cli-tabs-dark", className]} data-cli-tabs>
+      <InstallTabs />
+      {INSTALL_METHODS.map((method) => (
+        <div class:list={blockClass} data-method-panel={method.id} hidden={method.id !== DEFAULT_INSTALL_METHOD}>
+          {label && <div class="code-label">{label}</div>}
+          <pre>{installLines(code, method.id).join("\n")}</pre>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div class:list={[...blockClass, className]}>
+      {label && <div class="code-label">{label}</div>}
+      <pre>{code}</pre>
+    </div>
+  )
+}

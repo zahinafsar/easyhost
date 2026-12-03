@@ -45,12 +45,12 @@ const toc = [
 ];
 
 const migrateCode = `vercel env pull .env.production
-npx ezhst projects create my-app --link
-npx ezhst env import .env.production
-npx ezhst apps create web
-npx ezhst build dockerfile template nextjs --apply
-npx ezhst deploy
-npx ezhst domains add www.example.com`;
+ezhst projects create my-app --link
+ezhst env import .env.production
+ezhst apps create web
+ezhst build dockerfile template nextjs --apply
+ezhst deploy
+ezhst domains add www.example.com`;
 ---
 
 <Base>

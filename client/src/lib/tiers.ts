@@ -1,6 +1,6 @@
 import { formatBytes } from "@/lib/format";
 
-export type PlanLimits = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number; sleepAfterMinutes: number | null };
+export type PlanLimits = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number; buildsPerDay: number; sleepAfterMinutes: number | null };
 
 export interface Tier {
   id: "FREE" | "PRO";
@@ -31,6 +31,7 @@ const limitFeatures = (plan: PlanLimits) => {
     `${plan.apps} apps per project`,
     `${formatBytes(plan.dbBytes)} Postgres database per project`,
     `${formatBytes(plan.storageBytes)} storage per project`,
+    `${plan.buildsPerDay} builds per day`,
     sleepFeature(plan),
   ];
 };
