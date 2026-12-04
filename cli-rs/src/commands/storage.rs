@@ -1,10 +1,9 @@
 use std::path::Path;
 
-use reqwest::Method;
-use reqwest::blocking::multipart::{Form, Part};
+use crate::api::Method;
 use serde_json::{Value, json};
 
-use crate::api::{self, Body, encode_uri, list, num, query, s};
+use crate::api::{self, Body, Part, encode_uri, list, num, query, s};
 use crate::error::{CliError, Result};
 use crate::project::{Scope, resolve_project};
 use crate::ui;
@@ -115,17 +114,16 @@ pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope)
     for file in files {
         let bytes = std::fs::read(&file).map_err(|error| CliError::new(format!("Could not read {file}: {error}")))?;
         let name = Path::new(&file).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
-        let mut form =
-            Form::new().part("file", Part::bytes(bytes).file_name(name).mime_str("application/octet-stream")?);
+        let mut parts = vec![Part::file("file", &name, bytes)];
         if let Some(prefix) = &prefix
             && !prefix.is_empty()
         {
-            form = form.text("prefix", prefix.clone());
+            parts.push(Part::text("prefix", prefix));
         }
         let result = api::call(
             Method::POST,
             &format!("/storage/buckets/{}/objects", s(&found.bucket, "id")),
-            Body::Form(form),
+            Body::Form(parts),
             Some(&found.project_id),
         )?;
         ui::success(&format!("Uploaded {}: {}", s(&result, "key"), s(&result, "url")));
@@ -138,14 +136,14 @@ pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope)
 pub fn download_storage(key: String, destination: Option<String>, scope: &Scope) -> Result<()> {
     let found = find_bucket(scope)?;
     let url = format!("{}/{}", s(&found.bucket, "baseUrl"), encode_uri(&key));
-    let response = api::client().get(url).send().map_err(|_| CliError::new(format!("Could not download {key}.")))?;
-    if !response.status().is_success() {
-        ui::fail(&format!("Could not download {key} (status {}).", response.status().as_u16()));
+    let (status, bytes) = api::download(&url).map_err(|_| CliError::new(format!("Could not download {key}.")))?;
+    if !(200..300).contains(&status) {
+        ui::fail(&format!("Could not download {key} (status {status})."));
     }
     let target = destination.unwrap_or_else(|| {
         Path::new(&key).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| key.clone())
     });
-    std::fs::write(&target, response.bytes()?)?;
+    std::fs::write(&target, bytes)?;
     ui::output(&json!({ "key": key, "path": target }), || ui::success(&format!("Saved {key} to {target}")));
     Ok(())
 }

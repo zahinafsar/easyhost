@@ -1,16 +1,16 @@
 use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, utf8_percent_encode};
-use reqwest::Method;
-use reqwest::blocking::Client;
-use reqwest::blocking::multipart::Form;
 use serde_json::{Value, json};
+use ureq::Agent;
+use ureq::http::{Request, Response};
 
 use crate::config::read_config;
 use crate::error::{CliError, Result};
 
 static PROJECT_SCOPE: Mutex<Option<String>> = Mutex::new(None);
-static CLIENT: OnceLock<Client> = OnceLock::new();
+static AGENT: OnceLock<Agent> = OnceLock::new();
 
 const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -38,10 +38,45 @@ const URI: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'}');
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Method {
+    GET,
+    POST,
+    PUT,
+    DELETE,
+}
+
+impl Method {
+    fn as_str(self) -> &'static str {
+        match self {
+            Method::GET => "GET",
+            Method::POST => "POST",
+            Method::PUT => "PUT",
+            Method::DELETE => "DELETE",
+        }
+    }
+}
+
+pub struct Part {
+    pub name: String,
+    pub content: Vec<u8>,
+    pub filename: Option<String>,
+}
+
+impl Part {
+    pub fn file(name: &str, filename: &str, content: Vec<u8>) -> Part {
+        Part { name: name.to_string(), content, filename: Some(filename.to_string()) }
+    }
+
+    pub fn text(name: &str, value: &str) -> Part {
+        Part { name: name.to_string(), content: value.as_bytes().to_vec(), filename: None }
+    }
+}
+
 pub enum Body {
     Empty,
     Json(Value),
-    Form(Form),
+    Form(Vec<Part>),
 }
 
 pub fn set_project_scope(project_id: &str) {
@@ -54,13 +89,13 @@ fn active_scope() -> Option<String> {
     PROJECT_SCOPE.lock().ok().and_then(|scope| scope.clone())
 }
 
-pub fn client() -> &'static Client {
-    CLIENT.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        match Client::builder().timeout(None).user_agent(concat!("rever/", env!("CARGO_PKG_VERSION"))).build() {
-            Ok(client) => client,
-            Err(error) => crate::ui::fail(&format!("Could not start the HTTP client: {error}")),
-        }
+fn agent() -> &'static Agent {
+    AGENT.get_or_init(|| {
+        Agent::config_builder()
+            .http_status_as_error(false)
+            .user_agent(concat!("rever/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent()
     })
 }
 
@@ -80,30 +115,96 @@ pub fn query(pairs: &[(&str, &str)]) -> String {
     serializer.finish()
 }
 
+fn quote_form_name(value: &str) -> String {
+    value.replace('"', "%22").replace('\r', "%0D").replace('\n', "%0A")
+}
+
+fn part_header(part: &Part, boundary: &str) -> Vec<u8> {
+    match &part.filename {
+        Some(filename) => format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: application/octet-stream\r\n\r\n",
+            quote_form_name(&part.name),
+            quote_form_name(filename)
+        )
+        .into_bytes(),
+        None => format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n", quote_form_name(&part.name))
+            .into_bytes(),
+    }
+}
+
+fn multipart(parts: Vec<Part>, boundary: &str) -> Vec<u8> {
+    let mut parts = parts.into_iter();
+    let Some(mut first) = parts.next() else {
+        return format!("--{boundary}--\r\n").into_bytes();
+    };
+    let header = part_header(&first, boundary);
+    let rest: Vec<Part> = parts.collect();
+    let extra = rest.iter().map(|part| part.content.len() + 256).sum::<usize>() + header.len() + 64;
+    let mut out = std::mem::take(&mut first.content);
+    out.reserve(extra);
+    out.splice(0..0, header);
+    out.extend_from_slice(b"\r\n");
+    for part in rest {
+        out.extend_from_slice(&part_header(&part, boundary));
+        out.extend_from_slice(&part.content);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    out
+}
+
+fn new_boundary() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_nanos()).unwrap_or_default();
+    format!("------------------------rever{:016x}", nanos as u64)
+}
+
+fn read_body(response: &mut Response<ureq::Body>) -> Vec<u8> {
+    response.body_mut().with_config().limit(u64::MAX).read_to_vec().unwrap_or_default()
+}
+
+pub fn download(url: &str) -> Result<(u16, Vec<u8>)> {
+    let mut response = agent().get(url).call()?;
+    let status = response.status().as_u16();
+    Ok((status, read_body(&mut response)))
+}
+
 pub fn call(method: Method, pathname: &str, body: Body, project_id: Option<&str>) -> Result<Value> {
     let config = read_config()?;
-    let mut request = client().request(method, format!("{}/api{}", config.api_url, pathname));
+    let mut request = Request::builder().method(method.as_str()).uri(format!("{}/api{}", config.api_url, pathname));
     if let Some(token) = &config.token {
-        request = request.bearer_auth(token);
+        request = request.header("Authorization", format!("Bearer {token}"));
     }
     let scope = project_id.map(String::from).or_else(active_scope);
     if let Some(scope) = scope {
         request = request.header("X-Project-ID", scope);
     }
-    match body {
-        Body::Empty => {}
-        Body::Json(value) => request = request.json(&value),
-        Body::Form(form) => request = request.multipart(form),
-    }
-    let response = request.send().map_err(|_| {
+    let payload = match body {
+        Body::Empty => None,
+        Body::Json(value) => {
+            request = request.header("Content-Type", "application/json");
+            Some(serde_json::to_vec(&value)?)
+        }
+        Body::Form(parts) => {
+            let boundary = new_boundary();
+            request = request.header("Content-Type", format!("multipart/form-data; boundary={boundary}"));
+            Some(multipart(parts, &boundary))
+        }
+    };
+    let unreachable = || {
         CliError::new(format!(
             "Could not reach {}. Log in again with `rever login --api <url>` to change it.",
             config.api_url
         ))
-    })?;
+    };
+    let sent = match payload {
+        Some(bytes) => agent().run(request.body(bytes)?),
+        None if method == Method::GET => agent().run(request.body(())?),
+        None => agent().run(request.body(Vec::new())?),
+    };
+    let mut response = sent.map_err(|_| unreachable())?;
     let status = response.status().as_u16();
-    let text = response.text().unwrap_or_default();
-    let data: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({}));
+    let bytes = read_body(&mut response);
+    let data: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
     if (200..300).contains(&status) {
         return Ok(data);
     }

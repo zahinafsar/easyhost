@@ -8,11 +8,10 @@ use console::style;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use indicatif::{ProgressBar, ProgressStyle};
-use reqwest::Method;
-use reqwest::blocking::multipart::{Form, Part};
+use crate::api::Method;
 use serde_json::{Value, json};
 
-use crate::api::{self, Body, list, s};
+use crate::api::{self, Body, Part, list, s};
 use crate::commands::build::ensure_dockerfile;
 use crate::error::Result;
 use crate::project::{Scope, resolve_app, resolve_app_detail};
@@ -329,9 +328,8 @@ pub fn deploy(scope: &Scope, verbose: bool) -> Result<()> {
         |result: &(Value, String)| format!("Uploaded {}", result.1),
         || {
             let size = format!("{:.1} MB", archive.len() as f64 / 1024.0 / 1024.0);
-            let part = Part::bytes(archive).file_name("app.tgz").mime_str("application/octet-stream")?;
-            let form = Form::new().part("file", part);
-            let data = api::call(Method::POST, &format!("/apps/{app_id}/deploy"), Body::Form(form), None)?;
+            let parts = vec![Part::file("file", "app.tgz", archive)];
+            let data = api::call(Method::POST, &format!("/apps/{app_id}/deploy"), Body::Form(parts), None)?;
             Ok((data, size))
         },
     )?;

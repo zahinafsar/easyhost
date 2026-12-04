@@ -1,6 +1,6 @@
 use std::io::Read;
 
-use reqwest::Method;
+use crate::api::Method;
 use serde_json::{Value, json};
 
 use crate::api::{self, list, opt, s};

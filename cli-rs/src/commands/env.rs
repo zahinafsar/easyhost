@@ -1,4 +1,4 @@
-use reqwest::Method;
+use crate::api::Method;
 use serde_json::{Map, Value, json};
 
 use crate::api::{self, s};
