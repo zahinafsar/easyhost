@@ -48,7 +48,8 @@ const hasTitle = Astro.slots.has("title");
               <ul>
                 {column.links.map(([href, label]) => (
                   <li>
-                    <a href={href}>{label}</a>
+                    {href.startsWith("http") && <a href={href} target="_blank" rel="noopener noreferrer">{label}</a>}
+                    {!href.startsWith("http") && <a href={href}>{label}</a>}
                   </li>
                 ))}
               </ul>

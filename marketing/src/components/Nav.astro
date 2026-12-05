@@ -2,6 +2,7 @@
 import Logo from "./ui/Logo.astro";
 import Button from "./ui/Button.astro";
 import Icon from "./ui/Icon.astro";
+import { SLACK_URL } from "../seo/site.mjs";
 
 interface Props {
   docs?: boolean;
@@ -18,7 +19,8 @@ const links = await Astro.slots.render("default");
       <Logo docs={docs} />
       <nav class="nav-links" aria-label="Main" set:html={links} />
       <div class="nav-actions">
-        {login && <Button href="https://app.reverhost.com/login" variant="ghost" size="sm" class="nav-login">Log in</Button>}
+        <Button href={SLACK_URL} variant="secondary" size="sm" icon="logo-slack" external class="nav-slack">Join Slack</Button>
+        {login && <Button href="https://app.reverhost.com/login" variant="secondary" size="sm" class="nav-login">Log in</Button>}
         <Button href="https://app.reverhost.com/register" variant="primary" size="sm">Sign up</Button>
         <details class="nav-menu">
           <summary class="nav-menu-toggle" aria-label="Menu">
@@ -27,6 +29,7 @@ const links = await Astro.slots.render("default");
           </summary>
           <div class="nav-menu-panel">
             <nav class="nav-menu-links" aria-label="Mobile" set:html={links} />
+            <Button href={SLACK_URL} variant="secondary" icon="logo-slack" external block>Join Slack</Button>
             {login && <Button href="https://app.reverhost.com/login" variant="secondary" block>Log in</Button>}
           </div>
         </details>
