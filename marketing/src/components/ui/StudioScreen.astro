@@ -1,0 +1,77 @@
+---
+import MockWindow from "./MockWindow.astro";
+
+interface Props {
+  title?: string;
+  active?: string;
+  project?: string;
+  crumbs?: string[];
+  hints?: boolean;
+  bare?: boolean;
+  compact?: boolean;
+  class?: string;
+}
+
+const { title = "rever studio", active = "Apps", project = "Acme", crumbs = [], hints = true, bare = false, compact = false, class: className } = Astro.props;
+const nav = ["Apps", "Storage", "Databases", "Members", "Settings", "Subscription", "Help & Support"];
+const keys = [
+  ["tab", "focus"],
+  ["j/k", "move"],
+  ["enter", "open"],
+  ["esc", "back"],
+  ["ctrl+p", "project"],
+  ["?", "help"],
+  ["q", "quit"],
+];
+---
+
+<MockWindow title={title} tone="dark" padding="none" class={["studio-window", compact && "studio-compact", className].filter(Boolean).join(" ")}>
+  {
+    bare && (
+      <div class="studio studio-bare" aria-hidden="true">
+        <slot />
+      </div>
+    )
+  }
+  {
+    !bare && (
+      <div class="studio" aria-hidden="true">
+        <aside class="studio-side">
+          <div class="studio-brand">
+            <strong>Reverhost</strong>
+            <span>studio</span>
+          </div>
+          <ul class="studio-nav">
+            {nav.map((item) => <li class:list={[item === active && "is-active"]}>{item}</li>)}
+          </ul>
+          <div class="studio-side-foot">
+            <div class="studio-project">
+              <strong>{project}</strong>
+              <span>ctrl+p</span>
+            </div>
+            <div class="studio-user">
+              <strong>Sam</strong>
+              <span>sam@acme.dev</span>
+            </div>
+            <div class="studio-btn studio-btn-block">Log out</div>
+          </div>
+        </aside>
+        <div class="studio-main">
+          <div class="studio-crumbs">{[project, ...crumbs].join("  /  ")}</div>
+          <slot />
+          {
+            hints && (
+              <div class="studio-hints">
+                {keys.map(([key, label]) => (
+                  <span>
+                    <b>{key}</b> {label}
+                  </span>
+                ))}
+              </div>
+            )
+          }
+        </div>
+      </div>
+    )
+  }
+</MockWindow>

@@ -40,7 +40,7 @@ const IGNORED_FILES: &[&str] = &[".DS_Store", ".reverhost.json"];
 
 const STEP_ORDER: &[&str] = &["QUEUED", "PREPARING", "INSTALLING", "BUILDING", "STARTING", "ROUTING", "DONE"];
 
-fn step_labels(step: &str) -> (&'static str, &'static str) {
+pub fn step_labels(step: &str) -> (&'static str, &'static str) {
     match step {
         "QUEUED" => ("Waiting in queue", "Waited in queue"),
         "PREPARING" => ("Preparing environment", "Prepared environment"),
@@ -52,7 +52,7 @@ fn step_labels(step: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn is_ignored(name: &str) -> bool {
+pub fn is_ignored(name: &str) -> bool {
     if IGNORED_DIRS.contains(&name) {
         return true;
     }
@@ -83,7 +83,7 @@ fn add_dir<W: Write>(builder: &mut tar::Builder<W>, root: &Path, relative: &Path
     Ok(())
 }
 
-fn pack_source(cwd: &Path) -> Result<Vec<u8>> {
+pub fn pack_source(cwd: &Path) -> Result<Vec<u8>> {
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
     builder.mode(tar::HeaderMode::Deterministic);
     builder.follow_symlinks(false);

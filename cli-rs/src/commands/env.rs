@@ -27,7 +27,7 @@ fn strip_export(line: &str) -> &str {
     line
 }
 
-fn parse_dotenv(text: &str) -> Map<String, Value> {
+pub fn parse_dotenv(text: &str) -> Map<String, Value> {
     let mut entries = Map::new();
     for raw in text.split('\n') {
         let line = strip_export(raw.trim());

@@ -105,6 +105,7 @@ Members:
 
 Account:
 - `whoami`, `logout`, `verify <code>`, `resend-verification`, `forgot-password --email <email>`
+- `update` installs the latest rever release in place (`update --check` only reports whether one exists). Run it only when the user asks or a command needs a newer rever.
 - If a command fails with "Your email is not verified", ask the user for the 6-digit code from their inbox and run `verify <code>`. Codes expire after 10 minutes; `resend-verification` sends a new one (once a minute).
 - Limit errors ("You can have 3 projects on the Free plan...", "This project can have 2 apps.") are plan limits: suggest deleting something the user no longer needs, or Pro for more projects.
 - "This app is paused" or "This database is over its size limit": the project is over its plan, so its apps are stopped. Free space (drop tables or delete files) or, for paused projects, upgrade to Pro.

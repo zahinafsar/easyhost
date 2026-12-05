@@ -3,11 +3,12 @@ mod commands;
 mod config;
 mod error;
 mod project;
+mod studio;
 mod ui;
 
 use clap::{Args, Parser, Subcommand};
 
-use commands::{apps, auth, billing, build, db, deploy, domains, env, members, projects, skill, storage};
+use commands::{apps, auth, billing, build, db, deploy, domains, env, members, projects, skill, storage, update};
 use error::Result;
 use project::Scope;
 
@@ -48,6 +49,8 @@ impl AppArgs {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Open the Reverhost dashboard in your terminal")]
+    Studio(ProjectArgs),
     #[command(about = "Create an account")]
     Register {
         #[arg(long)]
@@ -138,6 +141,13 @@ enum Command {
     },
     #[command(subcommand, about = "Agent skill")]
     Skill(SkillCommand),
+    #[command(about = "Update rever to the latest release")]
+    Update {
+        #[arg(long, value_name = "version", help = "Install this version instead of the latest")]
+        version: Option<String>,
+        #[arg(long, help = "Only check whether a newer version exists")]
+        check: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -460,6 +470,7 @@ enum SkillCommand {
 
 fn run(command: Command) -> Result<()> {
     match command {
+        Command::Studio(scope) => studio::run(&scope.scope()),
         Command::Register { name, email, password, api } => auth::register(name, email, password, api),
         Command::Login { email, password, api } => auth::login(email, password, api),
         Command::Logout => auth::logout(),
@@ -550,6 +561,7 @@ fn run(command: Command) -> Result<()> {
         },
         Command::AcceptInvite { token } => members::accept_invite(token),
         Command::Skill(SkillCommand::Install { agent, global, local }) => skill::install_skill(agent, global, local),
+        Command::Update { version, check } => update::update(version, check),
     }
 }
 

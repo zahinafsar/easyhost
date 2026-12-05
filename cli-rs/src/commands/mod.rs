@@ -10,3 +10,4 @@ pub mod members;
 pub mod projects;
 pub mod skill;
 pub mod storage;
+pub mod update;

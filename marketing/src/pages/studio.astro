@@ -1,0 +1,365 @@
+---
+import Base from "../layouts/Base.astro";
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+import StartCta from "../components/ui/StartCta.astro";
+import NavLink from "../components/ui/NavLink.astro";
+import Section from "../components/ui/Section.astro";
+import Frame from "../components/ui/Frame.astro";
+import Stack from "../components/ui/Stack.astro";
+import Grid from "../components/ui/Grid.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Heading from "../components/ui/Heading.astro";
+import Accent from "../components/ui/Accent.astro";
+import Text from "../components/ui/Text.astro";
+import Link from "../components/ui/Link.astro";
+import InlineCode from "../components/ui/InlineCode.astro";
+import Badge from "../components/ui/Badge.astro";
+import Button from "../components/ui/Button.astro";
+import FeatureCard from "../components/ui/FeatureCard.astro";
+import CodeBlock from "../components/ui/CodeBlock.astro";
+import Table from "../components/ui/Table.astro";
+import Row from "../components/ui/Row.astro";
+import Cell from "../components/ui/Cell.astro";
+import Accordion from "../components/ui/Accordion.astro";
+import AccordionItem from "../components/ui/AccordionItem.astro";
+import StudioScreen from "../components/ui/StudioScreen.astro";
+
+const crumbs = [
+  { name: "Reverhost", path: "/" },
+  { name: "rever studio", path: "/studio" },
+];
+
+const title = "rever studio: The Reverhost Dashboard in Your Terminal | Reverhost";
+const description = "rever studio opens the Reverhost dashboard as a full-screen terminal app: deploy from a folder, read logs, edit env vars, browse Postgres and manage storage.";
+
+const unixInstall = `curl -fsSL https://reverhost.com/install.sh | sh
+rever studio`;
+
+const windowsInstall = `irm https://reverhost.com/install.ps1 | iex
+rever studio`;
+
+const faq = [
+  {
+    q: "Do I need to log in with rever login first?",
+    a: "No. If you are not logged in, studio opens on its own log in and sign up screens. The session it saves is the same one the rest of the CLI uses, so rever deploy works right after.",
+  },
+  {
+    q: "Does studio work over SSH?",
+    a: "Yes. It only needs a terminal, so it works over SSH, inside tmux and in the terminal panel of your editor. Copying credentials uses OSC 52, which most modern terminals support.",
+  },
+  {
+    q: "Is everything from the web dashboard in studio?",
+    a: "Apps, deployments, logs, environment variables, Dockerfiles, domains, storage, the Postgres table editor and SQL console, members, project settings and your plan are all there. The AI Builder stays in the web dashboard.",
+  },
+  {
+    q: "Can I use the mouse?",
+    a: "Yes. Every button, tab, row and list item can be clicked, and the wheel scrolls lists and logs. Every action also has a key, shown on its button.",
+  },
+  {
+    q: "How do I get the latest version?",
+    a: "Run rever update. It downloads the newest release for your platform, checks it against the published checksums and replaces the installed binary.",
+  },
+];
+---
+
+<Base>
+  <Fragment slot="head">
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://reverhost.com/studio" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Reverhost" />
+    <meta property="og:url" content="https://reverhost.com/studio" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://reverhost.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://reverhost.com/og.png" />
+    <script
+      is:inline
+      type="application/ld+json"
+      set:html={JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            name: "rever studio",
+            applicationCategory: "DeveloperApplication",
+            operatingSystem: "macOS, Linux, Windows",
+            description,
+            url: "https://reverhost.com/studio",
+            offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+            publisher: { "@type": "Organization", name: "Reverhost", url: "https://reverhost.com/", logo: "https://reverhost.com/icon-512.png" },
+          },
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: crumbs.map((crumb, index) => ({
+              "@type": "ListItem",
+              position: index + 1,
+              name: crumb.name,
+              item: `https://reverhost.com${crumb.path}`,
+            })),
+          },
+          {
+            "@type": "FAQPage",
+            mainEntity: faq.map((item) => ({
+              "@type": "Question",
+              name: item.q,
+              acceptedAnswer: { "@type": "Answer", text: item.a },
+            })),
+          },
+        ],
+      })}
+    />
+  </Fragment>
+
+  <Nav>
+    <NavLink href="/">Home</NavLink>
+    <NavLink href="/free-nextjs-hosting">Free hosting</NavLink>
+    <NavLink href="/vercel-alternative">vs Vercel</NavLink>
+    <NavLink href="/docs" keep>Docs</NavLink>
+  </Nav>
+
+  <Section size="full" space="none">
+    <Frame padding="md">
+      <Stack gap="md" align="center">
+        <Breadcrumbs items={crumbs} />
+        <Heading level={1} size="xl" align="center" maxWidth="860px" reveal={0}>The Reverhost dashboard, right in your <Accent>terminal</Accent></Heading>
+        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Run <InlineCode>rever studio</InlineCode> and the whole dashboard opens as a full-screen app: deploy a folder, follow the build, read logs, edit environment variables, browse your Postgres tables and manage storage without leaving the terminal.</Text>
+        <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
+          <Badge tone="white" icon="terminal">One command</Badge>
+          <Badge tone="white" icon="zap">Keyboard and mouse</Badge>
+          <Badge tone="white" icon="folder">Deploy any folder</Badge>
+          <Badge tone="green" icon="lock">Shares your CLI login</Badge>
+        </Stack>
+        <Stack direction="row" gap="sm" wrap justify="center" reveal={2}>
+          <Button href="#install" size="lg">Install the CLI</Button>
+          <Button href="/docs/cli" variant="secondary" size="lg">CLI reference</Button>
+        </Stack>
+      </Stack>
+    </Frame>
+  </Section>
+
+  <Section space="md" size="xl">
+    <StudioScreen active="Apps" crumbs={["Apps", "storefront"]} class="studio-hero">
+      <div class="studio-head">
+        <div class="studio-title">storefront <span class="studio-badge studio-badge-info">Building</span></div>
+        <div class="studio-actions">
+          <span class="studio-btn studio-btn-primary">Deploy <i>d</i></span>
+          <span class="studio-btn">Redeploy <i>R</i></span>
+          <span class="studio-btn">Stop <i>S</i></span>
+          <span class="studio-btn">Open <i>o</i></span>
+          <span class="studio-btn studio-btn-danger">Delete <i>D</i></span>
+        </div>
+      </div>
+      <div class="studio-facts">
+        <div><span>Domain</span><b>storefront-3fa1.easyhost.fun</b></div>
+        <div><span>Type</span><b>Docker</b></div>
+        <div><span>Last deploy</span><b>just now</b></div>
+        <div><span>Custom domains</span><b>1</b></div>
+      </div>
+      <div class="studio-tabs">
+        <span class="is-active">Deployments</span>
+        <span>Runtime logs</span>
+        <span>Environment</span>
+        <span>Build</span>
+        <span>Domains</span>
+        <span>Settings</span>
+      </div>
+      <div class="studio-split">
+        <div class="studio-card">
+          <div class="studio-card-head">History</div>
+          <div class="studio-rows">
+            <div class="studio-row is-selected"><span class="studio-badge studio-badge-info">Building</span><em>just now</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-ok">Running</span><em>2 hours ago</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-ok">Running</span><em>yesterday</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-err">Failed</span><em>3 days ago</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-ok">Running</span><em>last week</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-ok">Running</span><em>2 weeks ago</em></div>
+            <div class="studio-row"><span class="studio-badge studio-badge-err">Failed</span><em>2 weeks ago</em></div>
+          </div>
+        </div>
+        <div class="studio-card">
+          <div class="studio-card-head">Build log</div>
+          <div class="studio-log">
+            <p><b class="ok">✓</b> Waited in queue <em>1s</em></p>
+            <p><b class="ok">✓</b> Prepared environment <em>4s</em></p>
+            <p><b class="ok">✓</b> Installed dependencies <em>21s</em></p>
+            <p><b class="run">⠹</b> Building app</p>
+            <p class="dim">#12 [build 4/6] RUN npm run build</p>
+            <p class="dim">#12 Creating an optimized production build ...</p>
+            <p class="dim">#12 Compiled successfully in 9.8s</p>
+            <p class="dim">#12 Collecting page data ...</p>
+            <p class="dim">#12 Generating static pages (14/14)</p>
+            <p class="dim">#12 Finalizing page optimization ...</p>
+            <p class="dim">#13 [runner 2/4] COPY --from=build /app/.next/standalone ./</p>
+            <p class="dim">#13 [runner 3/4] COPY --from=build /app/.next/static ./.next/static</p>
+            <p class="dim">#13 [runner 4/4] COPY --from=build /app/public ./public</p>
+            <p class="dim">#14 exporting to image</p>
+            <p class="dim">#14 writing image sha256:7c1e9a0d2b4f done</p>
+          </div>
+        </div>
+      </div>
+    </StudioScreen>
+  </Section>
+
+  <Section space="lg" size="lg">
+    <Stack gap="lg">
+      <Stack gap="sm" align="center">
+        <Heading level={2} size="lg" align="center">Everything the dashboard does, at terminal speed</Heading>
+        <Text tone="muted" align="center" maxWidth="680px">Studio talks to the same API as the web dashboard, so your projects, apps and data are exactly the same in both.</Text>
+      </Stack>
+      <Grid cols={3} gap="md">
+        <FeatureCard title="Deploy and follow builds" text="Pick a folder, upload it and watch each build step live, or redeploy the last upload." icon="rocket" />
+        <FeatureCard title="Logs and environment" text="Scroll runtime logs, add and edit variables one at a time or as a whole .env file." icon="file-text" />
+        <FeatureCard title="Dockerfile and domains" text="Edit the Dockerfile, start from a template, set the root directory and add custom domains." icon="globe" />
+        <FeatureCard title="Postgres table editor" text="Browse tables page by page, edit a cell in place or run SQL in the console." icon="database" />
+        <FeatureCard title="Storage" text="Upload files, open them and copy the S3 credentials from the Connect dialog." icon="hard-drive" />
+        <FeatureCard title="Team and project" text="Invite members, switch projects with ctrl+p, rename or delete a project and see your plan." icon="users" />
+      </Grid>
+    </Stack>
+  </Section>
+
+  <Section space="lg" size="lg">
+    <Grid cols={2} tablet={1} gap="2xl" align="center">
+      <Stack gap="sm">
+        <Heading level={2} size="lg">Deploy any folder on your machine</Heading>
+        <Text tone="muted">Press <InlineCode>d</InlineCode> on an app and a folder picker opens where you ran studio. Move through folders, then choose Deploy folder. Studio packs the source with the same rules as <InlineCode>rever deploy</InlineCode>, so <InlineCode>node_modules</InlineCode>, <InlineCode>.git</InlineCode> and every <InlineCode>.env*</InlineCode> file stay on your machine.</Text>
+        <Text tone="muted">The build log opens straight away and updates as each step finishes.</Text>
+      </Stack>
+      <StudioScreen bare title="rever studio">
+        <div class="studio-dialog">
+          <div class="studio-dialog-head">Deploy from ~/code/storefront</div>
+          <div class="studio-dialog-body">
+            <div class="studio-pick is-selected">Type a path</div>
+            <div class="studio-pick">..</div>
+            <div class="studio-pick">app/</div>
+            <div class="studio-pick">components/</div>
+            <div class="studio-pick">public/</div>
+          </div>
+          <div class="studio-dialog-foot">
+            <span class="studio-btn">Cancel <i>esc</i></span>
+            <span class="studio-btn studio-btn-primary">Deploy folder <i>d</i></span>
+          </div>
+        </div>
+      </StudioScreen>
+    </Grid>
+  </Section>
+
+  <Section space="lg" size="lg">
+    <Grid cols={2} tablet={1} gap="2xl" align="center">
+      <StudioScreen active="Databases" crumbs={["Databases", "main"]} hints={false} compact>
+        <div class="studio-tabs">
+          <span class="is-active">Table editor</span>
+          <span>SQL console</span>
+        </div>
+        <div class="studio-split studio-split-narrow">
+          <div class="studio-card">
+            <div class="studio-card-head">Tables</div>
+            <div class="studio-rows">
+              <div class="studio-row">orders</div>
+              <div class="studio-row">products</div>
+              <div class="studio-row is-selected">users</div>
+            </div>
+          </div>
+          <div class="studio-card">
+            <div class="studio-card-head">users</div>
+            <table class="studio-table">
+              <thead><tr><th>id</th><th>email</th><th>plan</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>ada@example.com</td><td>pro</td></tr>
+                <tr class="is-selected"><td>2</td><td>linus@example.com</td><td>free</td></tr>
+                <tr><td>3</td><td>grace@example.com</td><td>free</td></tr>
+                <tr><td>4</td><td>alan@example.com</td><td>pro</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </StudioScreen>
+      <Stack gap="sm">
+        <Heading level={2} size="lg">Browse and edit Postgres</Heading>
+        <Text tone="muted">The table editor pages through rows and lets you change a single cell with Enter. The SQL console runs any statement and shows the result as a table, just like <InlineCode>rever db query</InlineCode>.</Text>
+        <Text tone="muted">Connection strings live behind the Connect button, hidden until you press <InlineCode>v</InlineCode>, with a key to copy each one. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for what the database includes.</Text>
+      </Stack>
+    </Grid>
+  </Section>
+
+  <Section space="lg" size="lg">
+    <Grid cols={2} tablet={1} gap="2xl" align="center">
+      <Stack gap="sm">
+        <Heading level={2} size="lg">Log in without leaving the terminal</Heading>
+        <Text tone="muted">With no saved session, studio opens on its own log in screen. You can also create an account, verify your email with the 6-digit code and request a password reset from here.</Text>
+        <Text tone="muted">The token is saved where <InlineCode>rever login</InlineCode> saves it, so every other <InlineCode>rever</InlineCode> command works as soon as you are in.</Text>
+      </Stack>
+      <StudioScreen bare title="rever studio">
+        <div class="studio-auth">
+          <div class="studio-auth-brand"><strong>Reverhost</strong> <span>studio</span></div>
+          <div class="studio-dialog studio-auth-card">
+            <div class="studio-dialog-body">
+              <div class="studio-auth-title">Log in</div>
+              <div class="studio-auth-text">Welcome back to Reverhost.</div>
+              <label>Email</label>
+              <div class="studio-input is-focused">sam@acme.dev<i></i></div>
+              <label>Password <span>Forgot password?</span></label>
+              <div class="studio-input">••••••••••</div>
+              <span class="studio-btn studio-btn-primary studio-btn-block">Log in <i>enter</i></span>
+            </div>
+            <div class="studio-dialog-foot studio-auth-foot">No account? <u>Sign up</u></div>
+          </div>
+        </div>
+      </StudioScreen>
+    </Grid>
+  </Section>
+
+  <Section id="install" space="lg" size="md">
+    <Stack gap="md">
+      <Heading level={2} size="lg">Install and open studio</Heading>
+      <Text tone="muted">Studio ships inside the native <InlineCode>rever</InlineCode> CLI. Install it once, then run <InlineCode>rever studio</InlineCode> from any folder. Pass <InlineCode>--project &lt;slug&gt;</InlineCode> to open a specific project; otherwise it opens the project linked to the folder, or your first project.</Text>
+      <CodeBlock code={unixInstall} label="macOS and Linux" />
+      <CodeBlock code={windowsInstall} label="Windows (PowerShell)" />
+      <Text tone="muted">Already installed? <InlineCode>rever update</InlineCode> moves you to the latest release.</Text>
+    </Stack>
+  </Section>
+
+  <Section space="lg" size="md">
+    <Stack gap="md">
+      <Heading level={2} size="lg">Keys worth knowing</Heading>
+      <Table columns={["Key", "What it does"]}>
+        <Row><Cell head>tab</Cell><Cell>Move between the sidebar and the page</Cell></Row>
+        <Row><Cell head>j / k</Cell><Cell>Move through lists, rows and logs</Cell></Row>
+        <Row><Cell head>1 to 9, [ and ]</Cell><Cell>Switch tabs on an app</Cell></Row>
+        <Row><Cell head>ctrl+p</Cell><Cell>Switch project or create a new one</Cell></Row>
+        <Row><Cell head>ctrl+r</Cell><Cell>Reload the data and redraw the screen</Cell></Row>
+        <Row><Cell head>?</Cell><Cell>Show every key</Cell></Row>
+        <Row><Cell head>q</Cell><Cell>Quit</Cell></Row>
+      </Table>
+      <Text tone="muted">Each button shows its own key next to the label, so you rarely need the list.</Text>
+    </Stack>
+  </Section>
+
+  <Section space="lg" size="md">
+    <Stack gap="md">
+      <Heading level={2} size="lg">Frequently asked questions</Heading>
+      <Accordion>
+        {
+          faq.map((item) => (
+            <AccordionItem question={item.q}>
+              <Text tone="muted">{item.a}</Text>
+            </AccordionItem>
+          ))
+        }
+      </Accordion>
+    </Stack>
+  </Section>
+
+  <Section space="lg" size="lg">
+    <StartCta />
+  </Section>
+
+  <Footer cta={false} />
+</Base>

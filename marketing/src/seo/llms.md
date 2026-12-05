@@ -29,5 +29,6 @@ Key facts:
 
 - [Free Next.js hosting](https://reverhost.com/free-nextjs-hosting): What the free plan includes and how apps run
 - [Free Postgres hosting](https://reverhost.com/free-postgres-hosting): The included Postgres database
+- [rever studio](https://reverhost.com/studio): The dashboard as a full-screen terminal app (`rever studio`), with keyboard and mouse
 - [AI Builder](https://reverhost.com/products/ai-builder): Build an app from a description in the dashboard
 - [Vercel alternative](https://reverhost.com/vercel-alternative): Differences between Reverhost and Vercel Hobby

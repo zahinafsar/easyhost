@@ -20,6 +20,7 @@ export const FOOTER_COLUMNS = [
       ["/products/custom-domains", "Custom domains"],
       ["/languages", "Dockerfile templates"],
       ["/products/cli", "rever CLI"],
+      ["/studio", "rever studio"],
       ["/products/agent-skill", "Agent skill"],
       ["/products/ai-builder", "AI Builder"],
       ["/products/team-members", "Team members"],
@@ -162,7 +163,7 @@ const SITEMAP_RULES = {
 };
 
 
-export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/guides/deploy-nextjs-with-ai-agents", "/contact"];
+export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/studio", "/guides/deploy-nextjs-with-ai-agents", "/contact"];
 
 const GENERATED_FILES = ["/sitemap.xml", "/llms.txt", "/llms-index.json", "/skill.md"];
 const NAV_LINKS = ["/", "/frameworks", "/guides", "/docs"];

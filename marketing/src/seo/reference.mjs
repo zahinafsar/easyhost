@@ -58,6 +58,7 @@ export const CLI_COMMANDS = [
   ["members", "members remove", "rever members remove <email> --yes", "Remove a member from the project.", "Owner only."],
   ["members", "members leave", "rever members leave --yes", "Leave a project you were invited to.", "The owner can't leave their own project."],
   ["members", "accept-invite", "rever accept-invite <link-or-token>", "Join a project from an invite.", "Log in with the invited email first."],
+  ["update", "update", "rever update [--check] [--version <version>]", "Update rever to the latest release.", "Downloads the build for your platform from GitHub, checks it against the release checksums and replaces the installed binary. `--check` only reports whether a newer version exists, and `--version` installs a specific release."],
   ["skill", "skill install", "rever skill install [--agent <claude|codex|cursor>] [--global | --local]", "Install the Reverhost agent skill for Claude Code, Codex or Cursor.", "Without a TTY or with `--json`, pass `--agent` and exactly one of `--global` or `--local`."],
 ];
 
