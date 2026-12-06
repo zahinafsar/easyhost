@@ -21,6 +21,7 @@ import Table from "../../components/ui/Table.astro";
 import Row from "../../components/ui/Row.astro";
 import Cell from "../../components/ui/Cell.astro";
 import CodeBlock from "../../components/ui/CodeBlock.astro";
+import CopyLine from "../../components/ui/CopyLine.astro";
 import Callout from "../../components/ui/Callout.astro";
 import List from "../../components/ui/List.astro";
 import ListItem from "../../components/ui/ListItem.astro";
@@ -150,7 +151,7 @@ const description = "Connect Claude, Codex, Cursor, VS Code or ChatGPT to Reverh
         <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>The Reverhost <Accent>MCP server</Accent></Heading>
         <Text size="lg" tone="muted" align="center" maxWidth="680px" balance reveal={1}>Connect your AI assistant to Reverhost and manage projects, apps, environment variables, domains, Postgres, storage, members and billing by asking for it in plain language.</Text>
         <Box maxWidth="600px" reveal={2}>
-          <CodeBlock code={MCP_URL} />
+          <CopyLine command={MCP_URL} prompt="" copyLabel="Copy URL" />
         </Box>
         <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
           <Badge tone="white" icon="plug">Streamable HTTP</Badge>
