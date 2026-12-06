@@ -118,6 +118,8 @@ model User {
   domainContact  DomainContact?
   domains        RegisteredDomain[]
   domainOrders   DomainOrder[]
+  oauthCodes     OAuthCode[]
+  oauthGrants    OAuthGrant[]
 
   @@map("users")
 }
@@ -476,4 +478,50 @@ model AdminAuditLog {
   @@index([targetId])
   @@index([action])
   @@map("admin_audit_logs")
+}
+
+model OAuthClient {
+  id           String   @id @default(cuid())
+  name         String
+  redirectUris String[]
+  createdAt    DateTime @default(now())
+
+  codes  OAuthCode[]
+  grants OAuthGrant[]
+
+  @@map("oauth_clients")
+}
+
+model OAuthCode {
+  id            String   @id @default(cuid())
+  codeHash      String   @unique
+  clientId      String
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_codes")
+}
+
+model OAuthGrant {
+  id               String    @id @default(cuid())
+  clientId         String
+  userId           String
+  accessHash       String    @unique
+  accessExpiresAt  DateTime
+  refreshHash      String    @unique
+  refreshExpiresAt DateTime
+  lastUsedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("oauth_grants")
 }

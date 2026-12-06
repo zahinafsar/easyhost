@@ -31,6 +31,8 @@ import { AdminAuditPage } from "@/pages/admin-audit";
 import { AdminCleanupPage } from "@/pages/admin-cleanup";
 import { SubscriptionPage } from "@/pages/subscription";
 import { TokensPage } from "@/pages/tokens";
+import { McpPage } from "@/pages/mcp";
+import { OAuthAuthorizePage } from "@/pages/oauth-authorize";
 
 export const router = createBrowserRouter([
   {
@@ -75,6 +77,8 @@ export const router = createBrowserRouter([
       { path: "/builder/:id", element: <BuilderAppPage /> },
       { path: "/subscription", element: <SubscriptionPage /> },
       { path: "/tokens", element: <TokensPage /> },
+      { path: "/mcp", element: <McpPage /> },
+      { path: "/oauth/authorize", element: <OAuthAuthorizePage /> },
       { path: "/members", element: <MembersPage /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "/invite/:token", element: <InvitePage /> },

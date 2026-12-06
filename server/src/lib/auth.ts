@@ -4,6 +4,7 @@ import { SignJWT, jwtVerify, type JWTPayload as JoseJWTPayload } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma.js";
 import { env } from "./env.js";
+import { ACCESS_TOKEN_PREFIX, grantForAccessToken } from "./oauth.js";
 
 const JWT_SECRET = new TextEncoder().encode(env.jwtSecret);
 const AUTH_COOKIE = "auth-token";
@@ -15,7 +16,7 @@ export interface JWTPayload extends JoseJWTPayload {
   impersonatorId?: string;
 }
 
-export type AuthUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+export type AuthUser = NonNullable<Awaited<ReturnType<typeof userFromToken>>>;
 
 export const hashPassword = (password: string) => bcrypt.hash(password, 12);
 
@@ -63,19 +64,29 @@ const getAuthToken = (c: Context) => {
   return undefined;
 };
 
-export const getCurrentUser = async (c: Context) => {
-  const token = getAuthToken(c);
-  if (!token) {
-    return null;
+const resolveToken = async (token: string) => {
+  if (token.startsWith(ACCESS_TOKEN_PREFIX)) {
+    const grant = await grantForAccessToken(token);
+    if (!grant) {
+      return null;
+    }
+    return { userId: grant.userId, impersonatorId: null, viaOAuth: true, oauthClient: grant.clientName };
   }
-
   const payload = await verifyToken(token);
   if (!payload) {
     return null;
   }
+  return { userId: payload.userId, impersonatorId: payload.impersonatorId ?? null, viaOAuth: false, oauthClient: null };
+};
+
+export const userFromToken = async (token: string) => {
+  const session = await resolveToken(token);
+  if (!session) {
+    return null;
+  }
 
   const user = await prisma.user.findUnique({
-    where: { id: payload.userId },
+    where: { id: session.userId },
     select: {
       id: true,
       email: true,
@@ -92,14 +103,22 @@ export const getCurrentUser = async (c: Context) => {
     return null;
   }
 
-  if (!payload.impersonatorId && (!user.lastActiveAt || Date.now() - user.lastActiveAt.getTime() > ACTIVITY_INTERVAL_MS)) {
+  if (!session.impersonatorId && (!user.lastActiveAt || Date.now() - user.lastActiveAt.getTime() > ACTIVITY_INTERVAL_MS)) {
     prisma.user
       .update({ where: { id: user.id }, data: { lastActiveAt: new Date() } })
       .catch((error) => console.error("Failed to record user activity", error));
   }
 
   const { blocked, lastActiveAt, ...currentUser } = user;
-  return { ...currentUser, impersonatorId: payload.impersonatorId ?? null };
+  return { ...currentUser, impersonatorId: session.impersonatorId, viaOAuth: session.viaOAuth, oauthClient: session.oauthClient };
+};
+
+export const getCurrentUser = async (c: Context) => {
+  const token = getAuthToken(c);
+  if (!token) {
+    return null;
+  }
+  return userFromToken(token);
 };
 
 export const generateToken = () => crypto.randomUUID().replace(/-/g, "");

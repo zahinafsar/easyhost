@@ -33,15 +33,31 @@ export type AiStep = AiTextStep | AiToolStep | AiInteractiveStep;
 
 export type AiLiveEvent =
   | { type: "step"; step: AiStep }
-  | { type: "done"; status: "IDLE" | "FAILED"; error: string | null };
+  | { type: "done"; status: "IDLE" | "FAILED"; error: string | null }
+  | { type: "external-step"; client: string; step: AiToolStep }
+  | { type: "external-done" };
 
-type Session = { steps: AiStep[]; emitter: EventEmitter };
+type Session = { appId: string; steps: AiStep[] };
 
+const channels = new Map<string, EventEmitter>();
 const sessions = new Map<string, Session>();
 
+const channel = (appId: string) => {
+  let emitter = channels.get(appId);
+  if (!emitter) {
+    emitter = new EventEmitter();
+    emitter.setMaxListeners(50);
+    channels.set(appId, emitter);
+  }
+  return emitter;
+};
+
+export const publishLive = (appId: string, event: AiLiveEvent) => {
+  channels.get(appId)?.emit("event", event);
+};
+
 export const startLiveSession = (appId: string) => {
-  const session: Session = { steps: [], emitter: new EventEmitter() };
-  session.emitter.setMaxListeners(50);
+  const session: Session = { appId, steps: [] };
   sessions.set(appId, session);
   return session;
 };
@@ -55,25 +71,24 @@ export const upsertStep = (session: Session, step: AiStep) => {
   } else {
     session.steps[index] = step;
   }
-  session.emitter.emit("event", { type: "step", step } satisfies AiLiveEvent);
+  publishLive(session.appId, { type: "step", step });
 };
 
 export const endLiveSession = (appId: string, status: "IDLE" | "FAILED", error: string | null) => {
-  const session = sessions.get(appId);
-  if (!session) {
+  if (!sessions.has(appId)) {
     return;
   }
-  session.emitter.emit("event", { type: "done", status, error } satisfies AiLiveEvent);
   sessions.delete(appId);
+  publishLive(appId, { type: "done", status, error });
 };
 
 export const subscribeLive = (appId: string, listener: (event: AiLiveEvent) => void) => {
-  const session = sessions.get(appId);
-  if (!session) {
-    return null;
-  }
-  session.emitter.on("event", listener);
+  const emitter = channel(appId);
+  emitter.on("event", listener);
   return () => {
-    session.emitter.off("event", listener);
+    emitter.off("event", listener);
+    if (!emitter.listenerCount("event")) {
+      channels.delete(appId);
+    }
   };
 };

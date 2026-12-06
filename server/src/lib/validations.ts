@@ -207,6 +207,27 @@ export const aiWriteFileSchema = z.object({
   content: z.string(),
 });
 
+export const aiEditFileSchema = z.object({
+  path: z.string().trim().min(1, "File path is required").max(300),
+  old_string: z.string(),
+  new_string: z.string(),
+  replace_all: z.boolean().default(false),
+});
+
+export const aiGrepQuerySchema = z.object({
+  pattern: z.string().min(1, "Pattern is required").max(500),
+  include: z.string().max(200).optional(),
+});
+
+export const aiPackagesSchema = z.object({
+  packages: z.array(z.string().trim().min(1)).min(1, "Name at least one package").max(20, "Install at most 20 packages at once"),
+});
+
+export const aiConnectSchema = z.object({
+  service: z.enum(["database", "storage"]),
+  name: z.string().trim().min(1, "Name is required"),
+});
+
 export const aiRespondSchema = z.object({
   stepId: z.string().min(1),
   answers: z.record(z.string(), z.string().trim().max(500)).optional(),

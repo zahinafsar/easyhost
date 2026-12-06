@@ -2,6 +2,7 @@ const REQUIRED = [
   "DATABASE_URL",
   "JWT_SECRET",
   "APP_URL",
+  "API_URL",
   "RESEND_API_KEY",
   "EMAIL_FROM",
   "MINIO_URL",
@@ -81,6 +82,11 @@ if (
   throw new Error("Environment variable DATABASE_URL must be a Postgres URL with a host, explicit port from 1 to 65535, username, password, database name, and sslmode=require, verify-ca, or verify-full");
 }
 
+const apiUrl = url("API_URL");
+if (!["http:", "https:"].includes(apiUrl.protocol) || apiUrl.pathname !== "/") {
+  throw new Error("Environment variable API_URL must be an http(s) origin like https://api.reverhost.com");
+}
+
 const readServiceAccount = () => {
   let parsed: { client_email?: unknown; private_key?: unknown };
   try {
@@ -143,6 +149,7 @@ export const env = {
   isProduction: process.env.NODE_ENV === "production",
   jwtSecret: raw("JWT_SECRET"),
   appUrl: raw("APP_URL"),
+  apiUrl: apiUrl.origin,
   resendApiKey: raw("RESEND_API_KEY"),
   emailFrom: raw("EMAIL_FROM"),
   minio: {

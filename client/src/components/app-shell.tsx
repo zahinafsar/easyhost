@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Coins, CreditCard, LifeBuoy, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Coins, CreditCard, Plug, LifeBuoy, Database, FolderKanban, HardDrive, LogOut, Menu, Plus, Rocket, Settings, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Banner } from "@/components/ui/alert";
@@ -50,6 +50,9 @@ const sectionLabel = (pathname: string) => {
   if (pathname.startsWith("/invite")) {
     return "Invite";
   }
+  if (pathname.startsWith("/mcp")) {
+    return "MCP";
+  }
   return "Dashboard";
 };
 
@@ -89,6 +92,9 @@ const SidebarBody = ({
         </NavItem>
         <NavItem to="/tokens" icon={Coins} onClick={onNavigate}>
           AI Tokens
+        </NavItem>
+        <NavItem to="/mcp" icon={Plug} onClick={onNavigate}>
+          MCP
         </NavItem>
         <NavItem href={`${env.marketingUrl}/contact`} icon={LifeBuoy} onClick={onNavigate}>
           Help & Support
@@ -214,7 +220,15 @@ export const AppShell = () => {
   }
 
   if (!user) {
-    return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  }
+
+  if (location.pathname.startsWith("/oauth/")) {
+    return (
+      <Box className="flex min-h-dvh items-center justify-center p-4">
+        <Outlet />
+      </Box>
+    );
   }
 
   const projectSwitcher = (

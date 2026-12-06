@@ -2,15 +2,17 @@ import { Hono } from "hono";
 import { zipSync } from "fflate";
 import { streamSSE } from "hono/streaming";
 import { liveSession, subscribeLive, type AiLiveEvent, type AiStep } from "../lib/ai-live.js";
+import { externalRun, flushExternal, trackExternal } from "../lib/ai-external.js";
 import { prisma } from "../lib/prisma.js";
 import { LIMITS } from "../lib/limits.js";
 import { SUSPENDED_ERROR, appLimitMessage, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
 import { validate } from "../lib/validator.js";
-import { aiFileQuerySchema, aiPromptSchema, aiWriteFileSchema, aiRespondSchema, createAiAppSchema, type AiElement } from "../lib/validations.js";
+import { aiConnectSchema, aiEditFileSchema, aiFileQuerySchema, aiGrepQuerySchema, aiPackagesSchema, aiPromptSchema, aiWriteFileSchema, aiRespondSchema, createAiAppSchema, type AiElement } from "../lib/validations.js";
 import { AI_THEMES, findTheme, themeCss } from "../lib/ai-themes.js";
 import { projectAppsWhere, resourceSlug, withAppUrl } from "../lib/project-apps.js";
 import { env } from "../lib/env.js";
-import { AiFileError, aiPreviewUrl, generateAuthSecret, isAiAssetPath, listAiFiles, readAiAsset, readAiFile, readAllAiFileBytes, saveAiAsset, startAiApp, writeAiFile } from "../lib/ai-apps.js";
+import { AiFileError, aiPreviewUrl, connectBucket, connectDatabase, deleteAiFile, generateAuthSecret, installAiPackages, isAiAssetPath, listAiFiles, readAiAsset, readAiFile, readAllAiFileBytes, saveAiAsset, startAiApp, writeAiFile } from "../lib/ai-apps.js";
+import { createWorkspace, replaceInContent } from "../lib/ai-workspace.js";
 import { starterFiles } from "../lib/ai-template.js";
 import { startGeneration } from "../lib/ai-agent.js";
 import { wakeApp } from "../lib/sleep.js";
@@ -30,6 +32,8 @@ const aiAppSummary = {
   aiProgress: true,
   aiError: true,
   aiSteps: true,
+  aiDatabaseId: true,
+  aiBucketId: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -37,6 +41,10 @@ const aiAppSummary = {
 const findAiApp = (projectId: string, idOrSlug: string) => prisma.app.findFirst({
   where: { kind: "AI", AND: [projectAppsWhere(projectId), { OR: [{ id: idOrSlug }, { slug: idOrSlug }] }] },
 });
+
+const GENERATING_ERROR = "Wait for the AI to finish before editing files";
+
+const isMissingFile = (error: unknown) => (error as { code?: string }).code === "NoSuchKey";
 
 export const aiAppRoutes = new Hono<UserEnv>()
   .use(requireUser)
@@ -135,16 +143,22 @@ export const aiAppRoutes = new Hono<UserEnv>()
     if (isAiAssetPath(c.req.valid("query").path)) {
       return c.json({ error: "Uploaded images cannot be opened as text" }, 400);
     }
+    const filePath = c.req.valid("query").path;
+    const step = trackExternal(app.id, c.get("user"), "read_file", `Reading ${filePath}`);
     try {
-      const content = await readAiFile(app.id, c.req.valid("query").path);
-      return c.json({ path: c.req.valid("query").path, content });
+      const content = await readAiFile(app.id, filePath);
+      step.done(`Read ${filePath}`);
+      return c.json({ path: filePath, content });
     } catch (error) {
       if (error instanceof AiFileError) {
+        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
-      if ((error as { code?: string }).code === "NoSuchKey") {
+      if (isMissingFile(error)) {
+        step.fail("File not found");
         return c.json({ error: "File not found" }, 404);
       }
+      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -154,18 +168,160 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: "AI app not found" }, 404);
     }
     if (app.aiStatus === "GENERATING") {
-      return c.json({ error: "Wait for the AI to finish before editing files" }, 409);
+      return c.json({ error: GENERATING_ERROR }, 409);
     }
     const { path, content } = c.req.valid("json");
+    const step = trackExternal(app.id, c.get("user"), "write_file", `Writing ${path}`, content);
     try {
       const saved = await writeAiFile(app, path, content);
+      step.done(`Wrote ${saved}`);
       return c.json({ path: saved });
     } catch (error) {
       if (error instanceof AiFileError) {
+        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
+      step.fail("Something went wrong");
       throw error;
     }
+  })
+  .post("/:id/file/edit", validate("json", aiEditFileSchema), async (c) => {
+    const app = await findAiApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "AI app not found" }, 404);
+    }
+    if (app.aiStatus === "GENERATING") {
+      return c.json({ error: GENERATING_ERROR }, 409);
+    }
+    const { path, old_string, new_string, replace_all } = c.req.valid("json");
+    const step = trackExternal(app.id, c.get("user"), "edit_file", `Editing ${path}`, new_string);
+    try {
+      const content = replaceInContent(await readAiFile(app.id, path), old_string, new_string, replace_all);
+      const saved = await writeAiFile(app, path, content);
+      step.done(`Edited ${saved}`);
+      return c.json({ path: saved });
+    } catch (error) {
+      if (error instanceof AiFileError) {
+        step.fail(error.message);
+        return c.json({ error: error.message }, 400);
+      }
+      if (isMissingFile(error)) {
+        step.fail("File not found");
+        return c.json({ error: "File not found" }, 404);
+      }
+      step.fail("Something went wrong");
+      throw error;
+    }
+  })
+  .delete("/:id/file", validate("query", aiFileQuerySchema), async (c) => {
+    const app = await findAiApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "AI app not found" }, 404);
+    }
+    if (app.aiStatus === "GENERATING") {
+      return c.json({ error: GENERATING_ERROR }, 409);
+    }
+    const filePath = c.req.valid("query").path;
+    const step = trackExternal(app.id, c.get("user"), "delete_file", `Deleting ${filePath}`);
+    try {
+      const removed = await deleteAiFile(app, filePath);
+      step.done(`Deleted ${removed}`);
+      return c.json({ path: removed });
+    } catch (error) {
+      if (error instanceof AiFileError) {
+        step.fail(error.message);
+        return c.json({ error: error.message }, 400);
+      }
+      step.fail("Something went wrong");
+      throw error;
+    }
+  })
+  .get("/:id/grep", validate("query", aiGrepQuerySchema), async (c) => {
+    const app = await findAiApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "AI app not found" }, 404);
+    }
+    const { pattern, include } = c.req.valid("query");
+    const step = trackExternal(app.id, c.get("user"), "grep", `Searching for ${pattern}`);
+    try {
+      const matches = await createWorkspace(app).grep(pattern, include);
+      step.done(`Searched for ${pattern}`);
+      return c.json({ matches });
+    } catch (error) {
+      if (error instanceof AiFileError) {
+        step.fail(error.message);
+        return c.json({ error: error.message }, 400);
+      }
+      step.fail("Something went wrong");
+      throw error;
+    }
+  })
+  .post("/:id/packages", validate("json", aiPackagesSchema), async (c) => {
+    const app = await findAiApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "AI app not found" }, 404);
+    }
+    if (app.aiStatus === "GENERATING") {
+      return c.json({ error: GENERATING_ERROR }, 409);
+    }
+    if (app.suspended) {
+      return c.json({ error: SUSPENDED_ERROR }, 402);
+    }
+    const packages = c.req.valid("json").packages;
+    const step = trackExternal(app.id, c.get("user"), "install_packages", `Installing ${packages.join(", ")}`);
+    try {
+      const result = await installAiPackages(app, packages);
+      if (!result.ok) {
+        step.fail(result.output);
+        return c.json({ error: `npm install failed:\n${result.output}` }, 400);
+      }
+      step.done(`Installed ${packages.join(", ")}`, result.output);
+      return c.json({ output: result.output });
+    } catch (error) {
+      if (error instanceof AiFileError) {
+        step.fail(error.message);
+        return c.json({ error: error.message }, 400);
+      }
+      step.fail("Something went wrong");
+      throw error;
+    }
+  })
+  .post("/:id/connect", validate("json", aiConnectSchema), async (c) => {
+    const app = await findAiApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "AI app not found" }, 404);
+    }
+    if (app.aiStatus === "GENERATING") {
+      return c.json({ error: GENERATING_ERROR }, 409);
+    }
+    if (app.suspended) {
+      return c.json({ error: SUSPENDED_ERROR }, 402);
+    }
+    const { service, name } = c.req.valid("json");
+    if (service === "database") {
+      const step = trackExternal(app.id, c.get("user"), "connect_database", `Connecting the database ${name}`);
+      const database = await connectDatabase(app, name).catch((error) => {
+        step.fail("Something went wrong");
+        throw error;
+      });
+      if (!database) {
+        step.fail(`The project has no database named ${name}`);
+        return c.json({ error: `The project has no database named ${name}` }, 404);
+      }
+      step.done(`Connected the database ${name}`);
+      return c.json({ message: `Database ${name} connected. The app restarted with DATABASE_URL set.` });
+    }
+    const step = trackExternal(app.id, c.get("user"), "connect_storage", `Connecting the storage ${name}`);
+    const bucket = await connectBucket(app, name).catch((error) => {
+      step.fail("Something went wrong");
+      throw error;
+    });
+    if (!bucket) {
+      step.fail(`The project has no bucket named ${name}`);
+      return c.json({ error: `The project has no bucket named ${name}` }, 404);
+    }
+    step.done(`Connected the storage ${name}`);
+    return c.json({ message: `Bucket ${name} connected. The app restarted with the S3_* variables set.` });
   })
   .post("/:id/assets", async (c) => {
     const app = await findAiApp(c.get("projectId"), c.req.param("id"));
@@ -236,6 +392,7 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: SUSPENDED_ERROR }, 402);
     }
 
+    await flushExternal(app.id);
     const projectId = c.get("projectId");
     const used = await prisma.aiMessage.count({
       where: {
@@ -357,9 +514,6 @@ export const aiAppRoutes = new Hono<UserEnv>()
     }
     c.header("X-Accel-Buffering", "no");
     return streamSSE(c, async (stream) => {
-      const send = (event: AiLiveEvent | { type: "snapshot"; steps: unknown[]; generating: boolean }) => {
-        return stream.writeSSE({ data: JSON.stringify(event) });
-      };
       let finished = false;
       const queue: AiLiveEvent[] = [];
       let wake: (() => void) | null = null;
@@ -367,16 +521,15 @@ export const aiAppRoutes = new Hono<UserEnv>()
         queue.push(event);
         wake?.();
       });
-      const session = liveSession(app.id);
-      await send({ type: "snapshot", steps: session?.steps ?? [], generating: !!unsubscribe });
-      if (!unsubscribe) {
-        return;
-      }
       stream.onAbort(() => {
         finished = true;
         wake?.();
       });
       try {
+        const session = liveSession(app.id);
+        await stream.writeSSE({
+          data: JSON.stringify({ type: "snapshot", steps: session?.steps ?? [], generating: !!session, external: externalRun(app.id) }),
+        });
         while (!finished) {
           if (!queue.length) {
             await new Promise<void>((resolve) => {
@@ -390,13 +543,10 @@ export const aiAppRoutes = new Hono<UserEnv>()
             continue;
           }
           const event = queue.shift() as AiLiveEvent;
-          await send(event);
-          if (event.type === "done") {
-            finished = true;
-          }
+          await stream.writeSSE({ data: JSON.stringify(event) });
         }
       } finally {
-        unsubscribe?.();
+        unsubscribe();
       }
     });
   });

@@ -16,6 +16,8 @@ import { ensureWakeConfig } from "./lib/npm.js";
 import { adminRoutes } from "./routes/admin.js";
 import { adminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { tokenRoutes } from "./routes/tokens.js";
+import { oauthRoutes } from "./routes/oauth.js";
+import { mcpRoutes } from "./routes/mcp.js";
 import { billingRoutes, paymentWebhookRoutes } from "./routes/billing.js";
 import { startBillingWorker } from "./lib/billing.js";
 import { startMetricsWorker } from "./lib/metrics.js";
@@ -44,6 +46,7 @@ const routes = app
   .route("/apps", appRoutes)
   .route("/ai-apps", aiAppRoutes)
   .route("/tokens", tokenRoutes)
+  .route("/oauth", oauthRoutes)
   .route("/billing", billingRoutes)
   .route("/webhooks/paddle", paymentWebhookRoutes)
   .route("/admin", adminRoutes)
@@ -114,6 +117,7 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
+server.route("/", mcpRoutes(app));
 server.route("/", app);
 
 serve({ fetch: server.fetch, port }, (info) => {

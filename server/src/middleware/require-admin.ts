@@ -7,7 +7,7 @@ export const requireAdmin = createMiddleware<UserEnv>(async (c, next) => {
   if (!user) {
     return c.json({ error: "Unauthorized" }, 401);
   }
-  if (user.role !== "ADMIN" || user.impersonatorId) {
+  if (user.role !== "ADMIN" || user.impersonatorId || user.viaOAuth) {
     return c.json({ error: "Admin access required" }, 403);
   }
   c.set("user", user);

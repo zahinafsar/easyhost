@@ -26,6 +26,7 @@ import {
   MousePointerClick,
   Package,
   Play,
+  Plug,
   RefreshCw,
   Search,
   SendHorizontal,
@@ -39,6 +40,7 @@ import {
 import { toast } from "sonner";
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Card,
@@ -177,10 +179,41 @@ const ElementChip = ({ element, onRemove }: { element: SelectedElement; onRemove
 
 type Respond = (body: { stepId: string; answers?: Record<string, string>; approve?: true; theme?: string }) => void;
 type CardProps = { respond?: Respond; pending: boolean };
+type ExternalRun = { client: string; steps: Step[] };
 type LiveEvent =
-  | { type: "snapshot"; steps: Step[]; generating: boolean }
+  | { type: "snapshot"; steps: Step[]; generating: boolean; external: ExternalRun | null }
   | { type: "step"; step: Step }
-  | { type: "done"; status: string; error: string | null };
+  | { type: "done"; status: string; error: string | null }
+  | { type: "external-step"; client: string; step: Step }
+  | { type: "external-done" };
+
+const RELOAD_DELAYS: Record<string, number> = {
+  write_file: 900,
+  edit_file: 900,
+  delete_file: 900,
+  install_packages: 2500,
+  connect_database: 2500,
+  connect_storage: 2500,
+};
+
+const RESTART_TOOLS = new Set(["install_packages", "connect_database", "connect_storage"]);
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  write_file: "Applying changes",
+  edit_file: "Applying changes",
+  delete_file: "Applying changes",
+  install_packages: "Installing packages",
+  connect_database: "Connecting database",
+  connect_storage: "Connecting storage",
+};
+
+const runningActivity = (steps: Step[]) => {
+  const running = steps.find((step) => step.type === "tool" && step.status === "running" && ACTIVITY_LABELS[step.tool]);
+  if (running && running.type === "tool") {
+    return ACTIVITY_LABELS[running.tool];
+  }
+  return null;
+};
 
 const TOOL_ICONS: Record<string, typeof FileCode2> = {
   write_file: FileCode2,
@@ -225,6 +258,12 @@ const upsert = (steps: Step[], step: Step) => {
   return next;
 };
 
+const McpBadge = () => (
+  <Badge variant="muted" className="h-4 px-1.5 py-0 text-[10px] leading-none font-medium">
+    MCP
+  </Badge>
+);
+
 const StatusIcon = ({ status }: { status: ToolStep["status"] }) => {
   if (status === "running") {
     return <Spinner size="sm" tone="accent" label="Running" />;
@@ -235,7 +274,7 @@ const StatusIcon = ({ status }: { status: ToolStep["status"] }) => {
   return <Icon icon={Check} size="sm" tone="success" label="Done" />;
 };
 
-const ToolStepView = ({ step }: { step: ToolStep }) => {
+const ToolStepView = ({ step, mcp = false }: { step: ToolStep; mcp?: boolean }) => {
   const [open, setOpen] = useState<boolean | null>(null);
   const detailRef = useRef<HTMLElement>(null);
   const ToolIcon = TOOL_ICONS[step.tool] ?? FileCode2;
@@ -263,6 +302,7 @@ const ToolStepView = ({ step }: { step: ToolStep }) => {
         <Text as="span" size="xs" mono truncate className="flex-1">
           {step.title}
         </Text>
+        {mcp && <McpBadge />}
         <StatusIcon status={step.status} />
         {hasBody && <Icon icon={ChevronDown} size="sm" tone="muted" className={cn("transition-transform", expanded && "rotate-180")} />}
       </Button>
@@ -497,8 +537,10 @@ const StepsView = ({
   respond,
   pending = false,
   onChangePlan = () => undefined,
+  mcp = false,
 }: {
   steps: Step[];
+  mcp?: boolean;
   themes?: Theme[];
   respond?: Respond;
   pending?: boolean;
@@ -518,7 +560,7 @@ const StepsView = ({
       if (step.type === "theme") {
         return <ThemeCard key={step.id} step={step} themes={themes} respond={respond} pending={pending} />;
       }
-      return <ToolStepView key={step.id} step={step} />;
+      return <ToolStepView key={step.id} step={step} mcp={mcp} />;
     })}
   </Stack>
 );
@@ -698,6 +740,10 @@ export const BuilderAppPage = () => {
   const imageInput = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const [liveSteps, setLiveSteps] = useState<Step[]>([]);
+  const [external, setExternal] = useState<ExternalRun | null>(null);
+  const [reloadPending, setReloadPending] = useState(false);
+  const [frameLoading, setFrameLoading] = useState(true);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lastEventAt, setLastEventAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const wasGenerating = useRef(false);
@@ -779,12 +825,35 @@ export const BuilderAppPage = () => {
 
   useEffect(() => {
     setInspectorReady(false);
+    setFrameLoading(true);
   }, [previewKey, previewUrl]);
 
   useEffect(() => {
-    if (!generating) {
-      return;
-    }
+    return () => {
+      if (reloadTimer.current) {
+        clearTimeout(reloadTimer.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const reloadAfter = (step: Step) => {
+      if (step.type !== "tool" || step.status !== "done" || !RELOAD_DELAYS[step.tool]) {
+        return;
+      }
+      if (RESTART_TOOLS.has(step.tool)) {
+        queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
+      }
+      if (reloadTimer.current) {
+        clearTimeout(reloadTimer.current);
+      }
+      setReloadPending(true);
+      reloadTimer.current = setTimeout(() => {
+        reloadTimer.current = null;
+        setReloadPending(false);
+        setPreviewKey((key) => key + 1);
+      }, RELOAD_DELAYS[step.tool]);
+    };
     const source = new EventSource(`/api/ai-apps/${id}/events?projectId=${encodeURIComponent(selectedProjectId() ?? "")}`, {
       withCredentials: true,
     });
@@ -793,23 +862,29 @@ export const BuilderAppPage = () => {
       setLastEventAt(Date.now());
       if (event.type === "snapshot") {
         setLiveSteps(event.steps);
-        if (!event.generating) {
-          source.close();
-          queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
-        }
+        setExternal(event.external);
+        queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
         return;
       }
       if (event.type === "step") {
         setLiveSteps((steps) => upsert(steps, event.step));
+        reloadAfter(event.step);
         return;
       }
-      source.close();
+      if (event.type === "external-step") {
+        setExternal((current) => ({ client: event.client, steps: upsert(current?.steps ?? [], event.step) }));
+        reloadAfter(event.step);
+        return;
+      }
+      if (event.type === "external-done") {
+        setExternal(null);
+      }
       queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
     };
     return () => {
       source.close();
     };
-  }, [generating, id, queryClient]);
+  }, [id, queryClient]);
 
   useEffect(() => {
     if (!generating) {
@@ -832,7 +907,7 @@ export const BuilderAppPage = () => {
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messageCount, generating, liveSteps]);
+  }, [messageCount, generating, liveSteps, external]);
 
   const send = useApiMutation({
     mutationFn: () => unwrap(api["ai-apps"][":id"].prompt.$post({ param: { id }, json: { prompt: prompt.trim(), elements, attachments } })),
@@ -888,6 +963,21 @@ export const BuilderAppPage = () => {
     activity = lastLive.title;
   }
   const idleSeconds = Math.max(0, Math.floor((now - lastEventAt) / 1000));
+  let previewActivity = runningActivity([...liveSteps, ...(external?.steps ?? [])]);
+  if (!previewActivity && start.isPending) {
+    previewActivity = "Starting app";
+  }
+  if (!previewActivity && reloadPending) {
+    previewActivity = "Reloading preview";
+  }
+  if (!previewActivity && frameLoading) {
+    previewActivity = "Loading preview";
+  }
+  let externalActivity: string | null = null;
+  const externalRunning = external?.steps.find((step) => step.type === "tool" && step.status === "running");
+  if (externalRunning && externalRunning.type === "tool") {
+    externalActivity = externalRunning.title;
+  }
   let currentSteps = liveSteps;
   if (!currentSteps.length && app.aiStatus === "FAILED") {
     currentSteps = app.steps;
@@ -1033,7 +1123,15 @@ export const BuilderAppPage = () => {
                 icon={Sparkles}
                 size="sm"
                 title="Describe what to build"
-                description="Your app can use a database, file storage and sign up."
+                description="Or build it with your own AI over MCP."
+                action={
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to="/mcp" variant="plain">
+                      <Plug />
+                      Connect MCP
+                    </Link>
+                  </Button>
+                }
               />
             )}
             {messages.map((message) => {
@@ -1062,6 +1160,11 @@ export const BuilderAppPage = () => {
                   </Stack>
                 );
               }
+              if (message.role === "external") {
+                return (
+                  <StepsView key={message.id} steps={(message.steps as Step[]).filter((step) => step.type === "tool")} themes={themes} mcp />
+                );
+              }
               if (message.steps.length) {
                 let handler: Respond | undefined = undefined;
                 if (message.id === lastAssistantId && !generating) {
@@ -1080,6 +1183,19 @@ export const BuilderAppPage = () => {
               }
               return <Markdown key={message.id}>{message.content}</Markdown>;
             })}
+            {external && (
+              <Stack gap={2}>
+                <StepsView steps={external.steps} themes={themes} mcp />
+                {externalActivity && (
+                  <HStack gap={2}>
+                    <Spinner size="sm" tone="accent" />
+                    <Text as="span" size="xs" tone="muted" truncate>
+                      {externalActivity}
+                    </Text>
+                  </HStack>
+                )}
+              </Stack>
+            )}
             {(generating || app.aiStatus === "FAILED") && <StepsView steps={currentSteps} themes={themes} />}
             {generating && (
               <HStack gap={2}>
@@ -1240,7 +1356,15 @@ export const BuilderAppPage = () => {
                 </Tooltip>
               </HStack>
             </HStack>
-            <Box className={cn("min-h-0 flex-1 bg-surface-2", device !== "desktop" && "p-4")}>
+            <Box className={cn("relative min-h-0 flex-1 bg-surface-2", device !== "desktop" && "p-4")}>
+              {previewUrl && previewActivity && (
+                <HStack gap={2} className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md border border-border bg-surface px-3 py-1.5">
+                  <Spinner size="sm" tone="accent" />
+                  <Text as="span" size="xs">
+                    {previewActivity}
+                  </Text>
+                </HStack>
+              )}
               {previewUrl && (
                 <Box
                   className={cn(
@@ -1249,7 +1373,7 @@ export const BuilderAppPage = () => {
                     device !== "desktop" && "rounded-2xl border border-border",
                   )}
                 >
-                  <Embed ref={preview} key={previewKey} src={previewUrl} title={`${app.name} preview`} className="bg-white" />
+                  <Embed ref={preview} key={previewKey} src={previewUrl} title={`${app.name} preview`} className="bg-white" onLoad={() => setFrameLoading(false)} />
                 </Box>
               )}
               {!previewUrl && (

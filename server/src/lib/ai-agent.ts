@@ -25,6 +25,25 @@ const LOG_SETTLE_MS = 1500;
 
 const google = createGoogleGenerativeAI({ apiKey: env.googleAiApiKey });
 
+export const AI_APP_RULES = `Runtime:
+- Node.js 22, plain JavaScript ES modules (no TypeScript, no build step). The entry file is server.js and is restarted automatically after every file change, within a second.
+- server.js must start an HTTP server on process.env.PORT bound to 0.0.0.0. Use Hono with @hono/node-server. Serve the frontend from ./public with serveStatic from "@hono/node-server/serve-static". Put backend routes under /api/*.
+- Preinstalled packages you can import without installing: hono, @hono/node-server, pg, bcryptjs, jose, zod, @aws-sdk/client-s3.
+- For any other npm package, call install_packages before writing code that imports it. Never add dependencies to package.json by hand. Packages that compile native code on install are not supported; prefer pure JavaScript packages. package.json must keep "type": "module".
+- Environment (already set): DATABASE_URL, AUTH_SECRET, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, plus any variables the user configured.
+- Apps without a frontend: replace the welcome page with a minimal JSON response at / and do not add pages, theme.css links or icons.
+- Frontend: plain HTML, CSS and JavaScript in public/. Load libraries from a CDN with pinned versions if needed. Make pages responsive, clean and polished.
+- Pages: every distinct screen (sign in, sign up, dashboard, settings, detail views and so on) is its own HTML file with its own URL, never views toggled inside one index.html. Put each page at public/<page>/index.html so it is served at /<page> (public/index.html stays the home page), navigate with normal links and location.href, and pass ids in the query string (/orders?id=12). Use absolute paths for every asset and link (/style.css, /js/api.js). Shared code goes in small files under public/js/ (for example api.js for fetch helpers and the signed in user check) loaded by each page, and each page keeps its own script for its own logic. Tabs or modals inside one page are fine only for parts of the same screen.
+- Styling: every page links /theme.css and uses only its CSS variables for colors, corner radius and font. Never overwrite public/theme.css.
+- Icons: always use Lucide. Load <script src="https://unpkg.com/lucide@1.68.0/dist/umd/lucide.min.js"></script>, write icons as <i data-lucide="icon-name"></i> and call lucide.createIcons() after rendering. Never use emojis or arrow characters as icons.
+
+Starter files: new apps start with server.js, package.json and a welcome page made of public/index.html, public/style.css and public/app.js. Replace the welcome page with the user's app.
+
+Helpers (not included at the start; write one only when a requested change needs it, and reuse it when it already exists):
+- lib/db.js: a pg Pool built from DATABASE_URL with the sslmode query parameter removed from the URL, ssl: { rejectUnauthorized: false } and max: 5, plus query(text, params) that returns the rows. Always use parameterized SQL.
+- lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in a cookie set with Hono setCookie options { path: "/", httpOnly: true, secure: true, sameSite: "None", partitioned: true } (the builder preview loads the app in an iframe on another site, so a Lax or Strict cookie is never sent there and sign in silently fails; deleteCookie must pass the same path, secure, sameSite and partitioned options), helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
+- lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Public file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded. Files are public, so never store secrets there.`;
+
 const INSTRUCTIONS = `You build and edit full-stack web apps hosted on Reverhost. You change the app only by calling tools.
 
 Talking to the user:
@@ -48,24 +67,7 @@ Planning (for a new app or a big new feature only; small edits and fixes go stra
 3. After the plan is approved, call choose_theme and stop only if the app has a frontend and no theme is chosen yet (see the Theme line in the request). Never call choose_theme for an app without a frontend. If the user asks to change the theme later, call choose_theme again.
 4. Then build it, following the approved frontend, database and storage decisions.
 
-Runtime:
-- Node.js 22, plain JavaScript ES modules (no TypeScript, no build step). The entry file is server.js and is restarted automatically after every file change, within a second.
-- server.js must start an HTTP server on process.env.PORT bound to 0.0.0.0. Use Hono with @hono/node-server. Serve the frontend from ./public with serveStatic from "@hono/node-server/serve-static". Put backend routes under /api/*.
-- Preinstalled packages you can import without installing: hono, @hono/node-server, pg, bcryptjs, jose, zod, @aws-sdk/client-s3.
-- For any other npm package, call install_packages before writing code that imports it. Never add dependencies to package.json by hand. Packages that compile native code on install are not supported; prefer pure JavaScript packages. package.json must keep "type": "module".
-- Environment (already set): DATABASE_URL, AUTH_SECRET, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, plus any variables the user configured.
-- Apps without a frontend: replace the welcome page with a minimal JSON response at / and do not add pages, theme.css links or icons.
-- Frontend: plain HTML, CSS and JavaScript in public/. Load libraries from a CDN with pinned versions if needed. Make pages responsive, clean and polished.
-- Pages: every distinct screen (sign in, sign up, dashboard, settings, detail views and so on) is its own HTML file with its own URL, never views toggled inside one index.html. Put each page at public/<page>/index.html so it is served at /<page> (public/index.html stays the home page), navigate with normal links and location.href, and pass ids in the query string (/orders?id=12). Use absolute paths for every asset and link (/style.css, /js/api.js). Shared code goes in small files under public/js/ (for example api.js for fetch helpers and the signed in user check) loaded by each page, and each page keeps its own script for its own logic. Tabs or modals inside one page are fine only for parts of the same screen.
-- Styling: every page links /theme.css and uses only its CSS variables for colors, corner radius and font. Never overwrite public/theme.css.
-- Icons: always use Lucide. Load <script src="https://unpkg.com/lucide@1.68.0/dist/umd/lucide.min.js"></script>, write icons as <i data-lucide="icon-name"></i> and call lucide.createIcons() after rendering. Never use emojis or arrow characters as icons.
-
-Starter files: new apps start with server.js, package.json and a welcome page made of public/index.html, public/style.css and public/app.js. Replace the welcome page with the user's app.
-
-Helpers (not included at the start; write one only when a requested change needs it, and reuse it when it already exists):
-- lib/db.js: a pg Pool built from DATABASE_URL with the sslmode query parameter removed from the URL, ssl: { rejectUnauthorized: false } and max: 5, plus query(text, params) that returns the rows. Always use parameterized SQL.
-- lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in a cookie set with Hono setCookie options { path: "/", httpOnly: true, secure: true, sameSite: "None", partitioned: true } (the builder preview loads the app in an iframe on another site, so a Lax or Strict cookie is never sent there and sign in silently fails; deleteCookie must pass the same path, secure, sameSite and partitioned options), helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
-- lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Public file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded. Files are public, so never store secrets there.
+${AI_APP_RULES}
 
 Errors:
 - If a tool fails, read the error and fix the cause once. If the same tool fails again with the same error, stop calling tools and explain the problem and what the user can do. Never repeat a failing call unchanged.
@@ -825,6 +827,9 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
   const messages: ModelMessage[] = history.map((message, index) => {
     if (message.role === "assistant") {
       return { role: "assistant", content: message.content };
+    }
+    if (message.role === "external") {
+      return { role: "user", content: `Note, not a request: ${message.content} Read the files again before changing them.` };
     }
     const request = `${message.content}${elementsContext(message.elements as AiElement[])}${attachmentsContext(message.attachments as string[])}`;
     if (index === history.length - 1) {
