@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { statfs } from "node:fs/promises";
 import os from "node:os";
-import type { Prisma, Subscription } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { createToken, setAuthCookie } from "../lib/auth.js";
 import { docker, containerName, stopContainer } from "../lib/docker.js";
@@ -12,8 +12,7 @@ import { cleanJunk, scanJunk } from "../lib/cleanup.js";
 import { appHost, appUrl } from "../lib/domains.js";
 import { sendAccountBlockedEmail, sendAccountDeletedEmail, sendProjectDeletedEmail } from "../lib/email.js";
 import { LIMITS } from "../lib/limits.js";
-import { FREE, PRO } from "../lib/plans.js";
-import { isSubscriptionActive } from "../lib/billing.js";
+import { planFor } from "../lib/billing.js";
 import { emailDomain } from "../lib/email-domains.js";
 import { containerUsage } from "../lib/metrics.js";
 import { AUDIT_ACTIONS, audit } from "../lib/audit.js";
@@ -121,20 +120,16 @@ const check = async (name: string, run: () => Promise<string>): Promise<Check> =
 
 const dayAgo = () => new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-const planOf = (subscription: Pick<Subscription, "status" | "endsAt"> | null) => {
-  if (isSubscriptionActive(subscription)) {
-    return PRO;
-  }
-  return FREE;
-};
-
 const usersWhere = (search: string, plan: string, state: string) => {
   const conditions: Prisma.UserWhereInput[] = [];
   if (search) {
     conditions.push({ OR: [{ email: { contains: search, mode: "insensitive" } }, { name: { contains: search, mode: "insensitive" } }] });
   }
   if (plan === "pro") {
-    conditions.push({ subscription: { is: activeSubscriptionWhere() } });
+    conditions.push({ subscription: { is: { AND: [activeSubscriptionWhere(), { plan: "PRO" }] } } });
+  }
+  if (plan === "enterprise") {
+    conditions.push({ subscription: { is: { AND: [activeSubscriptionWhere(), { plan: "ENTERPRISE" }] } } });
   }
   if (plan === "free") {
     conditions.push({ NOT: { subscription: { is: activeSubscriptionWhere() } } });
@@ -236,10 +231,7 @@ const projectApps = <T extends ProjectRow>(project: T) => {
   return apps;
 };
 
-const projectDatabaseBytes = async (database: { dbName: string } | null) => {
-  if (!database) {
-    return null;
-  }
+const projectDatabaseBytes = async (database: { dbName: string }) => {
   try {
     const sizes = await databaseSizes([database.dbName]);
     return sizes.get(database.dbName) ?? 0;
@@ -248,10 +240,7 @@ const projectDatabaseBytes = async (database: { dbName: string } | null) => {
   }
 };
 
-const projectStorageBytes = async (bucket: { minioName: string } | null) => {
-  if (!bucket) {
-    return null;
-  }
+const projectStorageBytes = async (bucket: { minioName: string }) => {
   try {
     return await bucketSize(bucket.minioName);
   } catch {
@@ -275,13 +264,6 @@ const projectHistory = async (appIds: string[]) => {
     GROUP BY bucket
     ORDER BY bucket
   `;
-};
-
-const withBytes = <T extends object>(resource: T | null, bytes: number | null) => {
-  if (!resource) {
-    return null;
-  }
-  return { ...resource, bytes };
 };
 
 export const adminRoutes = new Hono<UserEnv>()
@@ -368,7 +350,7 @@ export const adminRoutes = new Hono<UserEnv>()
           lastActiveAt: true,
           tokenBalance: true,
           apps: { select: { id: true, status: true, parentProjectId: true, appEnabled: true } },
-          subscription: { select: { status: true, endsAt: true } },
+          subscription: { select: { status: true, endsAt: true, plan: true } },
         },
       }),
       prisma.user.count({ where }),
@@ -376,11 +358,12 @@ export const adminRoutes = new Hono<UserEnv>()
 
     return c.json({
       users: users.map(({ apps, subscription, ...user }) => {
-        const userPlan = planOf(subscription);
+        const userPlan = planFor(subscription);
         return {
           ...user,
           plan: userPlan.name,
-          projectLimit: userPlan.projects,
+          appLimit: userPlan.apps,
+          apps: apps.filter((app) => app.appEnabled).length,
           projects: apps.filter((app) => app.parentProjectId === null).length,
           runningApps: apps.filter((app) => app.appEnabled && app.status === "RUNNING").length,
         };
@@ -407,7 +390,7 @@ export const adminRoutes = new Hono<UserEnv>()
         tokenBalance: true,
         freeAiAppUsed: true,
         freeAiBuildUsed: true,
-        subscription: { select: { status: true, provider: true, renewsAt: true, endsAt: true, createdAt: true, portalUrl: true } },
+        subscription: { select: { status: true, plan: true, provider: true, renewsAt: true, endsAt: true, createdAt: true, portalUrl: true } },
         apps: {
           where: { parentProjectId: null },
           orderBy: { createdAt: "desc" },
@@ -420,9 +403,7 @@ export const adminRoutes = new Hono<UserEnv>()
             appEnabled: true,
             createdAt: true,
             projectApps: { select: { id: true, status: true, suspended: true } },
-            database: { select: { id: true } },
-            bucket: { select: { id: true } },
-            _count: { select: { members: true } },
+            _count: { select: { members: true, databases: true, buckets: true } },
           },
         },
         projectMembers: { select: { createdAt: true, project: { select: { id: true, name: true, slug: true, user: { select: { email: true } } } } } },
@@ -449,10 +430,10 @@ export const adminRoutes = new Hono<UserEnv>()
     ]);
 
     const { subscription, apps, projectMembers, ...profile } = user;
-    const userPlan = planOf(subscription);
+    const userPlan = planFor(subscription);
 
     return c.json({
-      user: { ...profile, plan: userPlan.name, projectLimit: userPlan.projects },
+      user: { ...profile, plan: userPlan.name, appLimit: userPlan.apps, databaseLimit: userPlan.databases, bucketLimit: userPlan.buckets },
       subscription,
       projects: apps.map((project) => {
         const list = projectApps(project);
@@ -464,8 +445,8 @@ export const adminRoutes = new Hono<UserEnv>()
           apps: list.length,
           runningApps: list.filter((app) => app.status === "RUNNING").length,
           suspended: list.some((app) => app.suspended),
-          hasDatabase: !!project.database,
-          hasBucket: !!project.bucket,
+          databases: project._count.databases,
+          buckets: project._count.buckets,
           members: project._count.members,
         };
       }),
@@ -504,21 +485,15 @@ export const adminRoutes = new Hono<UserEnv>()
           updatedAt: true,
           projectApps: { select: { id: true, status: true, suspended: true, _count: { select: { deployments: true, domains: true } } } },
           user: { select: { id: true, email: true } },
-          database: { select: { dbName: true, blocked: true } },
-          bucket: { select: { id: true } },
-          _count: { select: { deployments: true, domains: true, members: true } },
+          databases: { select: { dbName: true, blocked: true } },
+          _count: { select: { deployments: true, domains: true, members: true, buckets: true } },
         },
       }),
       prisma.app.count({ where }),
     ]);
 
     const appIds = projects.flatMap((project) => projectApps(project).map((app) => app.id));
-    const dbNames = projects.flatMap((project) => {
-      if (project.database) {
-        return [project.database.dbName];
-      }
-      return [];
-    });
+    const dbNames = projects.flatMap((project) => project.databases.map((database) => database.dbName));
     const [usage, sizes] = await Promise.all([latestUsage(appIds), databaseSizes(dbNames).catch(() => new Map<string, number>())]);
 
     return c.json({
@@ -532,8 +507,8 @@ export const adminRoutes = new Hono<UserEnv>()
           return [];
         });
         let databaseBytes: number | null = null;
-        if (project.database) {
-          databaseBytes = sizes.get(project.database.dbName) ?? 0;
+        if (project.databases.length) {
+          databaseBytes = project.databases.reduce((sum, database) => sum + (sizes.get(database.dbName) ?? 0), 0);
         }
         let memoryBytes: number | null = null;
         let cpuPercent: number | null = null;
@@ -552,8 +527,9 @@ export const adminRoutes = new Hono<UserEnv>()
           runningApps: list.filter((app) => app.status === "RUNNING").length,
           suspended: list.some((app) => app.suspended),
           databaseBytes,
-          databaseBlocked: project.database?.blocked ?? false,
-          hasBucket: !!project.bucket,
+          databases: project.databases.length,
+          databaseBlocked: project.databases.some((database) => database.blocked),
+          buckets: project._count.buckets,
           members: project._count.members,
           deployments: project._count.deployments + project.projectApps.reduce((sum, app) => sum + app._count.deployments, 0),
           domains: project._count.domains + project.projectApps.reduce((sum, app) => sum + app._count.domains, 0),
@@ -580,8 +556,8 @@ export const adminRoutes = new Hono<UserEnv>()
         createdAt: true,
         updatedAt: true,
         user: { select: { id: true, email: true, name: true } },
-        database: { select: { name: true, dbName: true, blocked: true, createdAt: true } },
-        bucket: { select: { name: true, minioName: true, createdAt: true } },
+        databases: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, dbName: true, blocked: true, createdAt: true } },
+        buckets: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, minioName: true, createdAt: true } },
         members: { select: { createdAt: true, user: { select: { id: true, email: true, name: true } } } },
         projectApps: { select: { id: true } },
       },
@@ -627,8 +603,8 @@ export const adminRoutes = new Hono<UserEnv>()
           return containerUsage(containerName(app.slug));
         }),
       ),
-      projectDatabaseBytes(project.database),
-      projectStorageBytes(project.bucket),
+      Promise.all(project.databases.map((database) => projectDatabaseBytes(database))),
+      Promise.all(project.buckets.map((bucket) => projectStorageBytes(bucket))),
       projectHistory(appIds),
     ]);
 
@@ -641,8 +617,8 @@ export const adminRoutes = new Hono<UserEnv>()
         updatedAt: project.updatedAt,
         owner: project.user,
         members: project.members.map((member) => ({ ...member.user, joinedAt: member.createdAt })),
-        database: withBytes(project.database, databaseBytes),
-        bucket: withBytes(project.bucket, storageBytes),
+        databases: project.databases.map((database, index) => ({ ...database, bytes: databaseBytes[index] })),
+        buckets: project.buckets.map((bucket, index) => ({ ...bucket, bytes: storageBytes[index] })),
       },
       apps: apps.map((app, index) => ({
         id: app.id,

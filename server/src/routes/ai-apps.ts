@@ -4,7 +4,7 @@ import { streamSSE } from "hono/streaming";
 import { liveSession, subscribeLive, type AiLiveEvent, type AiStep } from "../lib/ai-live.js";
 import { prisma } from "../lib/prisma.js";
 import { LIMITS } from "../lib/limits.js";
-import { SUSPENDED_ERROR, appLimitMessage, projectEntitlement } from "../lib/billing.js";
+import { SUSPENDED_ERROR, appLimitMessage, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
 import { validate } from "../lib/validator.js";
 import { aiFileQuerySchema, aiPromptSchema, aiWriteFileSchema, aiRespondSchema, createAiAppSchema, type AiElement } from "../lib/validations.js";
 import { AI_THEMES, findTheme, themeCss } from "../lib/ai-themes.js";
@@ -61,7 +61,8 @@ export const aiAppRoutes = new Hono<UserEnv>()
       if (!project || project.deleting) {
         return null;
       }
-      const count = await tx.app.count({ where: projectAppsWhere(projectId) });
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${project.userId} FOR UPDATE`;
+      const count = await tx.app.count({ where: ownedAppsWhere(project.userId) });
       if (count >= entitlement.limits.apps) {
         return null;
       }
@@ -85,10 +86,10 @@ export const aiAppRoutes = new Hono<UserEnv>()
       });
     });
     if (app === "tokens") {
-      return c.json({ error: "Your free AI app is used. Upgrade to Pro on the Subscription page to create more AI apps." }, 402);
+      return c.json({ error: "Your free AI app is used. Buy AI tokens on the AI Tokens page to create more AI apps." }, 402);
     }
     if (!app) {
-      return c.json({ error: appLimitMessage(entitlement.limits.apps) }, 400);
+      return c.json({ error: appLimitMessage(entitlement.plan) }, 400);
     }
 
     for (const file of starterFiles()) {

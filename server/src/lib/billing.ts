@@ -1,16 +1,16 @@
-import type { App, BillingEventType, Subscription, SubscriptionStatus } from "@prisma/client";
+import type { App, BillingEventType, PaidPlan, Subscription, SubscriptionStatus } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { containerName, startContainer, stopContainer } from "./docker.js";
 import { bucketSize, setBucketQuota } from "./minio.js";
 import { databaseSizes, setRoleLogin } from "./userdb.js";
-import { projectAppsWhere } from "./project-apps.js";
 import { startAiApp } from "./ai-apps.js";
 import { wakeUserApps } from "./sleep.js";
 import { payments, type PaymentEvent, type ProviderSubscription } from "./payments.js";
-import { FREE, PRO, type Plan } from "./plans.js";
+import { ENTERPRISE, FREE, PRO, nextPlan, planById, type Plan } from "./plans.js";
 import { MAX_PURCHASE_TOKENS, MIN_PURCHASE_TOKENS, purchaseCents } from "./tokens.js";
 
 const WORKER_INTERVAL_MS = 5 * 60 * 1000;
+const BLOCKED_BUCKET_QUOTA = 1;
 
 export const isSubscriptionActive = (subscription: Pick<Subscription, "status" | "endsAt"> | null) => {
   if (!subscription) {
@@ -25,48 +25,49 @@ export const isSubscriptionActive = (subscription: Pick<Subscription, "status" |
   return false;
 };
 
-export const userPlan = async (userId: string): Promise<Plan> => {
-  const subscription = await prisma.subscription.findUnique({ where: { userId } });
-  if (isSubscriptionActive(subscription)) {
-    return PRO;
+export const planFor = (subscription: Pick<Subscription, "status" | "endsAt" | "plan"> | null): Plan => {
+  if (subscription && isSubscriptionActive(subscription)) {
+    return planById(subscription.plan);
   }
   return FREE;
 };
 
-const ownedProjects = (userId: string) => {
-  return prisma.app.findMany({
-    where: { userId, parentProjectId: null, deleting: false },
-    orderBy: { createdAt: "asc" },
-    include: { database: true, bucket: true },
-  });
+export const userPlan = async (userId: string): Promise<Plan> => {
+  const subscription = await prisma.subscription.findUnique({ where: { userId } });
+  return planFor(subscription);
+};
+
+export const ownedAppsWhere = (userId: string) => ({ userId, appEnabled: true, deleting: false });
+
+export const ownedDatabasesWhere = (userId: string) => ({ project: { userId, deleting: false } });
+
+export const ownedBucketsWhere = (userId: string) => ({ project: { userId, deleting: false } });
+
+export const projectOwnerId = async (projectId: string) => {
+  const project = await prisma.app.findUniqueOrThrow({ where: { id: projectId }, select: { userId: true } });
+  return project.userId;
 };
 
 export const projectEntitlement = async (projectId: string) => {
-  const project = await prisma.app.findUniqueOrThrow({ where: { id: projectId }, select: { userId: true } });
-  const [plan, projects] = await Promise.all([
-    userPlan(project.userId),
-    prisma.app.findMany({
-      where: { userId: project.userId, parentProjectId: null, deleting: false },
-      orderBy: { createdAt: "asc" },
-      select: { id: true },
-    }),
-  ]);
-  const index = projects.findIndex((item) => item.id === projectId);
-  const allowed = index >= 0 && index < plan.projects;
-  let apps = plan.apps;
-  if (!allowed) {
-    apps = 0;
-  }
-  return { plan, allowed, limits: { apps, dbBytes: plan.dbBytes, storageBytes: plan.storageBytes } };
+  const ownerId = await projectOwnerId(projectId);
+  const plan = await userPlan(ownerId);
+  return {
+    plan,
+    ownerId,
+    limits: { apps: plan.apps, databases: plan.databases, buckets: plan.buckets, dbBytes: plan.dbBytes, storageBytes: plan.storageBytes },
+  };
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const buildLimitError = async (projectId: string) => {
-  const project = await prisma.app.findUniqueOrThrow({ where: { id: projectId }, select: { userId: true } });
-  const plan = await userPlan(project.userId);
+  const ownerId = await projectOwnerId(projectId);
+  const plan = await userPlan(ownerId);
+  if (plan.buildsPerDay === null) {
+    return null;
+  }
   const used = await prisma.deployment.count({
-    where: { app: { userId: project.userId }, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
+    where: { app: { userId: ownerId }, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
   });
   if (used < plan.buildsPerDay) {
     return null;
@@ -74,18 +75,28 @@ export const buildLimitError = async (projectId: string) => {
   return `Daily build limit reached (${plan.buildsPerDay} per day on ${plan.name}). Try again later or upgrade.`;
 };
 
-export const projectLimitMessage = (plan: Plan) => {
-  if (plan.id === "PRO") {
-    return `You can have ${plan.projects} projects on the Pro plan.`;
+const limitMessage = (plan: Plan, noun: string, pick: (plan: Plan) => number) => {
+  const message = `Your ${plan.name} plan includes ${pick(plan)} ${noun}.`;
+  const next = nextPlan(plan);
+  if (!next) {
+    return message;
   }
-  return `You can have ${plan.projects} projects on the Free plan. Upgrade to Pro for ${PRO.projects} projects.`;
+  return `${message} Upgrade to ${next.name} for ${pick(next)}.`;
 };
 
-export const appLimitMessage = (limit: number) => {
-  return `This project can have ${limit} apps.`;
+export const appLimitMessage = (plan: Plan) => {
+  return limitMessage(plan, "apps", (item) => item.apps);
 };
 
-export const SUSPENDED_ERROR = "This app is paused because the project is over its plan limits. Check the Subscription page.";
+export const databaseLimitMessage = (plan: Plan) => {
+  return limitMessage(plan, "databases", (item) => item.databases);
+};
+
+export const bucketLimitMessage = (plan: Plan) => {
+  return limitMessage(plan, "storage buckets", (item) => item.buckets);
+};
+
+export const SUSPENDED_ERROR = "This app is paused because the account is over its plan limits. Check the Subscription page.";
 
 const suspendApp = async (app: App) => {
   await stopContainer(containerName(app.slug)).catch((error) => console.error("[billing] stop failed", app.slug, error));
@@ -111,50 +122,45 @@ const resumeApp = async (app: App) => {
 type EnforceOptions = { quotas: boolean };
 
 export const enforceUser = async (userId: string, options: EnforceOptions) => {
-  const [plan, projects] = await Promise.all([userPlan(userId), ownedProjects(userId)]);
-  const dbNames = projects.flatMap((project) => {
-    if (project.database) {
-      return [project.database.dbName];
-    }
-    return [];
-  });
-  const sizes = await databaseSizes(dbNames);
+  const [plan, databases, buckets, apps] = await Promise.all([
+    userPlan(userId),
+    prisma.database.findMany({ where: ownedDatabasesWhere(userId), orderBy: { createdAt: "asc" } }),
+    prisma.bucket.findMany({ where: ownedBucketsWhere(userId), orderBy: { createdAt: "asc" } }),
+    prisma.app.findMany({ where: ownedAppsWhere(userId), orderBy: { createdAt: "asc" } }),
+  ]);
   if (plan.sleepAfterMinutes === null) {
     await wakeUserApps(userId);
   }
 
-  for (const [index, project] of projects.entries()) {
-    const allowed = index < plan.projects;
-
-    let dbOver = false;
-    if (project.database) {
-      dbOver = (sizes.get(project.database.dbName) ?? 0) > plan.dbBytes;
-      const block = dbOver || !allowed;
-      if (block !== project.database.blocked) {
-        await setRoleLogin(project.database.roleName, !block);
-        await prisma.database.update({ where: { id: project.database.id }, data: { blocked: block } });
-      }
+  const sizes = await databaseSizes(databases.map((database) => database.dbName));
+  for (const [index, database] of databases.entries()) {
+    const over = (sizes.get(database.dbName) ?? 0) > plan.dbBytes;
+    const block = over || index >= plan.databases;
+    if (block !== database.blocked) {
+      await setRoleLogin(database.roleName, !block);
+      await prisma.database.update({ where: { id: database.id }, data: { blocked: block } });
     }
+  }
 
-    if (project.bucket && options.quotas) {
-      await setBucketQuota(project.bucket.minioName, plan.storageBytes).catch((error) => {
-        console.error("[billing] bucket quota failed", project.bucket?.minioName, error);
+  if (options.quotas) {
+    for (const [index, bucket] of buckets.entries()) {
+      let quota = plan.storageBytes;
+      if (index >= plan.buckets) {
+        quota = BLOCKED_BUCKET_QUOTA;
+      }
+      await setBucketQuota(bucket.minioName, quota).catch((error) => {
+        console.error("[billing] bucket quota failed", bucket.minioName, error);
       });
     }
+  }
 
-    let appLimit = plan.apps;
-    if (!allowed || dbOver) {
-      appLimit = 0;
+  for (const [position, app] of apps.entries()) {
+    const shouldSuspend = position >= plan.apps;
+    if (shouldSuspend && !app.suspended) {
+      await suspendApp(app);
     }
-    const apps = await prisma.app.findMany({ where: projectAppsWhere(project.id), orderBy: { createdAt: "asc" } });
-    for (const [position, app] of apps.entries()) {
-      const shouldSuspend = position >= appLimit;
-      if (shouldSuspend && !app.suspended) {
-        await suspendApp(app);
-      }
-      if (!shouldSuspend && app.suspended) {
-        await resumeApp(app);
-      }
+    if (!shouldSuspend && app.suspended) {
+      await resumeApp(app);
     }
   }
 };
@@ -167,51 +173,40 @@ export const enforceProject = async (projectId: string, options: EnforceOptions)
 };
 
 export const billingOverview = async (userId: string, country: string | null) => {
-  const [subscription, projects, account] = await Promise.all([
+  const [subscription, projects, databases, buckets, apps, account] = await Promise.all([
     prisma.subscription.findUnique({ where: { userId } }),
-    ownedProjects(userId),
+    prisma.app.findMany({ where: { userId, parentProjectId: null, deleting: false }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true } }),
+    prisma.database.findMany({ where: ownedDatabasesWhere(userId), select: { projectId: true, dbName: true } }),
+    prisma.bucket.findMany({ where: ownedBucketsWhere(userId), select: { projectId: true, minioName: true } }),
+    prisma.app.findMany({ where: ownedAppsWhere(userId), select: { id: true, parentProjectId: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tokenBalance: true, billingCustomerId: true } }),
   ]);
-  let plan = FREE;
-  if (isSubscriptionActive(subscription)) {
-    plan = PRO;
-  }
-  const sizes = await databaseSizes(
-    projects.flatMap((project) => {
-      if (project.database) {
-        return [project.database.dbName];
-      }
-      return [];
-    }),
-  );
-  const items = await Promise.all(
-    projects.map(async (project, index) => {
-      let dbBytes = 0;
-      if (project.database) {
-        dbBytes = sizes.get(project.database.dbName) ?? 0;
-      }
-      let storageBytes = 0;
-      if (project.bucket) {
-        storageBytes = await bucketSize(project.bucket.minioName);
-      }
-      return {
-        id: project.id,
-        name: project.name,
-        slug: project.slug,
-        allowed: index < plan.projects,
-        usage: {
-          apps: await prisma.app.count({ where: projectAppsWhere(project.id) }),
-          dbBytes,
-          storageBytes,
-        },
-      };
-    }),
-  );
+  const plan = planFor(subscription);
+  const sizes = await databaseSizes(databases.map((database) => database.dbName));
+  const bucketSizes = await Promise.all(buckets.map(async (bucket) => ({ projectId: bucket.projectId, bytes: await bucketSize(bucket.minioName) })));
+  const items = projects.map((project) => {
+    const projectDatabases = databases.filter((database) => database.projectId === project.id);
+    const projectBuckets = bucketSizes.filter((bucket) => bucket.projectId === project.id);
+    return {
+      id: project.id,
+      name: project.name,
+      slug: project.slug,
+      usage: {
+        apps: apps.filter((app) => (app.parentProjectId ?? app.id) === project.id).length,
+        databases: projectDatabases.length,
+        buckets: projectBuckets.length,
+        dbBytes: projectDatabases.reduce((total, database) => total + (sizes.get(database.dbName) ?? 0), 0),
+        storageBytes: projectBuckets.reduce((total, bucket) => total + bucket.bytes, 0),
+      },
+    };
+  });
   return {
     plan,
-    plans: { free: FREE, pro: PRO },
+    plans: { free: FREE, pro: PRO, enterprise: ENTERPRISE },
+    usage: { apps: apps.length, databases: databases.length, buckets: buckets.length },
     subscription: subscription && {
       status: subscription.status,
+      plan: subscription.plan,
       renewsAt: subscription.renewsAt,
       endsAt: subscription.endsAt,
     },
@@ -221,16 +216,37 @@ export const billingOverview = async (userId: string, country: string | null) =>
   };
 };
 
-export const startCheckout = async (user: { id: string; email: string }) => {
+export const startCheckout = async (user: { id: string; email: string }, plan: PaidPlan) => {
   const subscription = await prisma.subscription.findUnique({ where: { userId: user.id } });
   if (isSubscriptionActive(subscription) || subscription?.status === "PAST_DUE") {
-    return { error: "You already have a subscription. Use Manage billing to change it." } as const;
+    return { error: "You already have a subscription. Switch plans from the Subscription page." } as const;
   }
-  const checkout = await payments.createSubscriptionCheckout(user);
+  const checkout = await payments.createSubscriptionCheckout(user, plan);
   if (!checkout) {
     return { error: "Could not start checkout. Try again." } as const;
   }
   return checkout;
+};
+
+export const changePlan = async (userId: string, plan: PaidPlan) => {
+  const subscription = await prisma.subscription.findUnique({ where: { userId } });
+  if (!subscription || subscription.status !== "ACTIVE") {
+    if (subscription?.status === "CANCELLED") {
+      return { error: "Resume your subscription before switching plans." } as const;
+    }
+    return { error: "You need an active subscription to switch plans." } as const;
+  }
+  if (subscription.plan === plan) {
+    return { error: `You are already on ${planById(plan).name}.` } as const;
+  }
+  const fresh = await payments.changePlan(subscription.providerSubscriptionId, plan);
+  if (!fresh) {
+    return { error: "Could not switch plans. Check your payment method and try again." } as const;
+  }
+  await prisma.subscription.update({ where: { id: subscription.id }, data: subscriptionData(fresh) });
+  await recordBillingEvent({ userId, providerSubscriptionId: subscription.providerSubscriptionId, type: "PLAN_CHANGED" });
+  await enforceUser(userId, { quotas: true });
+  return { plan: fresh.plan } as const;
 };
 
 export const startTokenCheckout = async (user: { id: string; email: string }, tokens: number) => {
@@ -310,7 +326,7 @@ const changeSubscription = async (userId: string, action: "cancel" | "resume") =
     return { error: "Could not update the subscription. Try again." } as const;
   }
   const data = subscriptionData(fresh);
-  await prisma.subscription.update({ where: { id: subscription.id }, data: { status: data.status, renewsAt: data.renewsAt, endsAt: data.endsAt } });
+  await prisma.subscription.update({ where: { id: subscription.id }, data: { status: data.status, plan: data.plan, renewsAt: data.renewsAt, endsAt: data.endsAt } });
   const change = statusChangeEvent(subscription.status, fresh.status);
   if (change) {
     await recordBillingEvent({ userId, providerSubscriptionId: subscription.providerSubscriptionId, type: change });
@@ -325,6 +341,7 @@ export const resumeSubscription = (userId: string) => changeSubscription(userId,
 const subscriptionData = (subscription: ProviderSubscription) => {
   return {
     status: subscription.status,
+    plan: subscription.plan,
     renewsAt: subscription.renewsAt,
     endsAt: subscription.endsAt,
     portalUrl: subscription.portalUrl,
@@ -389,7 +406,7 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       lastPaymentId: null,
     };
     await prisma.subscription.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
-    await recordBillingEvent({ userId: user.id, providerSubscriptionId: data.providerSubscriptionId, type: "CREATED", amountCents: PRO.price * 100 });
+    await recordBillingEvent({ userId: user.id, providerSubscriptionId: data.providerSubscriptionId, type: "CREATED", amountCents: planById(data.plan).price * 100 });
     await enforceUser(user.id, { quotas: true });
     return;
   }
@@ -404,6 +421,9 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
     const change = statusChangeEvent(existing.status, event.subscription.status);
     if (change) {
       await recordBillingEvent({ userId: existing.userId, providerSubscriptionId: existing.providerSubscriptionId, type: change });
+    }
+    if (existing.plan !== event.subscription.plan) {
+      await recordBillingEvent({ userId: existing.userId, providerSubscriptionId: existing.providerSubscriptionId, type: "PLAN_CHANGED" });
     }
     await enforceUser(existing.userId, { quotas: true });
     return;
@@ -426,7 +446,7 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       providerSubscriptionId: existing.providerSubscriptionId,
       type: "RENEWED",
       paymentId: event.paymentId,
-      amountCents: PRO.price * 100,
+      amountCents: planById(existing.plan).price * 100,
     });
     const fresh = await payments.fetchSubscription(existing.providerSubscriptionId);
     if (fresh) {

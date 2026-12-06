@@ -189,7 +189,7 @@ export const readLimits = () => {
   for (const [, key, value] of source.matchAll(/(\w+):\s*(\d+)/g)) {
     limits[key] = Number(value);
   }
-  for (const key of ["concurrentBuilds", "projectMembers", "aiPromptsPerDay"]) {
+  for (const key of ["concurrentBuilds", "aiPromptsPerDay"]) {
     if (limits[key] === undefined) {
       throw new Error(`${limitsFile} does not define ${key}`);
     }
@@ -220,16 +220,49 @@ export const readLimits = () => {
     }
     return Number(match[1]);
   };
-  const free = block("FREE");
-  const pro = block("PRO");
-  limits.projects = pick(free, /projects:\s*(\d+)/, "FREE.projects");
-  limits.apps = pick(free, /apps:\s*(\d+)/, "FREE.apps");
-  limits.dbMb = pick(free, /dbBytes:\s*(\d+)\s*\*\s*MB/, "FREE.dbBytes");
-  limits.storageMb = pick(free, /storageBytes:\s*(\d+)\s*\*\s*MB/, "FREE.storageBytes");
-  limits.proProjects = pick(pro, /projects:\s*(\d+)/, "PRO.projects");
-  limits.proDbMb = pick(pro, /dbBytes:\s*(\d+)\s*\*\s*MB/, "PRO.dbBytes");
-  limits.proStorageMb = pick(pro, /storageBytes:\s*(\d+)\s*\*\s*MB/, "PRO.storageBytes");
-  limits.proPrice = pick(pro, /price:\s*(\d+)/, "PRO.price");
+  const size = (source, key, name) => {
+    const match = new RegExp(`${key}:\\s*(\\d+)\\s*\\*\\s*(MB|GB)`).exec(source);
+    if (!match) {
+      throw new Error(`${plansFile} does not define ${name}.${key}`);
+    }
+    return `${match[1]} ${match[2]}`;
+  };
+  const builds = (source, name) => {
+    if (/buildsPerDay:\s*null/.test(source)) {
+      return null;
+    }
+    return pick(source, /buildsPerDay:\s*(\d+)/, `${name}.buildsPerDay`);
+  };
+  const plan = (name) => {
+    const source = block(name);
+    const buildsPerDay = builds(source, name);
+    let buildsLabel = "Unlimited builds";
+    if (buildsPerDay !== null) {
+      buildsLabel = `${buildsPerDay} builds per day`;
+    }
+    return {
+      name: /name:\s*"([^"]+)"/.exec(source)?.[1],
+      price: pick(source, /price:\s*(\d+)/, `${name}.price`),
+      apps: pick(source, /apps:\s*(\d+)/, `${name}.apps`),
+      databases: pick(source, /databases:\s*(\d+)/, `${name}.databases`),
+      buckets: pick(source, /buckets:\s*(\d+)/, `${name}.buckets`),
+      db: size(source, "dbBytes", name),
+      storage: size(source, "storageBytes", name),
+      buildsPerDay,
+      buildsLabel,
+      support: /support:\s*true/.test(source),
+      source,
+    };
+  };
+  limits.free = plan("FREE");
+  limits.pro = plan("PRO");
+  limits.enterprise = plan("ENTERPRISE");
+  for (const item of [limits.free, limits.pro, limits.enterprise]) {
+    if (!item.name) {
+      throw new Error(`${plansFile} defines a plan without a name`);
+    }
+  }
+  const free = limits.free.source;
   const tokens = readFileSync(tokensFile, "utf8");
   const tokenConst = (name) => {
     const match = new RegExp(`const ${name} = ([\\d._]+);`).exec(tokens);
@@ -241,18 +274,43 @@ export const readLimits = () => {
   limits.tokenUsd = tokenConst("TOKEN_USD");
   limits.minTokenPurchase = tokenConst("MIN_PURCHASE_TOKENS");
   limits.maxTokenPurchase = tokenConst("MAX_PURCHASE_TOKENS");
-  limits.buildsPerDay = pick(free, /buildsPerDay:\s*(\d+)/, "FREE.buildsPerDay");
-  limits.proBuildsPerDay = pick(pro, /buildsPerDay:\s*(\d+)/, "PRO.buildsPerDay");
   limits.sleepHours = pick(free, /sleepAfterMinutes:\s*(\d+)/, "FREE.sleepAfterMinutes") / 60;
   if (limits.sleepHours === 1) {
     limits.sleepLabel = "1 hour";
   } else {
     limits.sleepLabel = `${limits.sleepHours} hours`;
   }
-  if (!/sleepAfterMinutes:\s*null/.test(pro)) {
-    throw new Error(`${plansFile}: the marketing site expects PRO.sleepAfterMinutes to be null (always on)`);
+  for (const item of [limits.pro, limits.enterprise]) {
+    if (!/sleepAfterMinutes:\s*null/.test(item.source)) {
+      throw new Error(`${plansFile}: the marketing site expects paid plans to have sleepAfterMinutes null (always on)`);
+    }
   }
   return limits;
+};
+
+const plural = (count, one, many) => {
+  if (count === 1) {
+    return `${count} ${one}`;
+  }
+  return `${count} ${many}`;
+};
+
+export const planFeatures = (plan, limits) => {
+  let sleep = "Apps always on";
+  if (plan === limits.free) {
+    sleep = `Apps sleep after ${limits.sleepLabel} without traffic`;
+  }
+  const features = [
+    plural(plan.apps, "app", "apps"),
+    `${plural(plan.databases, "Postgres database", "Postgres databases")}, ${plan.db} each`,
+    `${plural(plan.buckets, "storage bucket", "storage buckets")}, ${plan.storage} each`,
+    plan.buildsLabel,
+    sleep,
+  ];
+  if (plan.support) {
+    features.push("24/7 technical support");
+  }
+  return features;
 };
 
 const walk = (dir) => {
@@ -342,11 +400,56 @@ const validate = (pages) => {
   }
 };
 
+export const limitVars = (limits) => {
+  const vars = {
+    sleepLabel: limits.sleepLabel,
+    appMemoryMb: limits.appMemoryMb,
+    appCpus: limits.appCpus,
+    maxImageGb: limits.maxImageGb,
+    aiPromptsPerDay: limits.aiPromptsPerDay,
+  };
+  for (const [prefix, plan] of [["free", limits.free], ["pro", limits.pro], ["enterprise", limits.enterprise]]) {
+    vars[`${prefix}Name`] = plan.name;
+    vars[`${prefix}Price`] = plan.price;
+    vars[`${prefix}Apps`] = plan.apps;
+    vars[`${prefix}Databases`] = plan.databases;
+    vars[`${prefix}Buckets`] = plan.buckets;
+    vars[`${prefix}Db`] = plan.db;
+    vars[`${prefix}Storage`] = plan.storage;
+    vars[`${prefix}Builds`] = plan.buildsLabel;
+  }
+  return vars;
+};
+
+export const fillLimits = (text, limits) => {
+  const vars = limitVars(limits);
+  return text.replace(/\{\{(\w+)\}\}/g, (match, key) => {
+    if (vars[key] === undefined) {
+      throw new Error(`Unknown limit placeholder ${match}`);
+    }
+    return String(vars[key]);
+  });
+};
+
+const fillDeep = (value, limits) => {
+  if (typeof value === "string") {
+    return fillLimits(value, limits);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => fillDeep(item, limits));
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillDeep(item, limits)]));
+  }
+  return value;
+};
+
 let cached;
 
 export const sitePages = () => {
   if (!cached) {
-    cached = buildPages(readLimits(), readTemplates());
+    const limits = readLimits();
+    cached = fillDeep(buildPages(limits, readTemplates()), limits);
     validate(cached);
   }
   return cached;
@@ -388,7 +491,7 @@ export const llmsIndexJson = () => {
 };
 
 export const llmsTxt = () => {
-  const head = readFileSync(path.join(root, "src", "seo", "llms.md"), "utf8").trimEnd().replace("{sleepLabel}", readLimits().sleepLabel);
+  const head = fillLimits(readFileSync(path.join(root, "src", "seo", "llms.md"), "utf8").trimEnd(), readLimits());
   return `${head}
 
 ## Generated guides

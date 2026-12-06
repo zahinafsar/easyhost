@@ -5,58 +5,89 @@ use crate::api::{self, list, num, s};
 use crate::error::Result;
 use crate::ui;
 
+fn limit_text(value: &serde_json::Value) -> String {
+    if value.is_null() {
+        return "unlimited".to_string();
+    }
+    value.to_string()
+}
+
 pub fn show_billing() -> Result<()> {
     let overview = api::get("/billing")?;
     ui::output(&overview, || {
         let plan = &overview["plan"];
         let subscription = &overview["subscription"];
-        ui::info(&format!("{}     {} (${}/mo)", ui::bold("Plan"), s(plan, "name"), s(plan, "price")));
+        let usage = &overview["usage"];
+        ui::info(&format!("{}      {} (${}/mo)", ui::bold("Plan"), s(plan, "name"), s(plan, "price")));
         if subscription.is_object() {
             ui::info(&format!(
-                "{}   {}",
+                "{}    {}",
                 ui::bold("Status"),
                 s(subscription, "status").to_lowercase().replacen('_', " ", 1)
             ));
         }
         if let Some(renews) = subscription["renewsAt"].as_str() {
-            ui::info(&format!("{}   {}", ui::bold("Renews"), renews.get(..10).unwrap_or(renews)));
+            ui::info(&format!("{}    {}", ui::bold("Renews"), renews.get(..10).unwrap_or(renews)));
         }
-        ui::info(&format!("{}   {}", ui::bold("Tokens"), s(&overview, "tokenBalance")));
+        ui::info(&format!("{}    {}", ui::bold("Tokens"), s(&overview, "tokenBalance")));
+        ui::info(&format!("{}      {} / {}", ui::bold("Apps"), s(usage, "apps"), s(plan, "apps")));
+        ui::info(&format!("{} {} / {}", ui::bold("Databases"), s(usage, "databases"), s(plan, "databases")));
+        ui::info(&format!("{}   {} / {}", ui::bold("Buckets"), s(usage, "buckets"), s(plan, "buckets")));
+        ui::info(&format!(
+            "{}    {} per database, {} per bucket, {} builds per day",
+            ui::bold("Limits"),
+            ui::format_bytes(num(plan, "dbBytes")),
+            ui::format_bytes(num(plan, "storageBytes")),
+            limit_text(&plan["buildsPerDay"])
+        ));
         let projects = list(&overview, "projects");
-        ui::info(&format!("{} {} / {}", ui::bold("Projects"), projects.len(), s(plan, "projects")));
+        if !projects.is_empty() {
+            ui::info(&ui::bold("Projects"));
+        }
         for project in &projects {
             let usage = &project["usage"];
-            let mut paused = String::new();
-            if !project["allowed"].as_bool().unwrap_or(false) {
-                paused = ui::red(" paused");
-            }
             ui::info(&format!(
-                "  {} apps {}/{}  db {}/{}  storage {}/{}{paused}",
+                "  {} apps {}  databases {} ({})  buckets {} ({})",
                 ui::pad_end(&s(project, "slug"), 40),
                 s(usage, "apps"),
-                s(plan, "apps"),
+                s(usage, "databases"),
                 ui::format_bytes(num(usage, "dbBytes")),
-                ui::format_bytes(num(plan, "dbBytes")),
-                ui::format_bytes(num(usage, "storageBytes")),
-                ui::format_bytes(num(plan, "storageBytes"))
+                s(usage, "buckets"),
+                ui::format_bytes(num(usage, "storageBytes"))
             ));
         }
+        let pro = &overview["plans"]["pro"];
+        let enterprise = &overview["plans"]["enterprise"];
         if s(plan, "id") == "FREE" {
-            let pro = &overview["plans"]["pro"];
             ui::info(&format!(
-                "Upgrade to Pro (${}/mo, {} projects) with `rever billing upgrade`.",
+                "Upgrade with `rever billing upgrade pro` (${}/mo, {} apps) or `rever billing upgrade enterprise` (${}/mo, {} apps).",
                 s(pro, "price"),
-                s(pro, "projects")
+                s(pro, "apps"),
+                s(enterprise, "price"),
+                s(enterprise, "apps")
+            ));
+        }
+        if s(plan, "id") == "PRO" {
+            ui::info(&format!(
+                "Switch to Enterprise (${}/mo, {} apps) with `rever billing change enterprise`.",
+                s(enterprise, "price"),
+                s(enterprise, "apps")
             ));
         }
     });
     Ok(())
 }
 
-pub fn upgrade_billing() -> Result<()> {
-    let data = api::post("/billing/checkout")?;
+pub fn upgrade_billing(plan: &str) -> Result<()> {
+    let data = api::send(Method::POST, "/billing/checkout", json!({ "plan": plan }))?;
     let url = s(&data, "url");
     ui::output(&json!({ "url": url }), || ui::info(&format!("Finish checkout in your browser: {url}")));
+    Ok(())
+}
+
+pub fn change_plan(plan: &str) -> Result<()> {
+    let result = api::send(Method::POST, "/billing/change", json!({ "plan": plan }))?;
+    ui::output(&result, || ui::success("Plan switched. The new limits apply now."));
     Ok(())
 }
 
@@ -74,13 +105,13 @@ pub fn buy_tokens(amount: String) -> Result<()> {
 
 pub fn cancel_billing() -> Result<()> {
     let result = api::post("/billing/cancel")?;
-    ui::output(&result, || ui::info("Pro is cancelled and stays active until the end of the billing period."));
+    ui::output(&result, || ui::info("The subscription is cancelled and stays active until the end of the billing period."));
     Ok(())
 }
 
 pub fn resume_billing() -> Result<()> {
     let result = api::post("/billing/resume")?;
-    ui::output(&result, || ui::info("Pro is active again and will renew."));
+    ui::output(&result, || ui::info("The subscription is active again and will renew."));
     Ok(())
 }
 

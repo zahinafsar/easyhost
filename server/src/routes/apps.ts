@@ -12,7 +12,7 @@ import { validate } from "../lib/validator.js";
 import { addDomainSchema, createAppSchema, logsQuerySchema, transferAppSchema, updateBuildSchema, updateEnvSchema, updateProjectSchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
-import { SUSPENDED_ERROR, appLimitMessage, buildLimitError, enforceUser, projectEntitlement } from "../lib/billing.js";
+import { SUSPENDED_ERROR, appLimitMessage, buildLimitError, enforceUser, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
 import { MISSING_DOCKERFILE_ERROR } from "../lib/deploy.js";
 import { DOCKERFILE_TEMPLATES } from "../lib/dockerfile-templates.js";
 import { startAiApp } from "../lib/ai-apps.js";
@@ -27,6 +27,7 @@ const deploymentSummary = {
   step: true,
   imageTag: true,
   createdAt: true,
+  startedAt: true,
   finishedAt: true,
 };
 
@@ -43,7 +44,8 @@ export const appRoutes = new Hono<UserEnv>()
       include: { deployments: { select: deploymentSummary, orderBy: { createdAt: "desc" }, take: 1 } },
     });
     const entitlement = await projectEntitlement(c.get("projectId"));
-    return c.json({ apps: apps.map(withAppUrl), limit: entitlement.limits.apps });
+    const used = await prisma.app.count({ where: ownedAppsWhere(entitlement.ownerId) });
+    return c.json({ apps: apps.map(withAppUrl), limit: entitlement.limits.apps, used });
   })
   .post("/", validate("json", createAppSchema), async (c) => {
     const { name } = c.req.valid("json");
@@ -56,14 +58,15 @@ export const appRoutes = new Hono<UserEnv>()
       if (!project || project.deleting) {
         return null;
       }
-      const count = await tx.app.count({ where: projectAppsWhere(projectId) });
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${project.userId} FOR UPDATE`;
+      const count = await tx.app.count({ where: ownedAppsWhere(project.userId) });
       if (count >= entitlement.limits.apps) {
         return null;
       }
       return tx.app.create({ data: { userId: project.userId, parentProjectId: projectId, name, slug: resourceSlug(name) } });
     });
     if (!app) {
-      return c.json({ error: appLimitMessage(entitlement.limits.apps) }, 400);
+      return c.json({ error: appLimitMessage(entitlement.plan) }, 400);
     }
     return c.json({ app: withAppUrl(app) }, 201);
   })
@@ -326,7 +329,7 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: "The project's main app can't be transferred" }, 400);
     }
     if (app.aiDatabaseId || app.aiBucketId) {
-      return c.json({ error: "This AI app uses the project's database or storage, so it can't be transferred" }, 400);
+      return c.json({ error: "This AI app uses a database or storage of this project, so it can't be transferred" }, 400);
     }
 
     const { projectId: targetId } = c.req.valid("json");
@@ -338,7 +341,6 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: "Target project not found. You can only transfer to projects you own." }, 404);
     }
 
-    const entitlement = await projectEntitlement(targetId);
     const result = await prisma.$transaction(async (tx) => {
       for (const id of [sourceId, targetId].sort()) {
         await tx.$queryRaw`SELECT id FROM apps WHERE id = ${id} FOR UPDATE`;
@@ -351,10 +353,6 @@ export const appRoutes = new Hono<UserEnv>()
       if (pending) {
         return "pending" as const;
       }
-      const count = await tx.app.count({ where: projectAppsWhere(targetId) });
-      if (count >= entitlement.limits.apps) {
-        return "limit" as const;
-      }
       return tx.app.update({ where: { id: app.id }, data: { parentProjectId: targetId } });
     });
     if (result === "missing") {
@@ -362,9 +360,6 @@ export const appRoutes = new Hono<UserEnv>()
     }
     if (result === "pending") {
       return c.json({ error: "Wait for pending deployments to finish before transferring this app" }, 409);
-    }
-    if (result === "limit") {
-      return c.json({ error: `${target.name} is full. ${appLimitMessage(entitlement.limits.apps)}` }, 400);
     }
 
     await enforceUser(userId, { quotas: false }).catch((error) => console.error("[apps] enforce after transfer failed", error));

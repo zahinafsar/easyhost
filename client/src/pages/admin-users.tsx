@@ -276,6 +276,7 @@ const UsersTable = () => {
             <SelectItem value="all">All plans</SelectItem>
             <SelectItem value="free">Free</SelectItem>
             <SelectItem value="pro">Pro</SelectItem>
+            <SelectItem value="enterprise">Enterprise</SelectItem>
           </SelectContent>
         </Select>
         <Select value={filters.state} onValueChange={(value) => update({ state: value as AdminUserFilters["state"] })}>
@@ -337,12 +338,12 @@ const UsersTable = () => {
                     <Stack direction="row" wrap gap={1}>
                       {user.role === "ADMIN" && <Badge>Admin</Badge>}
                       {user.blocked && <Badge variant="destructive">Blocked</Badge>}
-                      {user.plan === "Pro" && <Badge variant="success">Pro</Badge>}
+                      {user.plan !== "Free" && <Badge variant="success">{user.plan}</Badge>}
                       <Badge variant="outline">{user.verified ? "Verified" : "Unverified"}</Badge>
                     </Stack>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {user.projects} / {user.projectLimit}
+                    {user.projects} ({user.apps} / {user.appLimit} apps)
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{user.runningApps}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatNumber(user.tokenBalance)}</TableCell>

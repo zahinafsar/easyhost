@@ -9,11 +9,11 @@ use serde_json::Value;
 
 use super::{is_move, pending, scroll_back, step, tail_lines};
 use crate::api::{list, num, s};
-use crate::commands::deploy::step_labels;
-use crate::studio::state::{After, App, AppTab, Focus, Hits, Load, Payload, Submit, is_active, open_url};
+use crate::studio::state::{After, App, AppTab, Focus, Hits, Load, Payload, Submit, open_url};
 use crate::studio::theme;
-use crate::studio::view::{header, spinner};
-use crate::studio::widgets::{self, Btn, Kind, ListTable, ago, badge, host_of, mask, status_badge};
+use crate::studio::view::header;
+use crate::studio::widgets::{self, Btn, Kind, ListTable, ago, badge, host_of, mask, parse_iso, status_badge};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn tabs_for(app: &Value) -> Vec<AppTab> {
     if s(app, "kind") == "AI" {
@@ -30,10 +30,11 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let data = app.get(Load::Apps);
     let apps = data.map(|data| list(data, "apps")).unwrap_or_default();
     let limit = data.map(|data| num(data, "limit")).unwrap_or(0.0) as usize;
-    let can_create = data.is_some() && apps.len() < limit;
+    let used = data.map(|data| num(data, "used")).unwrap_or(0.0) as usize;
+    let can_create = data.is_some() && used < limit;
     let mut title = vec![Span::raw("Apps")];
     if data.is_some() {
-        title.push(Span::styled(format!("   {} of {} used", apps.len(), limit), theme::muted()));
+        title.push(Span::styled(format!("   {used} of {limit} apps on your plan"), theme::muted()));
     }
     let body = header(
         frame,
@@ -184,14 +185,38 @@ fn deployments_tab(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits, de
         );
         return;
     }
-    let [left, right] = Layout::horizontal([Constraint::Length(40), Constraint::Min(20)]).spacing(2).areas(area);
-    let inner = widgets::card(frame, left, hits, Line::from("History"), &[]);
+    if app.dep_open {
+        deployment_log(frame, app, area, hits);
+        return;
+    }
+    let inner = widgets::card(
+        frame,
+        area,
+        hits,
+        Line::from("Deployments"),
+        &[Btn::new('\n', "View log", Kind::Secondary), Btn::new('c', "Copy ID", Kind::Secondary)],
+    );
     let rows = deployments
         .iter()
-        .map(|deployment| {
+        .enumerate()
+        .map(|(index, deployment)| {
+            let mut id = vec![Span::styled(short_id(&s(deployment, "id")), theme::bold())];
+            if index == 0 {
+                id.push(Span::raw("  "));
+                id.push(badge("Latest", theme::INFO));
+            }
+            let image = s(deployment, "imageTag");
+            let image = match image.rsplit(':').next() {
+                Some(tag) if !image.is_empty() => short_id(tag),
+                _ => "Not built".to_string(),
+            };
             vec![
+                Line::from(id),
                 Line::from(status_badge(&s(deployment, "status"))),
+                Line::from(Span::styled(step_label(&s(deployment, "step")), theme::muted())),
                 Line::from(Span::styled(ago(&s(deployment, "createdAt")), theme::muted())),
+                Line::from(Span::styled(duration(&s(deployment, "startedAt"), &s(deployment, "finishedAt")), theme::muted())),
+                Line::from(Span::styled(image, theme::muted())),
             ]
         })
         .collect();
@@ -200,39 +225,66 @@ fn deployments_tab(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits, de
         inner,
         hits,
         ListTable {
-            header: vec!["Status", "Started"],
-            widths: vec![Constraint::Length(16), Constraint::Min(8)],
+            header: vec!["Deployment", "Status", "Step", "Created", "Duration", "Image"],
+            widths: vec![
+                Constraint::Fill(2),
+                Constraint::Length(14),
+                Constraint::Fill(2),
+                Constraint::Length(12),
+                Constraint::Length(12),
+                Constraint::Length(12),
+            ],
             rows,
             selected: Some(app.dep_index),
             list: 0,
         },
     );
-    let mut title = vec![Span::raw("Build log")];
-    let detail = app.get(Load::Deployment).map(|data| data["deployment"].clone());
-    if let Some(deployment) = &detail {
-        let status = s(deployment, "status");
-        if is_active(&status) {
-            let mut label = step_labels(&s(deployment, "step")).0.to_string();
-            if let Some(ahead) = deployment["queuePosition"].as_u64()
-                && ahead > 0
-                && status == "QUEUED"
-            {
-                label = format!("{label} ({ahead} ahead)");
-            }
-            title.push(Span::raw("   "));
-            title.push(Span::styled(format!("{} {label}", spinner(app)), Style::new().fg(theme::INFO)));
-        }
-    }
-    let inner = widgets::card(frame, right, hits, Line::from(title), &[]);
+}
+
+fn deployment_log(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    let inner = widgets::card(frame, area, hits, Line::default(), &[Btn::new('\x1b', "All deployments", Kind::Secondary)]);
     if pending(frame, app, inner, Load::Deployment) {
         return;
     }
-    let log = detail.map(|deployment| s(&deployment, "log")).unwrap_or_default();
+    let log = app.get(Load::Deployment).map(|data| s(&data["deployment"], "log")).unwrap_or_default();
     if log.is_empty() {
-        frame.render_widget(Paragraph::new(Span::styled("No build log yet.", theme::muted())), inner);
+        frame.render_widget(Paragraph::new(Span::styled("Waiting for logs...", theme::muted())), inner);
         return;
     }
     frame.render_widget(Paragraph::new(tail_lines(&log, inner.height as usize, app.log_scroll)), inner);
+}
+
+fn short_id(id: &str) -> String {
+    let chars: Vec<char> = id.chars().collect();
+    chars[chars.len().saturating_sub(8)..].iter().collect()
+}
+
+fn step_label(step: &str) -> String {
+    match step {
+        "QUEUED" => "Queued",
+        "PREPARING" => "Preparing",
+        "INSTALLING" => "Installing",
+        "BUILDING" => "Building",
+        "STARTING" => "Starting",
+        "ROUTING" => "Routing",
+        _ => "Done",
+    }
+    .to_string()
+}
+
+fn duration(start: &str, end: &str) -> String {
+    let Some(from) = parse_iso(start) else {
+        return "Not started".to_string();
+    };
+    let to = match parse_iso(end) {
+        Some(value) => value,
+        None => SystemTime::now().duration_since(UNIX_EPOCH).map(|value| value.as_secs() as i64).unwrap_or(from),
+    };
+    let seconds = (to - from).max(0);
+    if seconds < 60 {
+        return format!("{seconds}s");
+    }
+    format!("{}m {}s", seconds / 60, seconds % 60)
 }
 
 fn logs_tab(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
@@ -466,7 +518,10 @@ pub fn row(app: &mut App, list_id: u8, index: usize) {
         return;
     }
     match app.app_tab {
-        AppTab::Deployments => select_deployment(app, index),
+        AppTab::Deployments => {
+            select_deployment(app, index);
+            app.dep_open = true;
+        }
         AppTab::Env => app.env_index = index,
         AppTab::Domains => app.domain_index = index,
         _ => {}
@@ -489,13 +544,14 @@ pub fn key(app: &mut App, key: KeyEvent) {
     let data = app.get(Load::Apps).cloned();
     let apps = data.as_ref().map(|data| list(data, "apps")).unwrap_or_default();
     let limit = data.as_ref().map(|data| num(data, "limit")).unwrap_or(0.0) as usize;
+    let used = data.as_ref().map(|data| num(data, "used")).unwrap_or(0.0) as usize;
     if is_move(key.code) {
         app.app_index = step(app.app_index, apps.len(), key.code);
         return;
     }
     match key.code {
         KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => open_selected(app),
-        KeyCode::Char('n') if data.is_some() && apps.len() < limit => {
+        KeyCode::Char('n') if data.is_some() && used < limit => {
             app.input("New app", &[("App name", "")], Submit::NewApp)
         }
         KeyCode::Esc | KeyCode::Left => app.focus = Focus::Sidebar,
@@ -509,6 +565,11 @@ fn detail_key(app: &mut App, key: KeyEvent) {
     let tabs = tabs_for(&current);
     let active = tabs.iter().position(|tab| *tab == app.app_tab).unwrap_or(0);
     match key.code {
+        KeyCode::Esc | KeyCode::Backspace if app.app_tab == AppTab::Deployments && app.dep_open => {
+            app.dep_open = false;
+            app.log_scroll = 0;
+            return;
+        }
         KeyCode::Esc | KeyCode::Backspace => {
             app.app_id = None;
             app.fetch(Load::Apps);
@@ -589,14 +650,30 @@ fn detail_key(app: &mut App, key: KeyEvent) {
     }
     match app.app_tab {
         AppTab::Deployments => {
-            if matches!(key.code, KeyCode::PageUp | KeyCode::PageDown) {
-                app.log_scroll = scroll_back(app.log_scroll, key.code);
+            if app.dep_open {
+                if is_move(key.code) || matches!(key.code, KeyCode::PageUp | KeyCode::PageDown) {
+                    app.log_scroll = scroll_back(app.log_scroll, key.code);
+                }
                 return;
             }
             if is_move(key.code) {
                 let count = app.get(Load::AppDetail).map(|data| list(data, "deployments").len()).unwrap_or(0);
                 let index = step(app.dep_index, count, key.code);
                 select_deployment(app, index);
+                return;
+            }
+            match key.code {
+                KeyCode::Enter => {
+                    select_deployment(app, app.dep_index);
+                    app.dep_open = app.dep_id.is_some();
+                    app.log_scroll = 0;
+                }
+                KeyCode::Char('c') => {
+                    if let Some(id) = app.dep_id.clone() {
+                        app.copy(&id, "Deployment ID");
+                    }
+                }
+                _ => {}
             }
         }
         AppTab::Logs => {

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Alert,
+  Badge,
   Button,
   buttonVariants,
   Card,
@@ -20,7 +21,6 @@ import {
   Field,
   Form,
   FormActions,
-  Grid,
   HStack,
   Icon,
   IconButton,
@@ -51,7 +51,6 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Facts } from "@/components/facts";
-import { SelectableList, SelectableListItem } from "@/components/ui/selectable-list";
 import { Box } from "@/components/ui/box";
 import { CodeEditor } from "@/components/code-editor";
 import { TemplateGrid, type DockerfileTemplate } from "@/components/dockerfile-templates";
@@ -63,12 +62,47 @@ import { formatDate } from "@/lib/format";
 import { mergeEnv, parseEnv, stringifyEnv, type EnvRow } from "@/lib/dotenv";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 
-const DeploymentLog = ({ appId, deploymentId }: { appId: string; deploymentId: string }) => {
+const STEP_LABELS: Record<string, string> = {
+  QUEUED: "Queued",
+  PREPARING: "Preparing",
+  INSTALLING: "Installing",
+  BUILDING: "Building",
+  STARTING: "Starting",
+  ROUTING: "Routing",
+  DONE: "Done",
+};
+
+const formatDuration = (start: string | null, end: string | null) => {
+  if (!start) {
+    return "Not started";
+  }
+  let finish = Date.now();
+  if (end) {
+    finish = new Date(end).getTime();
+  }
+  const seconds = Math.max(0, Math.round((finish - new Date(start).getTime()) / 1000));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};
+
+const shortId = (id: string) => id.slice(-8);
+
+const DeploymentDetail = ({ appId, deploymentId, onBack }: { appId: string; deploymentId: string; onBack: () => void }) => {
   const { data } = useQuery(appsQuery().deployment(appId, deploymentId));
   return (
-    <Pre tone="terminal" className="h-[32rem] overflow-auto">
-      {data?.deployment.log || "Waiting for logs..."}
-    </Pre>
+    <Stack gap={4}>
+      <HStack>
+        <Button variant="secondary" size="sm" onClick={onBack}>
+          <ArrowLeft />
+          All deployments
+        </Button>
+      </HStack>
+      <Pre tone="terminal" className="h-[32rem] overflow-auto">
+        {data?.deployment.log || "Waiting for logs..."}
+      </Pre>
+    </Stack>
   );
 };
 
@@ -464,7 +498,7 @@ const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; n
                 </Select>
                 <ConfirmButton
                   title={`Transfer ${app.name}?`}
-                  description={`${app.name} moves to ${targetProject?.name ?? "the selected project"} with its deployments, environment variables and domains. It will use that project's database and storage from now on.`}
+                  description={`${app.name} moves to ${targetProject?.name ?? "the selected project"} with its deployments, environment variables and domains. Its database and storage connections stay as they are.`}
                   confirmLabel="Transfer app"
                   onConfirm={() => transfer.mutate(undefined)}
                 >
@@ -530,7 +564,6 @@ export const AppDetailPage = () => {
   const { app, deployments } = data;
   const project = projects.data?.projects.find((item) => item.id === selectedProjectId());
   const deployCommand = `rever deploy${project ? ` --project ${project.slug}` : ""} --app ${app.slug}`;
-  const activeDeployment = selected ?? deployments[0]?.id;
   const isAi = app.kind === "AI";
   let defaultTab = "deployments";
   let appType = "Docker";
@@ -590,7 +623,7 @@ export const AppDetailPage = () => {
             )}
             <ConfirmButton
               title={`Delete app ${app.name}?`}
-              description="This removes this app, its deployments and custom domains. Project storage and database are retained."
+              description="This removes this app, its deployments and custom domains. Databases and storage buckets are retained."
               onConfirm={() => remove.mutate(undefined)}
             >
               <Button variant="destructive">
@@ -642,22 +675,72 @@ export const AppDetailPage = () => {
                 } />
             </Card>
           )}
-          {!!deployments.length && (
-            <Grid cols="sidebar-left" gap={4} align="start">
-              <SelectableList label="Deployments" className="max-h-[32rem]">
-                {deployments.map((deployment) => (
-                  <SelectableListItem
-                    key={deployment.id}
-                    active={activeDeployment === deployment.id}
-                    onSelect={() => setSelected(deployment.id)}
-                    trailing={<StatusBadge status={deployment.status} />}
-                  >
-                    {formatDate(deployment.createdAt)}
-                  </SelectableListItem>
+          {selected && <DeploymentDetail appId={app.id} deploymentId={selected} onBack={() => setSelected(null)} />}
+          {!selected && !!deployments.length && (
+            <Table framed>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Deployment</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Step</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead>Duration</TableHead>
+                  <TableHead>Image</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {deployments.map((deployment, index) => (
+                  <TableRow key={deployment.id} className="cursor-pointer" onClick={() => setSelected(deployment.id)}>
+                    <TableCell>
+                      <HStack gap={2}>
+                        <Text as="span" size="sm" mono className="font-medium">
+                          {shortId(deployment.id)}
+                        </Text>
+                        {index === 0 && <Badge variant="secondary">Latest</Badge>}
+                      </HStack>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={deployment.status} />
+                    </TableCell>
+                    <TableCell>
+                      <Text as="span" size="sm" tone="muted">
+                        {STEP_LABELS[deployment.step]}
+                      </Text>
+                    </TableCell>
+                    <TableCell>
+                      <Text as="span" size="sm" tone="muted">
+                        {formatDate(deployment.createdAt)}
+                      </Text>
+                    </TableCell>
+                    <TableCell>
+                      <Text as="span" size="sm" tone="muted">
+                        {formatDuration(deployment.startedAt, deployment.finishedAt)}
+                      </Text>
+                    </TableCell>
+                    <TableCell>
+                      <Text as="span" size="xs" tone="muted" mono>
+                        {deployment.imageTag?.split(":").pop()?.slice(-8) ?? "Not built"}
+                      </Text>
+                    </TableCell>
+                    <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                      <HStack gap={1} justify="end">
+                        <IconButton icon={FileText} label="View log" onClick={() => setSelected(deployment.id)} />
+                        <CopyButton value={deployment.id} label="Copy deployment ID" size="icon-sm" />
+                        {deployment.status === "RUNNING" && (
+                          <Link href={app.url} variant="plain" inline={false} aria-label="Visit" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+                            <ExternalLink />
+                          </Link>
+                        )}
+                        {index === 0 && (
+                          <IconButton icon={RefreshCw} label="Redeploy" onClick={() => redeploy.mutate(undefined)} loading={redeploy.isPending} />
+                        )}
+                      </HStack>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </SelectableList>
-              {activeDeployment && <DeploymentLog appId={app.id} deploymentId={activeDeployment} />}
-            </Grid>
+              </TableBody>
+            </Table>
           )}
         </TabsContent>
         <TabsContent value="logs">

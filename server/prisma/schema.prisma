@@ -32,6 +32,11 @@ enum AiStatus {
   FAILED
 }
 
+enum PaidPlan {
+  PRO
+  ENTERPRISE
+}
+
 enum SubscriptionStatus {
   ACTIVE
   PAST_DUE
@@ -154,7 +159,7 @@ model ProjectInvite {
 
 model Bucket {
   id        String   @id @default(cuid())
-  projectId String   @unique
+  projectId String
   project   App      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   name      String
   minioName String   @unique
@@ -163,12 +168,13 @@ model Bucket {
   createdAt DateTime @default(now())
   aiApps    App[]    @relation("AiAppBucket")
 
+  @@unique([projectId, name])
   @@map("buckets")
 }
 
 model Database {
   id        String   @id @default(cuid())
-  projectId String   @unique
+  projectId String
   project   App      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   name      String
   dbName    String   @unique
@@ -179,6 +185,7 @@ model Database {
   updatedAt DateTime @updatedAt
   aiApps    App[]    @relation("AiAppDatabase")
 
+  @@unique([projectId, name])
   @@map("databases")
 }
 
@@ -205,8 +212,8 @@ model App {
   updatedAt       DateTime          @updatedAt
   deployments     Deployment[]
   domains         AppDomain[]
-  bucket          Bucket?
-  database        Database?
+  buckets         Bucket[]
+  databases       Database[]
   members         ProjectMember[]
   invites         ProjectInvite[]
   kind            AppKind           @default(NODE)
@@ -345,6 +352,7 @@ model Subscription {
   provider               String
   providerSubscriptionId String             @unique
   status                 SubscriptionStatus
+  plan                   PaidPlan           @default(PRO)
   renewsAt               DateTime?
   endsAt                 DateTime?
   portalUrl              String?
@@ -402,6 +410,7 @@ enum BillingEventType {
   CANCELLED
   EXPIRED
   REACTIVATED
+  PLAN_CHANGED
 }
 
 model BillingEvent {

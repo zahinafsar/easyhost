@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Client } from "minio";
+import type { Prisma } from "@prisma/client";
 import { env } from "./env.js";
 import { prisma } from "./prisma.js";
 
@@ -176,7 +177,7 @@ export const bucketSize = (minioName: string) => {
   });
 };
 
-export const createProjectBucket = async (projectId: string, name: string, quotaBytes: number) => {
+export const createProjectBucket = async (projectId: string, name: string, quotaBytes: number, client: Pick<Prisma.TransactionClient, "bucket"> = prisma) => {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
   const minioName = minioBucketName(id);
   await createPublicBucket(minioName);
@@ -195,5 +196,5 @@ export const createProjectBucket = async (projectId: string, name: string, quota
     throw error;
   }
 
-  return prisma.bucket.create({ data: { id, projectId, name, minioName, ...credentials } });
+  return client.bucket.create({ data: { id, projectId, name, minioName, ...credentials } });
 };

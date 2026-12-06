@@ -84,9 +84,11 @@ export const AdminProjectPage = () => {
   const running = apps.filter((app) => app.status === "RUNNING");
   const memory = running.reduce((sum, app) => sum + (app.usage?.memoryBytes ?? 0), 0);
   const cpu = running.reduce((sum, app) => sum + (app.usage?.cpuPercent ?? 0), 0);
-  let databaseHint = project.database?.name;
-  if (project.database?.blocked) {
-    databaseHint = "Blocked, over plan size";
+  const databaseBytes = project.databases.reduce((sum, database) => sum + (database.bytes ?? 0), 0);
+  const storageBytes = project.buckets.reduce((sum, bucket) => sum + (bucket.bytes ?? 0), 0);
+  let databaseHint = project.databases.map((database) => database.name).join(", ");
+  if (project.databases.some((database) => database.blocked)) {
+    databaseHint = "Blocked, over plan limits";
   }
 
   return (
@@ -102,8 +104,8 @@ export const AdminProjectPage = () => {
       <StatGrid>
         <Stat label="Apps running" value={`${running.length} / ${apps.length}`} />
         <Stat label="Memory now" value={formatBytes(memory)} hint={`${Math.round(cpu * 10) / 10}% CPU`} />
-        <Stat label="Database" value={bytesOrDash(project.database?.bytes)} hint={databaseHint} />
-        <Stat label="Storage" value={bytesOrDash(project.bucket?.bytes)} hint={project.bucket?.name} />
+        <Stat label={`Databases (${project.databases.length})`} value={project.databases.length ? bytesOrDash(databaseBytes) : "-"} hint={databaseHint} />
+        <Stat label={`Storage (${project.buckets.length})`} value={project.buckets.length ? bytesOrDash(storageBytes) : "-"} hint={project.buckets.map((bucket) => bucket.name).join(", ")} />
       </StatGrid>
       <Grid cols={3} className="sm:grid-cols-1 lg:grid-cols-3">
         <Card>

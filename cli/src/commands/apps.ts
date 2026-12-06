@@ -5,9 +5,9 @@ import { confirmed, fail, log, output } from "../lib/ui.js";
 
 export const listApps = async (options: ProjectOption) => {
   await resolveProject(options);
-  const result = await request<{ apps: App[]; limit: number }>("/apps");
+  const result = await request<{ apps: App[]; limit: number; used: number }>("/apps");
   output(result, () => {
-    log.info(`${result.apps.length}/${result.limit} apps`);
+    log.info(`${result.used} / ${result.limit} apps on your plan`);
     for (const app of result.apps) {
       log.info(`${app.slug.padEnd(40)} ${app.status.padEnd(10)} ${app.url}`);
     }

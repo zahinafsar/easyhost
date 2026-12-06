@@ -4,9 +4,7 @@ import {
   clearTable,
   connectionString,
   directConnectionString,
-  createUserDatabase,
   databaseSizes,
-  generateCredentials,
   listTables,
   readTableRows,
   runQuery,
@@ -15,9 +13,9 @@ import {
 } from "../lib/userdb.js";
 import { validate } from "../lib/validator.js";
 import { clearTableSchema, createDatabaseSchema, runQuerySchema, tableRowsQuerySchema, updateCellSchema } from "../lib/validations.js";
-import { enforceProject, projectEntitlement } from "../lib/billing.js";
+import { enforceProject, ownedDatabasesWhere, projectEntitlement } from "../lib/billing.js";
 import { requireUser } from "../middleware/require-user.js";
-import { deleteDatabase, resetDatabasePassword } from "../lib/ai-apps.js";
+import { createDatabaseIn, deleteDatabase, resetDatabasePassword } from "../lib/ai-apps.js";
 import { requireProject } from "../middleware/require-project.js";
 import type { UserEnv } from "../lib/types.js";
 
@@ -47,9 +45,11 @@ export const databaseRoutes = new Hono<UserEnv>()
       databaseSizes(databases.map((database) => database.dbName)),
       projectEntitlement(c.get("projectId")),
     ]);
+    const used = await prisma.database.count({ where: ownedDatabasesWhere(entitlement.ownerId) });
     return c.json({
       databases: databases.map((database) => ({ ...database, sizeBytes: sizes.get(database.dbName) ?? 0 })),
-      limit: 1,
+      limit: entitlement.limits.databases,
+      used,
       limitBytes: entitlement.limits.dbBytes,
     });
   })
@@ -57,18 +57,12 @@ export const databaseRoutes = new Hono<UserEnv>()
     const projectId = c.get("projectId");
     const { name } = c.req.valid("json");
 
-    const existing = await prisma.database.findUnique({ where: { projectId } });
-    if (existing) {
-      return c.json({ error: "This project already has a database" }, 400);
+    const result = await createDatabaseIn(projectId, name);
+    if ("error" in result) {
+      return c.json({ error: result.error }, 400);
     }
-
-    const credentials = generateCredentials();
-    await createUserDatabase(credentials);
-    const database = await prisma.database.create({
-      data: { projectId, name, ...credentials },
-      select: publicFields,
-    });
-    return c.json({ database }, 201);
+    const { id, dbName, blocked, createdAt, updatedAt } = result.database;
+    return c.json({ database: { id, name: result.database.name, dbName, blocked, createdAt, updatedAt } }, 201);
   })
   .get("/:id", async (c) => {
     const database = await findDatabase(c.get("projectId"), c.req.param("id"));
@@ -177,5 +171,6 @@ export const databaseRoutes = new Hono<UserEnv>()
     }
 
     await deleteDatabase(database);
+    await enforceProject(c.get("projectId"), { quotas: false }).catch((error) => console.error("[databases] enforce after delete failed", error));
     return c.json({ message: "Database deleted" });
   });

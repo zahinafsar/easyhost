@@ -19,38 +19,94 @@ fn display_name(key: &str, prefix: &str) -> String {
     key.strip_prefix(prefix).unwrap_or(key).to_string()
 }
 
-pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
-    let buckets = app.get(Load::Buckets).map(|data| list(data, "buckets")).unwrap_or_default();
-    let bucket = app.current_bucket();
-    let has_bucket = !buckets.is_empty();
-    let mut buttons = Vec::new();
-    if has_bucket {
-        buttons.push(Btn::new('c', "Connect", Kind::Secondary));
-        buttons.push(Btn::new('u', "Upload", Kind::Primary));
-        buttons.push(Btn::new('D', "Delete", Kind::Danger));
+fn list_view(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    let data = app.get(Load::Buckets);
+    let buckets = data.map(|data| list(data, "buckets")).unwrap_or_default();
+    let limit = data.map(|data| num(data, "limit")).unwrap_or(0.0) as usize;
+    let used = data.map(|data| num(data, "used")).unwrap_or(0.0) as usize;
+    let limit_bytes = data.map(|data| num(data, "limitBytes")).unwrap_or(0.0);
+    let can_create = data.is_some() && used < limit;
+    let mut title = vec![Span::raw("Storage")];
+    if data.is_some() {
+        title.push(Span::styled(format!("   {used} of {limit} buckets on your plan"), theme::muted()));
     }
-    let mut title = "Storage".to_string();
-    if !s(&bucket, "name").is_empty() {
-        title = s(&bucket, "name");
-    }
-    let body = header(frame, app, area, hits, &["Storage".to_string()], Line::from(title), buttons);
+    let body = header(
+        frame,
+        app,
+        area,
+        hits,
+        &["Storage".to_string()],
+        Line::from(title),
+        vec![Btn::new('n', "New bucket", Kind::Primary).enabled(can_create)],
+    );
     if pending(frame, app, body, Load::Buckets) {
         return;
     }
-    if !has_bucket {
+    if buckets.is_empty() {
         widgets::empty(
             frame,
             body,
             hits,
-            "No storage yet",
-            "Create S3 compatible storage for this project. Files are public by URL.",
-            Some(Btn::new('c', "Create storage", Kind::Primary)),
+            "No buckets yet",
+            "Create an S3 compatible bucket. Files are public by URL.",
+            Some(Btn::new('n', "New bucket", Kind::Primary).enabled(can_create)),
         );
+        return;
+    }
+    let inner = widgets::card(frame, body, hits, Line::default(), &[]);
+    let rows = buckets
+        .iter()
+        .map(|item| {
+            vec![
+                Line::from(Span::styled(s(item, "name"), theme::bold())),
+                Line::from(Span::styled(App::usage_line(num(item, "sizeBytes"), limit_bytes), theme::muted())),
+                Line::from(Span::styled(ago(&s(item, "createdAt")), theme::muted())),
+            ]
+        })
+        .collect();
+    widgets::list_table(
+        frame,
+        inner,
+        hits,
+        ListTable {
+            header: vec!["Name", "Size", "Created"],
+            widths: vec![Constraint::Fill(1), Constraint::Length(24), Constraint::Length(12)],
+            rows,
+            selected: Some(app.bucket_index),
+            list: 0,
+        },
+    );
+}
+
+fn bucket_name(app: &App) -> String {
+    let buckets = app.get(Load::Buckets).map(|data| list(data, "buckets")).unwrap_or_default();
+    buckets.iter().find(|item| Some(s(item, "id")) == app.bucket_id).map(|item| s(item, "name")).unwrap_or_default()
+}
+
+pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
+    if !app.bucket_open {
+        list_view(frame, app, area, hits);
+        return;
+    }
+    let buckets = app.get(Load::Buckets).map(|data| list(data, "buckets")).unwrap_or_default();
+    let bucket = app.current_bucket();
+    let name = bucket_name(app);
+    let buttons = vec![
+        Btn::new('c', "Connect", Kind::Secondary),
+        Btn::new('u', "Upload", Kind::Primary),
+        Btn::new('D', "Delete", Kind::Danger),
+    ];
+    let body = header(frame, app, area, hits, &["Storage".to_string(), name.clone()], Line::from(name), buttons);
+    if pending(frame, app, body, Load::Objects) {
         return;
     }
     let s3 = &bucket["s3"];
     let data = app.get(Load::Buckets);
-    let used = data.map(|data| num(data, "usedBytes")).unwrap_or(0.0);
+    let used = buckets
+        .iter()
+        .find(|item| Some(s(item, "id")) == app.bucket_id)
+        .map(|item| num(item, "sizeBytes"))
+        .unwrap_or(0.0);
     let limit = data.map(|data| num(data, "limitBytes")).unwrap_or(0.0);
     widgets::fact_grid(
         frame,
@@ -151,21 +207,46 @@ fn activate(app: &mut App) {
     open_url(&s(&object, "url"));
 }
 
+fn open_selected(app: &mut App) {
+    let buckets = app.get(Load::Buckets).map(|data| list(data, "buckets")).unwrap_or_default();
+    if let Some(item) = buckets.get(app.bucket_index) {
+        let id = s(item, "id");
+        app.open_bucket(id);
+    }
+}
+
+fn list_key(app: &mut App, key: KeyEvent) {
+    let data = app.get(Load::Buckets).cloned();
+    let buckets = data.as_ref().map(|data| list(data, "buckets")).unwrap_or_default();
+    let limit = data.as_ref().map(|data| num(data, "limit")).unwrap_or(0.0) as usize;
+    let used = data.as_ref().map(|data| num(data, "used")).unwrap_or(0.0) as usize;
+    if is_move(key.code) {
+        app.bucket_index = step(app.bucket_index, buckets.len(), key.code);
+        return;
+    }
+    match key.code {
+        KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => open_selected(app),
+        KeyCode::Char('n') if data.is_some() && used < limit => {
+            app.input("New bucket", &[("Name", "")], Submit::CreateBucket)
+        }
+        KeyCode::Esc | KeyCode::Left => app.focus = Focus::Sidebar,
+        _ => {}
+    }
+}
+
 pub fn row(app: &mut App, index: usize) {
+    if !app.bucket_open {
+        app.bucket_index = index;
+        open_selected(app);
+        return;
+    }
     app.object_index = index;
     activate(app);
 }
 
 pub fn key(app: &mut App, key: KeyEvent) {
-    let has_bucket = app.bucket_id.is_some();
-    if !has_bucket {
-        match key.code {
-            KeyCode::Char('c') if app.get(Load::Buckets).is_some() => {
-                app.input("Create storage", &[("Name", "")], Submit::CreateBucket)
-            }
-            KeyCode::Esc | KeyCode::Left => app.focus = Focus::Sidebar,
-            _ => {}
-        }
+    if !app.bucket_open {
+        list_key(app, key);
         return;
     }
     let items = objects(app);
@@ -179,15 +260,15 @@ pub fn key(app: &mut App, key: KeyEvent) {
         KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => activate(app),
         KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('h') | KeyCode::Left => {
             if !go_up(app) {
-                app.focus = Focus::Sidebar;
+                app.bucket_open = false;
             }
         }
         KeyCode::Char('u') => app.input("Upload file", &[("File path", "")], Submit::Upload),
         KeyCode::Char('D') => {
             let name = s(&app.current_bucket(), "name");
             app.confirm(
-                "Delete storage",
-                &format!("Deleting storage {name} removes every file in it."),
+                "Delete bucket",
+                &format!("Deleting bucket {name} removes every file in it."),
                 Some(name),
                 Submit::DeleteBucket,
             );

@@ -11,7 +11,11 @@ export const formatBytes = (bytes: number) => {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toFixed(1)} ${units[unit]}`;
+  let text = value.toFixed(1);
+  if (text.endsWith(".0")) {
+    text = text.slice(0, -2);
+  }
+  return `${text} ${units[unit]}`;
 };
 
 export const formatDate = (value: string | Date | null | undefined) => {

@@ -1,9 +1,10 @@
-import type { SubscriptionStatus } from "@prisma/client";
+import type { PaidPlan, SubscriptionStatus } from "@prisma/client";
 import { paddleProvider } from "./paddle.js";
 
 export type ProviderSubscription = {
   providerSubscriptionId: string;
   status: SubscriptionStatus;
+  plan: PaidPlan;
   renewsAt: Date | null;
   endsAt: Date | null;
   portalUrl: string | null;
@@ -19,12 +20,13 @@ export type PaymentEvent =
 
 export type CheckoutSession = { transactionId: string; url: string };
 
-export type PaymentClientConfig = { environment: "sandbox" | "production"; clientToken: string; proPriceId: string; customerId: string | null };
+export type PaymentClientConfig = { environment: "sandbox" | "production"; clientToken: string; priceIds: Record<PaidPlan, string>; customerId: string | null };
 
 export type PaymentProvider = {
   name: string;
   clientConfig: (customerId: string | null) => PaymentClientConfig;
-  createSubscriptionCheckout: (user: { id: string; email: string }) => Promise<CheckoutSession | null>;
+  createSubscriptionCheckout: (user: { id: string; email: string }, plan: PaidPlan) => Promise<CheckoutSession | null>;
+  changePlan: (providerSubscriptionId: string, plan: PaidPlan) => Promise<ProviderSubscription | null>;
   createTokenCheckout: (user: { id: string; email: string }, purchase: { id: string; tokens: number; amountCents: number }) => Promise<CheckoutSession | null>;
   fetchSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   cancelSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;

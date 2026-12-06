@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
-import { PRO } from "../lib/plans.js";
+import { ENTERPRISE, PRO } from "../lib/plans.js";
 import { validate } from "../lib/validator.js";
 import { adminPagedRangeQuerySchema, adminRangeQuerySchema, adminResourcesQuerySchema } from "../lib/validations.js";
 import { requireAdmin } from "../middleware/require-admin.js";
@@ -144,7 +144,10 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       prisma.database.count(),
       prisma.bucket.count(),
       prisma.appDomain.count({ where: { status: "ACTIVE" } }),
-      prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM subscriptions s WHERE ${ACTIVE_SUBSCRIPTION}`,
+      prisma.$queryRaw<{ pro: number; enterprise: number }[]>`
+        SELECT count(*) FILTER (WHERE s.plan = 'PRO')::int AS pro, count(*) FILTER (WHERE s.plan = 'ENTERPRISE')::int AS enterprise
+        FROM subscriptions s WHERE ${ACTIVE_SUBSCRIPTION}
+      `,
       prisma.user.count({ where: { createdAt: { gte: start } } }),
       prisma.user.count({ where: { createdAt: { gte: previousStart, lt: start } } }),
       prisma.app.count({ where: { parentProjectId: null, createdAt: { gte: start } } }),
@@ -171,7 +174,8 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       `,
     ]);
 
-    const proSubscribers = subscribers[0].count;
+    const proSubscribers = subscribers[0].pro;
+    const enterpriseSubscribers = subscribers[0].enterprise;
 
     return c.json({
       days,
@@ -185,8 +189,9 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         buckets,
         domains,
         proSubscribers,
-        mrr: proSubscribers * PRO.price,
-        conversionRate: ratio(proSubscribers, verifiedUsers),
+        enterpriseSubscribers,
+        mrr: proSubscribers * PRO.price + enterpriseSubscribers * ENTERPRISE.price,
+        conversionRate: ratio(proSubscribers + enterpriseSubscribers, verifiedUsers),
       },
       active: { day: active1, week: active7, month: active30 },
       period: {
@@ -256,9 +261,11 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     const { now, start, previousStart } = periods(days);
 
     const [statusRows, verifiedUsers, lifetime, inRange, previousInRange, series, events, eventsTotal, pastDue] = await Promise.all([
-      prisma.$queryRaw<{ active: number; pastDue: number; cancelling: number; ended: number }[]>`
+      prisma.$queryRaw<{ active: number; activePro: number; activeEnterprise: number; pastDue: number; cancelling: number; ended: number }[]>`
         SELECT
           count(*) FILTER (WHERE ${ACTIVE_SUBSCRIPTION})::int AS active,
+          count(*) FILTER (WHERE ${ACTIVE_SUBSCRIPTION} AND s.plan = 'PRO')::int AS "activePro",
+          count(*) FILTER (WHERE ${ACTIVE_SUBSCRIPTION} AND s.plan = 'ENTERPRISE')::int AS "activeEnterprise",
           count(*) FILTER (WHERE s.status = 'PAST_DUE')::int AS "pastDue",
           count(*) FILTER (WHERE s.status = 'CANCELLED' AND s."endsAt" > now())::int AS cancelling,
           count(*) FILTER (WHERE s.status = 'EXPIRED' OR (s.status = 'CANCELLED' AND (s."endsAt" IS NULL OR s."endsAt" <= now())))::int AS ended
@@ -311,9 +318,8 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       generatedAt: now,
       totals: {
         ...status,
-        mrr: status.active * PRO.price,
-        arr: status.active * PRO.price * 12,
-        price: PRO.price,
+        mrr: status.activePro * PRO.price + status.activeEnterprise * ENTERPRISE.price,
+        arr: (status.activePro * PRO.price + status.activeEnterprise * ENTERPRISE.price) * 12,
         lifetimeRevenue: (lifetime._sum.amountCents ?? 0) / 100,
         conversionRate: ratio(status.active, verifiedUsers),
       },

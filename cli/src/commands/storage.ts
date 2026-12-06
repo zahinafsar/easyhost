@@ -3,6 +3,7 @@ import path from "node:path";
 import pc from "picocolors";
 import { json, request } from "../lib/api.js";
 import { resolveProject, type ProjectOption } from "../lib/project.js";
+import { pickNamed } from "./db.js";
 import { confirmed, fail, formatBytes, log, output } from "../lib/ui.js";
 
 type Bucket = { id: string; name: string; minioName: string; baseUrl: string; createdAt: string };
@@ -13,18 +14,30 @@ type BucketWithCredentials = Bucket & {
 
 type StorageObject = { key: string; size: number; lastModified: string | null; isFolder: boolean; url: string | null };
 
-const findBucket = async (options: ProjectOption) => {
+type BucketOption = ProjectOption & { bucket?: string };
+
+type BucketList = { buckets: (Bucket & { sizeBytes: number })[]; limit: number; used: number; limitBytes: number };
+
+const findBucket = async (options: BucketOption) => {
   const project = await resolveProject(options);
-  const { buckets, usedBytes, limitBytes } = await request<{ buckets: Bucket[]; usedBytes: number; limitBytes: number }>(
-    "/storage/buckets",
-    {},
-    project.id,
-  );
-  const bucket = buckets[0];
-  if (!bucket) {
-    return fail("This project has no storage yet. Create it with `ezhst storage create <name>`.");
-  }
-  return { project, bucket, usedBytes, limitBytes };
+  const { buckets, limitBytes } = await request<BucketList>("/storage/buckets", {}, project.id);
+  const bucket = pickNamed(buckets, options.bucket, "bucket", "--bucket", "ezhst storage create");
+  return { project, bucket, usedBytes: bucket.sizeBytes, limitBytes };
+};
+
+export const listBuckets = async (options: ProjectOption) => {
+  const project = await resolveProject(options);
+  const data = await request<BucketList>("/storage/buckets", {}, project.id);
+  output(data, () => {
+    log.info(`${data.used} / ${data.limit} buckets on your plan`);
+    if (!data.buckets.length) {
+      log.info("No buckets.");
+      return;
+    }
+    for (const bucket of data.buckets) {
+      log.info(`${bucket.name.padEnd(32)} ${formatBytes(bucket.sizeBytes)} / ${formatBytes(data.limitBytes)}  ${pc.dim(bucket.baseUrl)}`);
+    }
+  });
 };
 
 const listObjects = async (projectId: string, bucketId: string, prefix = "") => {
@@ -47,7 +60,7 @@ const printCredentials = (bucket: BucketWithCredentials) => {
   log.dim("Use path-style addressing (forcePathStyle: true).");
 };
 
-export const storageInfo = async (options: ProjectOption) => {
+export const storageInfo = async (options: BucketOption) => {
   const { project, bucket, usedBytes, limitBytes } = await findBucket(options);
   const { bucket: detail } = await listObjects(project.id, bucket.id);
   output({ bucket: detail, usedBytes, limitBytes }, () => {
@@ -60,12 +73,12 @@ export const createStorage = async (name: string, options: ProjectOption) => {
   const project = await resolveProject(options);
   const { bucket } = await request<{ bucket: BucketWithCredentials }>("/storage/buckets", json("POST", { name }), project.id);
   output({ bucket }, () => {
-    log.success("Storage created");
+    log.success("Bucket created");
     printCredentials(bucket);
   });
 };
 
-export const rotateStorageKeys = async (options: ProjectOption) => {
+export const rotateStorageKeys = async (options: BucketOption) => {
   const { project, bucket } = await findBucket(options);
   const result = await request<{ bucket: BucketWithCredentials }>(
     `/storage/buckets/${bucket.id}/rotate-keys`,
@@ -78,7 +91,7 @@ export const rotateStorageKeys = async (options: ProjectOption) => {
   });
 };
 
-export const listStorage = async (prefix: string | undefined, options: ProjectOption) => {
+export const listStorage = async (prefix: string | undefined, options: BucketOption) => {
   const { project, bucket } = await findBucket(options);
   const { objects } = await listObjects(project.id, bucket.id, prefix);
   output({ objects }, () => {
@@ -96,7 +109,7 @@ export const listStorage = async (prefix: string | undefined, options: ProjectOp
   });
 };
 
-export const uploadStorage = async (files: string[], options: ProjectOption & { prefix?: string }) => {
+export const uploadStorage = async (files: string[], options: BucketOption & { prefix?: string }) => {
   const { project, bucket } = await findBucket(options);
   const uploaded: { key: string; url: string }[] = [];
   for (const file of files) {
@@ -116,7 +129,7 @@ export const uploadStorage = async (files: string[], options: ProjectOption & { 
   output({ uploaded }, () => undefined);
 };
 
-export const downloadStorage = async (key: string, destination: string | undefined, options: ProjectOption) => {
+export const downloadStorage = async (key: string, destination: string | undefined, options: BucketOption) => {
   const { bucket } = await findBucket(options);
   const url = `${bucket.baseUrl}/${encodeURI(key)}`;
   const res = await fetch(url);
@@ -128,7 +141,7 @@ export const downloadStorage = async (key: string, destination: string | undefin
   output({ key, path: target }, () => log.success(`Saved ${key} to ${target}`));
 };
 
-export const removeStorageObject = async (key: string, options: ProjectOption) => {
+export const removeStorageObject = async (key: string, options: BucketOption) => {
   const { project, bucket } = await findBucket(options);
   const query = new URLSearchParams({ key });
   const result = await request<{ message: string }>(
@@ -139,9 +152,9 @@ export const removeStorageObject = async (key: string, options: ProjectOption) =
   output(result, () => log.success(`Deleted ${key}`));
 };
 
-export const deleteStorage = async (options: ProjectOption & { yes?: boolean }) => {
+export const deleteStorage = async (options: BucketOption & { yes?: boolean }) => {
   const { project, bucket } = await findBucket(options);
-  confirmed(options.yes, `Deleting storage ${bucket.name} removes every file in it.`);
+  confirmed(options.yes, `Deleting bucket ${bucket.name} removes every file in it.`);
   const result = await request<{ message: string }>(`/storage/buckets/${bucket.id}`, { method: "DELETE" }, project.id);
-  output(result, () => log.success("Storage deleted"));
+  output(result, () => log.success("Bucket deleted"));
 };

@@ -3,7 +3,6 @@ import type { Context } from "hono";
 import { prisma } from "../lib/prisma.js";
 import { generateToken } from "../lib/auth.js";
 import { inviteUrl, sendProjectInviteEmail } from "../lib/email.js";
-import { LIMITS } from "../lib/limits.js";
 import { validate } from "../lib/validator.js";
 import { inviteMemberSchema } from "../lib/validations.js";
 import { requireSession, requireUser } from "../middleware/require-user.js";
@@ -51,7 +50,6 @@ export const memberRoutes = new Hono<UserEnv>()
       owner,
       members: members.map((member) => ({ ...member.user, joinedAt: member.createdAt })),
       invites: invites.map((invite) => ({ ...invite, invitedBy: invite.invitedBy.name, expired: invite.expiresAt < new Date() })),
-      limit: LIMITS.projectMembers,
     });
   })
   .post("/invites", validate("json", inviteMemberSchema), async (c) => {
@@ -69,14 +67,6 @@ export const memberRoutes = new Hono<UserEnv>()
       return c.json({ error: `${email} is already in this project` }, 400);
     }
 
-    const [memberCount, inviteCount, pending] = await Promise.all([
-      prisma.projectMember.count({ where: { projectId } }),
-      prisma.projectInvite.count({ where: { projectId } }),
-      prisma.projectInvite.findUnique({ where: { projectId_email: { projectId, email } }, select: { id: true } }),
-    ]);
-    if (!pending && memberCount + inviteCount >= LIMITS.projectMembers) {
-      return c.json({ error: `Each project can have at most ${LIMITS.projectMembers} members and pending invites.` }, 400);
-    }
 
     const token = generateToken();
     const invite = await prisma.projectInvite.upsert({

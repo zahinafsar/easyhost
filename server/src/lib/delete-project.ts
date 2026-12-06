@@ -108,18 +108,18 @@ export const deleteProject = async (project: Pick<App, "id" | "slug">): Promise<
     return { ok: false, error: "Wait for pending deployments or deletion to finish before deleting this project." };
   }
   try {
-    const [bucket, database] = await Promise.all([
-      prisma.bucket.findUnique({ where: { projectId: project.id } }),
-      prisma.database.findUnique({ where: { projectId: project.id } }),
+    const [buckets, databases] = await Promise.all([
+      prisma.bucket.findMany({ where: { projectId: project.id } }),
+      prisma.database.findMany({ where: { projectId: project.id } }),
     ]);
     for (const app of apps) {
       await removeAppResources(app);
     }
-    if (bucket) {
+    for (const bucket of buckets) {
       await removeBucketCredentials(bucket.accessKey);
       await emptyAndRemoveBucket(bucket.minioName);
     }
-    if (database) {
+    for (const database of databases) {
       await dropUserDatabase(database);
     }
     await prisma.app.delete({ where: { id: project.id } });

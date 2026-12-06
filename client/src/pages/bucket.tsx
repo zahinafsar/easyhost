@@ -114,8 +114,9 @@ export const BucketPage = () => {
   };
 
   let usedLabel = "...";
-  if (usage.data) {
-    usedLabel = `${formatBytes(usage.data.usedBytes)} / ${formatBytes(usage.data.limitBytes)}`;
+  const current = usage.data?.buckets.find((bucket) => bucket.id === id);
+  if (usage.data && current) {
+    usedLabel = `${formatBytes(current.sizeBytes)} / ${formatBytes(usage.data.limitBytes)}`;
   }
 
   let revealLabel = "Show";

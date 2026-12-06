@@ -6,7 +6,7 @@ mod project;
 mod studio;
 mod ui;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use commands::{apps, auth, billing, build, db, deploy, domains, env, members, projects, skill, storage, update};
 use error::Result;
@@ -28,6 +28,34 @@ struct ProjectArgs {
 }
 
 impl ProjectArgs {
+    fn scope(&self) -> Scope {
+        Scope { project: self.project.clone(), app: None }
+    }
+}
+
+#[derive(Args)]
+struct DbArgs {
+    #[arg(short, long, value_name = "slug", help = "Project slug (defaults to the linked project)")]
+    project: Option<String>,
+    #[arg(long, value_name = "name", help = "Database name (defaults to the only database)")]
+    db: Option<String>,
+}
+
+impl DbArgs {
+    fn scope(&self) -> Scope {
+        Scope { project: self.project.clone(), app: None }
+    }
+}
+
+#[derive(Args)]
+struct BucketArgs {
+    #[arg(short, long, value_name = "slug", help = "Project slug (defaults to the linked project)")]
+    project: Option<String>,
+    #[arg(long, value_name = "name", help = "Bucket name (defaults to the only bucket)")]
+    bucket: Option<String>,
+}
+
+impl BucketArgs {
     fn scope(&self) -> Scope {
         Scope { project: self.project.clone(), app: None }
     }
@@ -121,16 +149,16 @@ enum Command {
     Build(BuildCommand),
     #[command(subcommand, about = "Custom domains")]
     Domains(DomainsCommand),
-    #[command(subcommand, about = "Manage the apps in a project (2 per project)")]
+    #[command(subcommand, about = "Manage the apps in a project")]
     Apps(AppsCommand),
-    #[command(about = "Plan, usage and the Pro subscription")]
+    #[command(about = "Plan, usage and your subscription")]
     Billing {
         #[command(subcommand)]
         command: Option<BillingCommand>,
     },
     #[command(subcommand, about = "S3 compatible storage")]
     Storage(StorageCommand),
-    #[command(subcommand, about = "Postgres database")]
+    #[command(subcommand, about = "Postgres databases")]
     Db(DbCommand),
     #[command(subcommand, about = "Project members and invites")]
     Members(MembersCommand),
@@ -317,18 +345,41 @@ enum AppsCommand {
     },
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum PaidPlan {
+    Pro,
+    Enterprise,
+}
+
+impl PaidPlan {
+    fn id(self) -> &'static str {
+        match self {
+            PaidPlan::Pro => "PRO",
+            PaidPlan::Enterprise => "ENTERPRISE",
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum BillingCommand {
     #[command(about = "Show your plan, limits and usage")]
     Show,
-    #[command(about = "Print a checkout link for Pro")]
-    Upgrade,
+    #[command(about = "Print a checkout link for a paid plan")]
+    Upgrade {
+        #[arg(value_enum, default_value = "pro", help = "Plan")]
+        plan: PaidPlan,
+    },
+    #[command(about = "Switch your subscription between Pro and Enterprise")]
+    Change {
+        #[arg(value_enum, help = "Plan")]
+        plan: PaidPlan,
+    },
     #[command(about = "Print a checkout link to buy AI tokens")]
     Tokens {
         #[arg(help = "Number of tokens")]
         amount: String,
     },
-    #[command(about = "Cancel Pro at the end of the billing period")]
+    #[command(about = "Cancel the subscription at the end of the billing period")]
     Cancel,
     #[command(about = "Undo a scheduled cancellation")]
     Resume,
@@ -339,20 +390,22 @@ enum BillingCommand {
 #[derive(Subcommand)]
 enum StorageCommand {
     #[command(about = "Show the bucket and S3 credentials")]
-    Info(ProjectArgs),
-    #[command(about = "Create the project's bucket")]
+    Info(BucketArgs),
+    #[command(about = "List the project's buckets")]
+    List(ProjectArgs),
+    #[command(about = "Create a bucket in the project")]
     Create {
         name: String,
         #[command(flatten)]
         scope: ProjectArgs,
     },
     #[command(about = "Replace the S3 access keys")]
-    RotateKeys(ProjectArgs),
+    RotateKeys(BucketArgs),
     #[command(about = "List files")]
     Ls {
         prefix: Option<String>,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: BucketArgs,
     },
     #[command(about = "Upload files")]
     Upload {
@@ -361,25 +414,25 @@ enum StorageCommand {
         #[arg(long, value_name = "path", help = "Folder, e.g. images/")]
         prefix: Option<String>,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: BucketArgs,
     },
     #[command(about = "Download a file")]
     Download {
         key: String,
         output: Option<String>,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: BucketArgs,
     },
     #[command(about = "Delete a file")]
     Rm {
         key: String,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: BucketArgs,
     },
     #[command(about = "Delete the bucket and all files")]
     Delete {
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: BucketArgs,
         #[arg(long, help = "Confirm")]
         yes: bool,
     },
@@ -388,8 +441,10 @@ enum StorageCommand {
 #[derive(Subcommand)]
 enum DbCommand {
     #[command(about = "Show connection strings and tables")]
-    Info(ProjectArgs),
-    #[command(about = "Create the project's database")]
+    Info(DbArgs),
+    #[command(about = "List the project's databases")]
+    List(ProjectArgs),
+    #[command(about = "Create a database in the project")]
     Create {
         name: String,
         #[command(flatten)]
@@ -401,7 +456,7 @@ enum DbCommand {
         #[arg(long, value_name = "file", help = "Read SQL from a file")]
         file: Option<String>,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: DbArgs,
     },
     #[command(about = "Browse a table")]
     Rows {
@@ -409,14 +464,14 @@ enum DbCommand {
         #[arg(long, value_name = "n", default_value = "1", help = "Page")]
         page: String,
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: DbArgs,
     },
     #[command(about = "Rotate the database password")]
-    ResetPassword(ProjectArgs),
+    ResetPassword(DbArgs),
     #[command(about = "Delete the database and its data")]
     Delete {
         #[command(flatten)]
-        scope: ProjectArgs,
+        scope: DbArgs,
         #[arg(long, help = "Confirm")]
         yes: bool,
     },
@@ -528,29 +583,36 @@ fn run(command: Command) -> Result<()> {
         },
         Command::Billing { command } => match command.unwrap_or(BillingCommand::Show) {
             BillingCommand::Show => billing::show_billing(),
-            BillingCommand::Upgrade => billing::upgrade_billing(),
+            BillingCommand::Upgrade { plan } => billing::upgrade_billing(plan.id()),
+            BillingCommand::Change { plan } => billing::change_plan(plan.id()),
             BillingCommand::Tokens { amount } => billing::buy_tokens(amount),
             BillingCommand::Cancel => billing::cancel_billing(),
             BillingCommand::Resume => billing::resume_billing(),
             BillingCommand::Portal => billing::billing_portal(),
         },
         Command::Storage(command) => match command {
-            StorageCommand::Info(scope) => storage::storage_info(&scope.scope()),
+            StorageCommand::Info(scope) => storage::storage_info(&scope.scope(), scope.bucket),
+            StorageCommand::List(scope) => storage::list_buckets(&scope.scope()),
             StorageCommand::Create { name, scope } => storage::create_storage(name, &scope.scope()),
-            StorageCommand::RotateKeys(scope) => storage::rotate_storage_keys(&scope.scope()),
-            StorageCommand::Ls { prefix, scope } => storage::list_storage(prefix, &scope.scope()),
-            StorageCommand::Upload { files, prefix, scope } => storage::upload_storage(files, prefix, &scope.scope()),
-            StorageCommand::Download { key, output, scope } => storage::download_storage(key, output, &scope.scope()),
-            StorageCommand::Rm { key, scope } => storage::remove_storage_object(key, &scope.scope()),
-            StorageCommand::Delete { scope, yes } => storage::delete_storage(&scope.scope(), yes),
+            StorageCommand::RotateKeys(scope) => storage::rotate_storage_keys(&scope.scope(), scope.bucket),
+            StorageCommand::Ls { prefix, scope } => storage::list_storage(prefix, &scope.scope(), scope.bucket),
+            StorageCommand::Upload { files, prefix, scope } => {
+                storage::upload_storage(files, prefix, &scope.scope(), scope.bucket)
+            }
+            StorageCommand::Download { key, output, scope } => {
+                storage::download_storage(key, output, &scope.scope(), scope.bucket)
+            }
+            StorageCommand::Rm { key, scope } => storage::remove_storage_object(key, &scope.scope(), scope.bucket),
+            StorageCommand::Delete { scope, yes } => storage::delete_storage(&scope.scope(), scope.bucket, yes),
         },
         Command::Db(command) => match command {
-            DbCommand::Info(scope) => db::database_info(&scope.scope()),
+            DbCommand::Info(scope) => db::database_info(&scope.scope(), scope.db),
+            DbCommand::List(scope) => db::list_databases(&scope.scope()),
             DbCommand::Create { name, scope } => db::create_database(name, &scope.scope()),
-            DbCommand::Query { sql, file, scope } => db::query_database(sql, file, &scope.scope()),
-            DbCommand::Rows { table, page, scope } => db::table_rows(table, page, &scope.scope()),
-            DbCommand::ResetPassword(scope) => db::reset_database_password(&scope.scope()),
-            DbCommand::Delete { scope, yes } => db::delete_database(&scope.scope(), yes),
+            DbCommand::Query { sql, file, scope } => db::query_database(sql, file, &scope.scope(), scope.db),
+            DbCommand::Rows { table, page, scope } => db::table_rows(table, page, &scope.scope(), scope.db),
+            DbCommand::ResetPassword(scope) => db::reset_database_password(&scope.scope(), scope.db),
+            DbCommand::Delete { scope, yes } => db::delete_database(&scope.scope(), scope.db, yes),
         },
         Command::Members(command) => match command {
             MembersCommand::List(scope) => members::list_members(&scope.scope()),

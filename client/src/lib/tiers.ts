@@ -1,15 +1,38 @@
 import { formatBytes } from "@/lib/format";
 
-export type PlanLimits = { id: string; name: string; price: number; projects: number; apps: number; dbBytes: number; storageBytes: number; buildsPerDay: number; sleepAfterMinutes: number | null };
+export type PlanId = "FREE" | "PRO" | "ENTERPRISE";
+
+export type PaidPlanId = Exclude<PlanId, "FREE">;
+
+export type PlanLimits = {
+  id: PlanId;
+  name: string;
+  price: number;
+  apps: number;
+  databases: number;
+  buckets: number;
+  dbBytes: number;
+  storageBytes: number;
+  buildsPerDay: number | null;
+  sleepAfterMinutes: number | null;
+  support: boolean;
+};
 
 export interface Tier {
-  id: "FREE" | "PRO";
+  id: PlanId;
   name: string;
   description: string;
   features: string[];
   basePrice: number;
-  priceId: { month: string | null };
+  priceId: string | null;
 }
+
+const plural = (count: number, singular: string, many: string) => {
+  if (count === 1) {
+    return `${count} ${singular}`;
+  }
+  return `${count} ${many}`;
+};
 
 const sleepFeature = (plan: PlanLimits) => {
   if (plan.sleepAfterMinutes === null) {
@@ -25,34 +48,46 @@ const sleepFeature = (plan: PlanLimits) => {
   return `Apps sleep after ${plan.sleepAfterMinutes} minutes without traffic`;
 };
 
-const limitFeatures = (plan: PlanLimits) => {
-  return [
-    `${plan.projects} projects`,
-    `${plan.apps} apps per project`,
-    `${formatBytes(plan.dbBytes)} Postgres database per project`,
-    `${formatBytes(plan.storageBytes)} storage per project`,
-    `${plan.buildsPerDay} builds per day`,
-    sleepFeature(plan),
-  ];
+const buildsFeature = (plan: PlanLimits) => {
+  if (plan.buildsPerDay === null) {
+    return "Unlimited builds";
+  }
+  return `${plan.buildsPerDay} builds per day`;
 };
 
-export const buildTiers = (plans: { free: PlanLimits; pro: PlanLimits }, proPriceId: string): Tier[] => {
-  return [
-    {
-      id: "FREE",
-      name: plans.free.name,
-      description: "For side projects and trying things out.",
-      features: limitFeatures(plans.free),
-      basePrice: plans.free.price,
-      priceId: { month: null },
-    },
-    {
-      id: "PRO",
-      name: plans.pro.name,
-      description: "More projects and room to grow.",
-      features: limitFeatures(plans.pro),
-      basePrice: plans.pro.price,
-      priceId: { month: proPriceId },
-    },
+export const planFeatures = (plan: PlanLimits) => {
+  const features = [
+    plural(plan.apps, "app", "apps"),
+    `${plural(plan.databases, "Postgres database", "Postgres databases")}, ${formatBytes(plan.dbBytes)} each`,
+    `${plural(plan.buckets, "storage bucket", "storage buckets")}, ${formatBytes(plan.storageBytes)} each`,
+    buildsFeature(plan),
+    sleepFeature(plan),
   ];
+  if (plan.support) {
+    features.push("24/7 technical support");
+  }
+  return features;
+};
+
+const DESCRIPTIONS: Record<PlanId, string> = {
+  FREE: "For side projects and trying things out.",
+  PRO: "For apps running in production.",
+  ENTERPRISE: "For teams running many apps.",
+};
+
+export const buildTiers = (plans: { free: PlanLimits; pro: PlanLimits; enterprise: PlanLimits }, priceIds: Record<PaidPlanId, string>): Tier[] => {
+  return [plans.free, plans.pro, plans.enterprise].map((plan) => {
+    let priceId: string | null = null;
+    if (plan.id !== "FREE") {
+      priceId = priceIds[plan.id];
+    }
+    return {
+      id: plan.id,
+      name: plan.name,
+      description: DESCRIPTIONS[plan.id],
+      features: planFeatures(plan),
+      basePrice: plan.price,
+      priceId,
+    };
+  });
 };

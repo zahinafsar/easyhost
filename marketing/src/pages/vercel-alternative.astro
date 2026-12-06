@@ -1,4 +1,5 @@
 ---
+import { readLimits } from "../seo/site.mjs";
 import Base from "../layouts/Base.astro";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
@@ -51,6 +52,7 @@ rever apps create web
 rever build dockerfile template nextjs --apply
 rever deploy
 rever domains add www.example.com`;
+const limits = readLimits();
 ---
 
 <Base>
@@ -197,12 +199,12 @@ rever domains add www.example.com`;
         <Text tone="muted">Vercel details are from the <Link href="https://vercel.com/docs/plans/hobby" rel="noopener">Vercel Hobby plan docs</Link> as of September 2026. Those docs also state that the Hobby plan is restricted to non-commercial, personal use.</Text>
         <Table columns={["", "Reverhost", "Vercel Hobby"]} highlight={1}>
           <Row><Cell head>Price</Cell><Cell>$0, no credit card</Cell><Cell>$0</Cell></Row>
-          <Row><Cell head>How the app runs</Cell><Cell>One container, 256 MB RAM, 0.5 CPU</Cell><Cell>Serverless functions, up to 300 seconds each</Cell></Row>
+          <Row><Cell head>How the app runs</Cell><Cell>One container, {limits.appMemoryMb} MB RAM, {limits.appCpus} CPU</Cell><Cell>Serverless functions, up to 300 seconds each</Cell></Row>
           <Row><Cell head>Monthly usage</Cell><Cell>Not metered</Cell><Cell>100 GB data transfer, 1,000,000 function invocations, 4 CPU-hours</Cell></Row>
           <Row><Cell head>Over the limit</Cell><Cell>Fixed resources, nothing to exceed</Cell><Cell>The feature is paused until 30 days have passed</Cell></Row>
           <Row><Cell head>Projects</Cell><Cell>3</Cell><Cell>200</Cell></Row>
-          <Row><Cell head>Postgres</Cell><Cell status="yes">Included, 1 per project</Cell><Cell status="partial">Through integrations</Cell></Row>
-          <Row><Cell head>File storage</Cell><Cell status="yes">S3 compatible bucket, 1 per project</Cell><Cell status="yes">Vercel Blob</Cell></Row>
+          <Row><Cell head>Postgres</Cell><Cell status="yes">Included in every project</Cell><Cell status="partial">Through integrations</Cell></Row>
+          <Row><Cell head>File storage</Cell><Cell status="yes">S3 compatible buckets in every project</Cell><Cell status="yes">Vercel Blob</Cell></Row>
           <Row><Cell head>Git deploys and previews</Cell><Cell status="no">No</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Global CDN</Cell><Cell status="no">No</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Frameworks</Cell><Cell>Any language with a Dockerfile, including Next.js</Cell><Cell>Many</Cell></Row>
@@ -224,7 +226,7 @@ rever domains add www.example.com`;
             <Text size="sm" tone="muted">Every <InlineCode>rever</InlineCode> command takes <InlineCode>--json</InlineCode>, never prompts without a terminal, and returns errors an agent can act on. Sign-up works from the command line too: after you give the agent the 6-digit code from your inbox, it can go from an empty account to a live URL without a browser. The <Link href="/guides/deploy-nextjs-with-ai-agents">agent deploy guide</Link> shows how.</Text>
           </FeatureCard>
           <FeatureCard title="You want limits you can predict" icon="gauge" iconTone="green">
-            <Text size="sm" tone="muted">There is no usage meter. An app gets 256 MB of RAM and 0.5 CPU, and that is what it has at any traffic level.</Text>
+            <Text size="sm" tone="muted">There is no usage meter. An app gets {limits.appMemoryMb} MB of RAM and {limits.appCpus} CPU, and that is what it has at any traffic level.</Text>
           </FeatureCard>
         </Grid>
       </Stack>
@@ -238,7 +240,7 @@ rever domains add www.example.com`;
           <List marker="dot" gap="md" divided>
             <ListItem icon="globe" tone="orange">Visitors all over the world and you need pages served from an edge location near them.</ListItem>
             <ListItem icon="git-branch" tone="orange">Preview deployments for every pull request, or deploys triggered by a Git push.</ListItem>
-            <ListItem icon="activity" tone="orange">Traffic beyond what one 256 MB container can serve.</ListItem>
+            <ListItem icon="activity" tone="orange">Traffic beyond what one {limits.appMemoryMb} MB container can serve.</ListItem>
             <ListItem icon="users" tone="orange">Team features, analytics, firewall rules and the rest of a mature platform.</ListItem>
             <ListItem icon="code" tone="orange">Applications that cannot run as a single container from a Dockerfile.</ListItem>
           </List>

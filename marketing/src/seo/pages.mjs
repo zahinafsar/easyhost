@@ -63,8 +63,8 @@ const hostingPages = (limits, templates) => {
 
 - A container with ${limits.appMemoryMb} MB of RAM and ${limits.appCpus} CPU
 - A URL at ${q("<app-slug>.easyhost.fun")}, plus custom domains with HTTPS
-- One Postgres 16 database and one S3 bucket per project
-- ${limits.apps} apps per project, with a ${limits.dbMb} MB database and ${limits.storageMb} MB of storage
+- Postgres 16 databases and S3 buckets, created per project and shared by its apps
+- On the free plan, ${limits.free.apps} apps, ${limits.free.databases} databases of ${limits.free.db} and ${limits.free.buckets} storage buckets of ${limits.free.storage} across your account
 
 ## How ${framework.name} builds and runs
 
@@ -98,14 +98,14 @@ ${fence(deploySteps(framework))}
 
 ${framework.caveat}
 
-Apps run in one region, with no edge network, preview deployments or Git integration. One build runs at a time per app, with up to ${limits.buildsPerDay} builds a day on the free plan.
+Apps run in one region, with no edge network, preview deployments or Git integration. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan.
 
 ## Next steps
 
 ${frameworkLinks(framework)} To let an agent do this for you, read [deploy with AI agents](/guides/deploy-nextjs-with-ai-agents).`,
       faq: [
         { q: `Is ${framework.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
+        { q: `Does my ${framework.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Apps on paid plans never sleep.` },
         { q: `Do I need a Dockerfile for ${framework.name}?`, a: `Yes. Every app builds from a Dockerfile stored on the app. Apply the ${framework.name} template with \`rever build dockerfile template ${framework.template} --apply\`, or edit it and upload it with \`rever build dockerfile set -f Dockerfile\`. A Dockerfile in your repository is not used until you upload it.` },
       ],
     };
@@ -327,7 +327,7 @@ If verification fails, see [domain verification fails](/errors/domain-verify-fai
 const comparisonPages = (limits) => {
   return COMPETITORS.filter((competitor) => !competitor.existingAlternative).map((competitor) => {
     const path = `/${competitor.id}-alternative`;
-    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2].replace("{sleepLabel}", limits.sleepLabel)} |`).join("\n");
+    const rows = competitor.differences.map((row) => `| ${row[0]} | ${row[1]} | ${row[2]} |`).join("\n");
     return {
       family: "alternatives",
       path,
@@ -343,7 +343,7 @@ According to [${competitor.name}'s own page](${competitor.source}) as of October
 | Area | ${competitor.name} | Reverhost |
 | --- | --- | --- |
 ${rows}
-| Included with each app | Varies by plan | Postgres and S3 bucket per project |
+| Included with each app | Varies by plan | Postgres databases and S3 buckets in every project |
 
 ## When Reverhost fits
 
@@ -557,32 +557,32 @@ const pricingPage = (limits) => {
     family: "products",
     path: "/pricing",
     title: "Reverhost Pricing: $0 With Published Limits",
-    description: `Reverhost is free for ${limits.projects} projects with ${limits.apps} apps each, Postgres and S3 storage. Pro is $${limits.proPrice} a month for ${limits.proProjects} projects, more database and storage, and AI tokens.`,
+    description: `Reverhost is free for ${limits.free.apps} apps with Postgres and S3 storage. ${limits.pro.name} is $${limits.pro.price} a month for ${limits.pro.apps} apps and ${limits.enterprise.name} $${limits.enterprise.price} for ${limits.enterprise.apps}.`,
     h1: "Pricing and limits",
-    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Pro costs $${limits.proPrice} a month and adds more projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project.`,
+    lead: `Hosting on Reverhost starts at $0 per month, with no credit card and no trial period. Plans set how many apps, databases and storage buckets your account runs and how big each one can be.`,
     crumbs: [HOME, { name: "Pricing", path: "/pricing" }],
     body: `## Plans
 
-| | Free | Pro |
-| --- | --- | --- |
-| Price | $0 | $${limits.proPrice} per month |
-| Projects | ${limits.projects} | ${limits.proProjects} |
-| Apps | ${limits.apps} per project | ${limits.apps} per project |
-| Postgres database | 1 per project, ${limits.dbMb} MB | 1 per project, ${limits.proDbMb} MB |
-| Storage | 1 bucket per project, ${limits.storageMb} MB | 1 bucket per project, ${limits.proStorageMb} MB |
-| Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on |
-| AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
+| | ${limits.free.name} | ${limits.pro.name} | ${limits.enterprise.name} |
+| --- | --- | --- | --- |
+| Price | $${limits.free.price} | $${limits.pro.price} per month | $${limits.enterprise.price} per month |
+| Apps | ${limits.free.apps} | ${limits.pro.apps} | ${limits.enterprise.apps} |
+| Postgres databases | ${limits.free.databases}, ${limits.free.db} each | ${limits.pro.databases}, ${limits.pro.db} each | ${limits.enterprise.databases}, ${limits.enterprise.db} each |
+| Storage buckets | ${limits.free.buckets}, ${limits.free.storage} each | ${limits.pro.buckets}, ${limits.pro.storage} each | ${limits.enterprise.buckets}, ${limits.enterprise.storage} each |
+| Builds per day | ${limits.free.buildsPerDay} | ${limits.pro.buildsPerDay} | Unlimited |
+| Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on | Always on |
+| 24/7 technical support | No | Yes | Yes |
+| AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
 
-Upgrade from the Subscription page in the dashboard or with \`rever billing upgrade\`. A full storage bucket rejects uploads. A database that grows past its size is blocked, and the project's apps stop until you free space.
+App, database and bucket limits count across every project you own. Upgrade from the Subscription page in the dashboard or with \`rever billing upgrade\`, and switch between paid plans at any time. A full storage bucket rejects uploads. A database that grows past its size is blocked until you free space.
 
 ## Other limits
 
 | Resource | Limit |
 | --- | --- |
-| Project members | ${limits.projectMembers} per project, including pending invites |
 | AI Builder prompts | ${limits.aiPromptsPerDay} per day, per project |
 | Concurrent builds | 1 per app |
-| Builds per day | ${limits.buildsPerDay} on Free, ${limits.proBuildsPerDay} on Pro, per account owner |
+| Builds per day | ${limits.free.buildsPerDay} on ${limits.free.name}, ${limits.pro.buildsPerDay} on ${limits.pro.name}, unlimited on ${limits.enterprise.name}, per account owner |
 | App container | ${limits.appMemoryMb} MB RAM, ${limits.appCpus} CPU |
 | Image size | ${limits.maxImageGb} GB |
 
@@ -801,7 +801,7 @@ ${q("--apply")} saves the template to the app. To use an edited copy instead, sa
 
 ## Limits
 
-Each app gets ${runtimeLimits(limits)}. A project holds ${limits.apps} apps, a ${limits.dbMb} MB Postgres database and ${limits.storageMb} MB of S3 storage. One build runs at a time per app, with up to ${limits.buildsPerDay} builds a day on the free plan. See [pricing and limits](/pricing).
+Each app gets ${runtimeLimits(limits)}. The free plan includes ${limits.free.apps} apps, ${limits.free.databases} Postgres databases of ${limits.free.db} and ${limits.free.buckets} S3 buckets of ${limits.free.storage} across your account. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan. See [pricing and limits](/pricing).
 
 ## Connect Postgres and S3
 
@@ -874,8 +874,8 @@ const stackPages = (limits, templates) => {
 
 - A container with ${runtimeLimits(limits)}
 - A URL at ${q("<app-slug>.easyhost.fun")}, plus custom domains with HTTPS
-- One Postgres 16 database and one S3 bucket per project
-- ${limits.apps} apps per project, with a ${limits.dbMb} MB database and ${limits.storageMb} MB of storage
+- Postgres 16 databases and S3 buckets, created per project and shared by its apps
+- On the free plan, ${limits.free.apps} apps, ${limits.free.databases} databases of ${limits.free.db} and ${limits.free.buckets} storage buckets of ${limits.free.storage} across your account
 
 ## How ${stack.name} builds and runs
 
@@ -914,7 +914,7 @@ ${stack.caveat}
 Apps run in one region, with no edge network, preview deployments or Git integration. See [all frameworks](/frameworks) and [${language.name} hosting](${languagePath(language)}).`,
       faq: [
         { q: `Is ${stack.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
-        { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Pro apps never sleep.` },
+        { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Apps on paid plans never sleep.` },
       ],
     };
   });
@@ -1262,9 +1262,9 @@ Breaking the fair use rules above leads to removal without notice. We block the 
 
 If a project breaks these terms in a smaller way or puts the platform at risk by accident, we may pause it. We will try to contact you first, unless there is an urgent risk to others.
 
-## Pro subscription
+## Paid plans
 
-Pro is billed monthly until you cancel. You can cancel at any time from the Subscription page, and Pro stays active until the end of the paid period. Payments already made are not refundable, except where the law requires it. AI tokens are bought separately as one-time purchases and have no cash value.
+Paid plans are billed monthly until you cancel. You can switch between them at any time, with the difference prorated, and cancel at any time from the Subscription page. A cancelled plan stays active until the end of the paid period. Payments already made are not refundable, except where the law requires it. AI tokens are bought separately as one-time purchases and have no cash value.
 
 ## Availability
 

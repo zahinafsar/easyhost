@@ -3,15 +3,14 @@ import { prisma } from "../lib/prisma.js";
 import {
   S3_REGION,
   bucketSize,
-  createProjectBucket,
   listAllObjects,
   minio,
   publicBaseUrl,
   publicObjectUrl,
   s3Endpoint,
 } from "../lib/minio.js";
-import { projectEntitlement } from "../lib/billing.js";
-import { deleteBucket, rotateBucketKeys } from "../lib/ai-apps.js";
+import { enforceProject, ownedBucketsWhere, projectEntitlement } from "../lib/billing.js";
+import { createBucketIn, deleteBucket, rotateBucketKeys } from "../lib/ai-apps.js";
 import { validate } from "../lib/validator.js";
 import { createBucketSchema, listObjectsSchema, objectKeySchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
@@ -49,24 +48,19 @@ export const storageRoutes = new Hono<UserEnv>()
       orderBy: { createdAt: "desc" },
     });
     const entitlement = await projectEntitlement(c.get("projectId"));
-    let usedBytes = 0;
-    for (const bucket of buckets) {
-      usedBytes += await bucketSize(bucket.minioName);
-    }
-    return c.json({ buckets: buckets.map(summary), limit: 1, usedBytes, limitBytes: entitlement.limits.storageBytes });
+    const used = await prisma.bucket.count({ where: ownedBucketsWhere(entitlement.ownerId) });
+    const items = await Promise.all(buckets.map(async (bucket) => ({ ...summary(bucket), sizeBytes: await bucketSize(bucket.minioName) })));
+    return c.json({ buckets: items, limit: entitlement.limits.buckets, used, limitBytes: entitlement.limits.storageBytes });
   })
   .post("/buckets", validate("json", createBucketSchema), async (c) => {
     const projectId = c.get("projectId");
     const { name } = c.req.valid("json");
 
-    const existing = await prisma.bucket.findUnique({ where: { projectId } });
-    if (existing) {
-      return c.json({ error: "This project already has storage" }, 400);
+    const result = await createBucketIn(projectId, name);
+    if ("error" in result) {
+      return c.json({ error: result.error }, 400);
     }
-
-    const entitlement = await projectEntitlement(projectId);
-    const bucket = await createProjectBucket(projectId, name, entitlement.limits.storageBytes);
-    return c.json({ bucket: withCredentials(bucket) }, 201);
+    return c.json({ bucket: withCredentials(result.bucket) }, 201);
   })
   .delete("/buckets/:id", async (c) => {
     const bucket = await findBucket(c.get("projectId"), c.req.param("id"));
@@ -75,6 +69,7 @@ export const storageRoutes = new Hono<UserEnv>()
     }
 
     await deleteBucket(bucket);
+    await enforceProject(c.get("projectId"), { quotas: true }).catch((error) => console.error("[storage] enforce after delete failed", error));
     return c.json({ message: "Bucket deleted" });
   })
   .post("/buckets/:id/rotate-keys", async (c) => {

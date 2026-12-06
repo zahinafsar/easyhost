@@ -1,6 +1,6 @@
 ---
 name: reverhost
-description: Deploy and manage apps on Reverhost (free hosting) with the rever CLI. Use when the user asks to deploy, host, publish or ship an app (any language, built from a Dockerfile) to Reverhost, or to manage its environment variables, build settings, logs, custom domains, S3 storage or Postgres database.
+description: Deploy and manage apps on Reverhost (free hosting) with the rever CLI. Use when the user asks to deploy, host, publish or ship an app (any language, built from a Dockerfile) to Reverhost, or to manage its environment variables, build settings, logs, custom domains, S3 storage or Postgres databases.
 ---
 
 # Reverhost
@@ -26,7 +26,7 @@ Check first: `rever whoami --json`. If it fails with "Not logged in":
 
 ## 2. Pick or create a project
 
-A project contains up to 2 apps, and shared storage and database. Each app has its own slug and URL: `https://<app-slug>.easyhost.fun`. Existing project apps retain their URLs.
+A project holds apps, Postgres databases and storage buckets. The plan caps how many apps, databases and buckets the account has in total. Each app has its own slug and URL: `https://<app-slug>.easyhost.fun`. Existing project apps retain their URLs.
 
 ```
 rever projects list --json
@@ -68,7 +68,7 @@ Common fixes:
 - Monorepo: `rever build set --root-dir apps/web`.
 - Build fails: read the stored Dockerfile with `rever build dockerfile show --json`, fix it, send it back with `rever build dockerfile set -f - <<'EOF'`, then `rever redeploy` (rebuilds the last upload, even a failed one).
 - App starts but the URL fails: it is not listening on `0.0.0.0:$PORT`.
-- Daily build limit reached (10 per day on Free, 50 on Pro): wait or upgrade; do not loop deploys.
+- Daily build limit reached: wait or upgrade (`billing` shows the limit); do not loop deploys.
 
 After changing env vars or build settings, run `rever redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
 
@@ -90,13 +90,15 @@ Custom domains:
 - `domains list | add <hostname> | verify <hostname> | remove <hostname>`
 - DNS: CNAME to `<slug>.easyhost.fun`, or an A record to the IP from `domains list` for a root domain. Run `verify` after DNS is set; it issues HTTPS.
 
-Storage (S3 compatible, one bucket per project, files are public by URL):
-- `storage create <name> | info | rotate-keys | ls [prefix] | upload <files...> [--prefix dir/] | download <key> [output] | rm <key> | delete --yes`
+Storage (S3 compatible, files are public by URL; a project can have several buckets):
+- `storage list`, `storage create <name>`, and `info | rotate-keys | ls [prefix] | upload <files...> [--prefix dir/] | download <key> [output] | rm <key> | delete --yes` on one bucket
+- With one bucket in the project it is used automatically; with several pass `--bucket <name>`.
 - In app code use any S3 client with endpoint `https://storage.reverhost.com`, region `us-east-1`, `forcePathStyle: true`, and the bucket name and keys from `storage info`. Public file URL: `https://storage.reverhost.com/<bucket>/<key>`.
 - Typical setup: `storage create files`, then `env set S3_ENDPOINT=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=...` from `storage info --json`.
 
-Database (Postgres, one per project):
-- `db create <name> | info | query "<sql>" | query --file <file.sql> | rows <table> [--page n] | reset-password | delete --yes`
+Database (Postgres; a project can have several databases):
+- `db list`, `db create <name>`, and `info | query "<sql>" | query --file <file.sql> | rows <table> [--page n] | reset-password | delete --yes` on one database
+- With one database in the project it is used automatically; with several pass `--db <name>`.
 - `db info --json` returns `connectionString` (pooled, for the app), `directConnectionString` (for migrations) and `shadowConnectionString` (for `prisma migrate dev`). Set `DATABASE_URL` to `connectionString` with `env set`. Run migrations against `directConnectionString` (for Prisma set `directUrl = env("DIRECT_URL")` and run `prisma migrate deploy`). The pooled URL runs in transaction mode, so `LISTEN/NOTIFY`, session `SET`, advisory locks and temp tables need the direct URL.
 
 Members:
@@ -107,14 +109,14 @@ Account:
 - `whoami`, `logout`, `verify <code>`, `resend-verification`, `forgot-password --email <email>`
 - `update` installs the latest rever release in place (`update --check` only reports whether one exists). Run it only when the user asks or a command needs a newer rever.
 - If a command fails with "Your email is not verified", ask the user for the 6-digit code from their inbox and run `verify <code>`. Codes expire after 10 minutes; `resend-verification` sends a new one (once a minute).
-- Limit errors ("You can have 3 projects on the Free plan...", "This project can have 2 apps.") are plan limits: suggest deleting something the user no longer needs, or Pro for more projects.
-- "This app is paused" or "This database is over its size limit": the project is over its plan, so its apps are stopped. Free space (drop tables or delete files) or, for paused projects, upgrade to Pro.
+- Limit errors ("Your Free plan includes ... apps/databases/buckets. Upgrade to ...") are account-wide plan limits: suggest deleting something the user no longer needs, or a bigger plan.
+- "This app is paused": the account has more apps than its plan allows, so the newest ones are stopped. "This database is over its size limit": connections are blocked. Free space (drop tables or delete files), delete what is not needed, or upgrade.
 
 Billing:
-- `billing` shows the plan, limits and usage per project. `billing upgrade` prints a Pro checkout link for the user to open (never pay for them). `billing tokens <amount>` prints a checkout link to buy AI tokens (never pay for them). `billing cancel` cancels Pro at the end of the period and `billing resume` undoes it (only when the user asks). `billing portal` prints the link to manage payment details and invoices.
+- `billing` shows the plan, its limits, account usage and usage per project. `billing upgrade [pro|enterprise]` prints a checkout link for the user to open (never pay for them). `billing change <pro|enterprise>` switches an active subscription right away with a prorated charge or credit (only when the user asks). `billing tokens <amount>` prints a checkout link to buy AI tokens (never pay for them). `billing cancel` cancels the subscription at the end of the period and `billing resume` undoes it (only when the user asks). `billing portal` prints the link to manage payment details and invoices.
 
 ## Limits
 
-Free: 3 projects. Pro ($10/mo): 10 projects and the AI token balance topped up to 500 every month. Per project on both: 2 apps, one bucket (256 MB) and one database (128 MB). One build at a time; 512 MB RAM and 1 CPU per app. A full bucket rejects uploads; a database over its size is blocked and the project's apps stop. On Free, an app with no traffic for 1 hour goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Pro apps never sleep.
+Plans are Free, Pro and Enterprise. Each caps the number of apps, databases and storage buckets across the whole account (AI apps count as apps), the size of each database and bucket, and builds per day. Run `billing --json` for the exact numbers instead of guessing. One build at a time per app; memory and CPU per app are capped. A full bucket rejects uploads; a database over its size is blocked. On Free, an app with no traffic for a while goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Paid plans never sleep and include 24/7 technical support.
 
 Docs: https://reverhost.com/docs

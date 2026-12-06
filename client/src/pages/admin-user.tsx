@@ -103,12 +103,12 @@ export const AdminUserPage = () => {
         <Stack direction="row" wrap gap={1}>
           {user.role === "ADMIN" && <Badge>Admin</Badge>}
           {user.blocked && <Badge variant="destructive">Blocked</Badge>}
-          <Badge variant={user.plan === "Pro" ? "success" : "secondary"}>{user.plan}</Badge>
+          <Badge variant={user.plan === "Free" ? "secondary" : "success"}>{user.plan}</Badge>
           <Badge variant="outline">{user.verified ? "Verified" : "Unverified"}</Badge>
         </Stack>
       </Stack>
       <StatGrid>
-        <Stat label="Projects" value={`${data.projects.length} / ${user.projectLimit}`} hint={`${data.memberships.length} memberships`} />
+        <Stat label="Projects" value={formatNumber(data.projects.length)} hint={`${data.memberships.length} memberships, ${user.appLimit} apps on plan`} />
         <Stat label="Deployments" value={formatNumber(totalDeploys)} hint={`${failed} failed`} />
         <Stat label="Token balance" value={formatNumber(user.tokenBalance)} hint={`${formatNumber(data.tokens.total)} used in ${data.tokens.runs} runs`} />
         <Stat label="Last active" value={formatRelative(user.lastActiveAt)} hint={`Joined ${formatDate(user.createdAt)}`} />
@@ -233,7 +233,7 @@ export const AdminUserPage = () => {
                 </TableCell>
                 <TableCell>
                   <Text as="span" size="sm" tone="muted">
-                    {[project.hasDatabase && "Database", project.hasBucket && "Storage"].filter(Boolean).join(", ") || "-"}
+                    {[project.databases && `${project.databases} DB`, project.buckets && `${project.buckets} storage`].filter(Boolean).join(", ") || "-"}
                   </Text>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{project.members}</TableCell>

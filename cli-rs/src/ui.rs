@@ -167,10 +167,18 @@ pub fn format_bytes(bytes: f64) -> String {
     if bytes < 1024.0 {
         return format!("{bytes} B");
     }
-    if bytes < 1024.0 * 1024.0 {
-        return format!("{:.1} KB", bytes / 1024.0);
+    let units = ["KB", "MB", "GB", "TB"];
+    let mut value = bytes / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < units.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
     }
-    format!("{:.1} MB", bytes / 1024.0 / 1024.0)
+    let mut text = format!("{value:.1}");
+    if text.ends_with(".0") {
+        text.truncate(text.len() - 2);
+    }
+    format!("{text} {}", units[unit])
 }
 
 pub fn pad_end(text: &str, width: usize) -> String {

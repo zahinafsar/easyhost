@@ -90,7 +90,7 @@ export const AppsPage = () => {
     return null;
   }
 
-  const atLimit = data.apps.length >= data.limit;
+  const atLimit = data.used >= data.limit;
 
   return (
     <>
@@ -99,7 +99,7 @@ export const AppsPage = () => {
         action={
           <>
             <Text as="span" size="sm" tone="muted" tabular>
-              {data.apps.length} / {data.limit} apps
+              {data.used} / {data.limit} apps on your plan
             </Text>
             <Button disabled={atLimit} onClick={() => setOpen(true)}>
               <Plus />

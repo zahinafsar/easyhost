@@ -267,20 +267,24 @@ pub struct ListTable<'a> {
     pub list: u8,
 }
 
+pub fn flush(area: Rect) -> Rect {
+    Rect { x: area.x.saturating_sub(2), y: area.y.saturating_sub(1), width: area.width + 4, height: area.height + 2 }
+}
+
+pub fn table_header(frame: &mut Frame, area: Rect, header: Row<'static>, widths: Vec<Constraint>) {
+    let inset = Rect { x: area.x + 2, width: area.width.saturating_sub(4), height: 1, ..area };
+    frame.render_widget(Table::new(Vec::<Row>::new(), widths).header(header).column_spacing(3), inset);
+    divider(frame, Rect { x: area.x.saturating_sub(1), width: area.width + 2, ..area }, area.y + 1, theme::BORDER);
+}
+
 pub fn list_table(frame: &mut Frame, area: Rect, hits: &mut Hits, table: ListTable) {
+    let area = flush(area);
     if area.height < 3 {
         return;
     }
-    let inset = Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area };
+    let inset = Rect { x: area.x + 2, width: area.width.saturating_sub(4), ..area };
     let header = Row::new(table.header.iter().map(|title| Cell::from(Span::styled(title.to_string(), theme::muted()))));
-    frame.render_widget(
-        Table::new(Vec::<Row>::new(), table.widths.clone()).header(header).column_spacing(3),
-        Rect { height: 1, ..inset },
-    );
-    frame.render_widget(
-        Paragraph::new(Span::styled("─".repeat(area.width as usize), Style::new().fg(theme::BORDER))),
-        Rect { y: area.y + 1, height: 1, ..area },
-    );
+    table_header(frame, area, header, table.widths.clone());
     let body = shrink_top(area, 2);
     let capacity = (body.height / 3) as usize;
     let offset = offset_for(table.selected.unwrap_or(0), capacity);
@@ -520,7 +524,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn parse_iso(value: &str) -> Option<i64> {
+pub fn parse_iso(value: &str) -> Option<i64> {
     let number = |range: std::ops::Range<usize>| value.get(range).and_then(|part| part.parse::<i64>().ok());
     let days = days_from_civil(number(0..4)?, number(5..7)?, number(8..10)?);
     Some(days * 86400 + number(11..13)? * 3600 + number(14..16)? * 60 + number(17..19)?)

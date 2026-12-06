@@ -34,7 +34,7 @@ import FaqGrid from "../components/ui/FaqGrid.astro";
 import AccordionItem from "../components/ui/AccordionItem.astro";
 import IconTile from "../components/ui/IconTile.astro";
 import CodeBlock from "../components/ui/CodeBlock.astro";
-import { readLimits, readTemplates } from "../seo/site.mjs";
+import { planFeatures, readLimits, readTemplates } from "../seo/site.mjs";
 
 const limits = readLimits();
 
@@ -43,7 +43,7 @@ const register = "https://app.reverhost.com/register";
 const faqs = [
   {
     q: "Is Reverhost really free?",
-    a: `Yes, for hosting. Reverhost hosting costs $0 per month and signing up does not need a credit card. It is included within fixed <a href="#limits">limits</a>: ${limits.projects} projects, and per project ${limits.apps} apps, a ${limits.dbMb} MB Postgres database and a ${limits.storageMb} MB storage bucket. The AI Builder gives each account its first AI app and first build free. Pro ($${limits.proPrice} a month) adds ${limits.proProjects} projects, a ${limits.proDbMb} MB database and ${limits.proStorageMb} MB of storage per project. AI tokens are bought separately, any amount you choose (see <a href="/pricing">pricing</a>).`,
+    a: `Yes, for hosting. Reverhost hosting costs $0 per month and signing up does not need a credit card. It is included within fixed <a href="#pricing">limits</a>: ${limits.free.apps} apps, ${limits.free.databases} Postgres databases of ${limits.free.db} and ${limits.free.buckets} storage buckets of ${limits.free.storage}. The AI Builder gives each account its first AI app and first build free. ${limits.pro.name} ($${limits.pro.price} a month) raises that to ${limits.pro.apps} apps, ${limits.pro.databases} databases of ${limits.pro.db} and ${limits.pro.buckets} buckets of ${limits.pro.storage}, and ${limits.enterprise.name} ($${limits.enterprise.price} a month) to ${limits.enterprise.apps} apps, ${limits.enterprise.databases} databases of ${limits.enterprise.db} and ${limits.enterprise.buckets} buckets of ${limits.enterprise.storage}. AI tokens are bought separately, any amount you choose (see <a href="/pricing">pricing</a>).`,
   },
   {
     q: "What can I host on Reverhost?",
@@ -189,7 +189,7 @@ if (!goTemplate) {
   <Nav>
     <NavLink href="#agents">For agents</NavLink>
     <NavLink href="#languages">Languages</NavLink>
-    <NavLink href="#limits">Limits</NavLink>
+    <NavLink href="#pricing">Pricing</NavLink>
     <NavLink href="#faq">FAQ</NavLink>
     <NavLink href="/docs" keep>Docs</NavLink>
   </Nav>
@@ -400,36 +400,44 @@ if (!goTemplate) {
       </Stack>
     </Section>
 
-    <Section id="limits" tone="frame">
+    <Section id="pricing" tone="frame">
       <Stack gap="2xl">
         <SectionHead layout="split">
           <Fragment slot="title">Start free. <Accent>Upgrade</Accent> when you grow.</Fragment>
-          <Fragment slot="text">No credit card to start. Every project gets its own apps, Postgres database and storage bucket.</Fragment>
+          <Fragment slot="text">No credit card to start. Your plan sets how many apps, Postgres databases and storage buckets your account runs.</Fragment>
         </SectionHead>
-        <Grid cols={2} gap="md">
+        <Grid cols={3} gap="md">
           <PlanCard
-            name="Free"
-            price="$0"
+            name={limits.free.name}
+            price={`$${limits.free.price}`}
             period="/ month"
             description="For side projects and trying things out."
-            features={[`${limits.projects} projects`, `${limits.apps} apps per project`, `${limits.dbMb} MB Postgres per project`, `${limits.storageMb} MB storage per project`, `${limits.projectMembers} team members per project`, `${limits.buildsPerDay} builds per day`, `Apps sleep after ${limits.sleepLabel} without traffic`]}
+            features={planFeatures(limits.free, limits)}
             cta={{ label: "Start for free", href: register }}
           />
           <PlanCard
-            name="Pro"
-            price={`$${limits.proPrice}`}
+            name={limits.pro.name}
+            price={`$${limits.pro.price}`}
             period="/ month"
-            tag="More projects"
+            tag="Most popular"
             highlight
-            description="For shipping more apps and building with AI."
-            features={[`${limits.proProjects} projects`, `${limits.apps} apps per project`, `${limits.proDbMb} MB Postgres per project`, `${limits.proStorageMb} MB storage per project`, `${limits.projectMembers} team members per project`, `${limits.proBuildsPerDay} builds per day`, "Apps always on"]}
-            cta={{ label: "Get Pro", href: register }}
+            description="For apps running in production."
+            features={planFeatures(limits.pro, limits)}
+            cta={{ label: `Get ${limits.pro.name}`, href: register }}
+          />
+          <PlanCard
+            name={limits.enterprise.name}
+            price={`$${limits.enterprise.price}`}
+            period="/ month"
+            description="For teams running many apps."
+            features={planFeatures(limits.enterprise, limits)}
+            cta={{ label: `Get ${limits.enterprise.name}`, href: register }}
           />
         </Grid>
         <Card variant="muted" padding="md">
           <Stack gap="xs">
             <Text size="sm" tone="muted">
-              <Text as="strong" tone="default" weight="medium">Every plan</Text>: 256 MB RAM and half a CPU per app, images up to 1 GB, 10 builds a day on Free and 50 on Pro, HTTPS and custom domains.
+              <Text as="strong" tone="default" weight="medium">Every plan</Text>: {limits.appMemoryMb} MB RAM and {limits.appCpus} CPU per app, images up to {limits.maxImageGb} GB, HTTPS and custom domains.
             </Text>
             <Text size="sm" tone="muted">
               Runs Node.js, Bun, Python, Go, Ruby, PHP, Rust and Zig apps. See <Link href="/free-nextjs-hosting">free Next.js hosting</Link>, the <Link href="/vercel-alternative">Vercel alternative</Link> or <Link href="/pricing">full pricing</Link>.

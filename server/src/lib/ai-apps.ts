@@ -2,7 +2,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { App, Bucket, Database } from "@prisma/client";
 import { prisma } from "./prisma.js";
-import { projectEntitlement } from "./billing.js";
+import { bucketLimitMessage, databaseLimitMessage, ownedBucketsWhere, ownedDatabasesWhere, projectEntitlement } from "./billing.js";
 import { S3_REGION, createBucketCredentials, createProjectBucket, emptyAndRemoveBucket, minio, publicBaseUrl, removeBucketCredentials, s3Endpoint } from "./minio.js";
 import { env } from "./env.js";
 import { appUrl } from "./domains.js";
@@ -275,26 +275,16 @@ const findLinked = async (app: AiEnvApp) => {
   return { database, bucket };
 };
 
-export type ServiceState = "connected" | "not connected" | "not created";
-
-const serviceState = (linked: boolean, exists: boolean): ServiceState => {
-  if (linked) {
-    return "connected";
-  }
-  if (exists) {
-    return "not connected";
-  }
-  return "not created";
-};
-
 export const connectedServices = async (app: AiEnvApp) => {
   const projectId = projectIdOf(app);
-  const [{ database, bucket }, projectDatabase, projectBucket] = await Promise.all([
-    findLinked(app),
-    prisma.database.findUnique({ where: { projectId } }),
-    prisma.bucket.findUnique({ where: { projectId } }),
+  const [databases, buckets] = await Promise.all([
+    prisma.database.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
+    prisma.bucket.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
   ]);
-  return { database: serviceState(!!database, !!projectDatabase), storage: serviceState(!!bucket, !!projectBucket) };
+  return {
+    databases: databases.map((database) => ({ name: database.name, connected: database.id === app.aiDatabaseId })),
+    buckets: buckets.map((bucket) => ({ name: bucket.name, connected: bucket.id === app.aiBucketId })),
+  };
 };
 
 export const aiAppEnv = async (app: AiEnvApp) => {
@@ -372,8 +362,50 @@ export const aiPreviewUrl = async (app: Pick<App, "slug">) => {
 
 const projectIdOf = (app: Pick<App, "id" | "parentProjectId">) => app.parentProjectId ?? app.id;
 
-export const connectProjectDatabase = async (app: App) => {
-  const database = await prisma.database.findUnique({ where: { projectId: projectIdOf(app) } });
+export const createDatabaseIn = async (projectId: string, name: string) => {
+  const entitlement = await projectEntitlement(projectId);
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${entitlement.ownerId} FOR UPDATE`;
+      const count = await tx.database.count({ where: ownedDatabasesWhere(entitlement.ownerId) });
+      if (count >= entitlement.limits.databases) {
+        return { error: databaseLimitMessage(entitlement.plan) } as const;
+      }
+      const taken = await tx.database.findFirst({ where: { projectId, name } });
+      if (taken) {
+        return { error: `A database named ${name} already exists in this project.` } as const;
+      }
+      const credentials = generateCredentials();
+      await createUserDatabase(credentials);
+      const database = await tx.database.create({ data: { projectId, name, ...credentials } });
+      return { database } as const;
+    },
+    { timeout: 60_000 },
+  );
+};
+
+export const createBucketIn = async (projectId: string, name: string) => {
+  const entitlement = await projectEntitlement(projectId);
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${entitlement.ownerId} FOR UPDATE`;
+      const count = await tx.bucket.count({ where: ownedBucketsWhere(entitlement.ownerId) });
+      if (count >= entitlement.limits.buckets) {
+        return { error: bucketLimitMessage(entitlement.plan) } as const;
+      }
+      const taken = await tx.bucket.findFirst({ where: { projectId, name } });
+      if (taken) {
+        return { error: `A bucket named ${name} already exists in this project.` } as const;
+      }
+      const bucket = await createProjectBucket(projectId, name, entitlement.limits.storageBytes, tx);
+      return { bucket } as const;
+    },
+    { timeout: 60_000 },
+  );
+};
+
+export const connectDatabase = async (app: App, name: string) => {
+  const database = await prisma.database.findFirst({ where: { projectId: projectIdOf(app), name } });
   if (!database) {
     return null;
   }
@@ -383,18 +415,8 @@ export const connectProjectDatabase = async (app: App) => {
   return database;
 };
 
-export const ensureProjectBucket = async (projectId: string) => {
-  const existing = await prisma.bucket.findUnique({ where: { projectId } });
-  if (existing) {
-    return { bucket: existing, created: false };
-  }
-  const entitlement = await projectEntitlement(projectId);
-  const bucket = await createProjectBucket(projectId, "app", entitlement.limits.storageBytes);
-  return { bucket, created: true };
-};
-
-export const connectProjectStorage = async (app: App) => {
-  const bucket = await prisma.bucket.findUnique({ where: { projectId: projectIdOf(app) } });
+export const connectBucket = async (app: App, name: string) => {
+  const bucket = await prisma.bucket.findFirst({ where: { projectId: projectIdOf(app), name } });
   if (!bucket) {
     return null;
   }
@@ -410,18 +432,6 @@ export const verifyDatabase = async (database: Database) => {
     await restoreUserDatabase(database);
     verifiedDatabases.add(database.id);
   }
-};
-
-export const ensureProjectDatabase = async (projectId: string) => {
-  const existing = await prisma.database.findUnique({ where: { projectId } });
-  if (existing) {
-    await verifyDatabase(existing);
-    return { database: existing, created: false };
-  }
-  const credentials = generateCredentials();
-  await createUserDatabase(credentials);
-  const database = await prisma.database.create({ data: { projectId, name: "app", ...credentials } });
-  return { database, created: true };
 };
 
 export const installAiPackages = async (app: App, packages: string[]) => {

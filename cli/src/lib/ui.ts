@@ -72,8 +72,16 @@ export const formatBytes = (bytes: number) => {
   if (bytes < 1024) {
     return `${bytes} B`;
   }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
   }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  let text = value.toFixed(1);
+  if (text.endsWith(".0")) {
+    text = text.slice(0, -2);
+  }
+  return `${text} ${units[unit]}`;
 };

@@ -10,7 +10,6 @@ type MembersResponse = {
   owner: Person;
   members: (Person & { joinedAt: string })[];
   invites: Invite[];
-  limit: number;
 };
 
 const fetchMembers = async (options: ProjectOption) => {

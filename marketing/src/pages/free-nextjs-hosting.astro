@@ -1,5 +1,5 @@
 ---
-import { readTemplates } from "../seo/site.mjs";
+import { readLimits, readTemplates } from "../seo/site.mjs";
 import Base from "../layouts/Base.astro";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
@@ -56,6 +56,7 @@ if (!nextTemplate) {
   throw new Error("The nextjs Dockerfile template is missing");
 }
 const dockerfileCode = nextTemplate.content.trim();
+const limits = readLimits();
 ---
 
 <Base>
@@ -125,7 +126,7 @@ const dockerfileCode = nextTemplate.content.trim();
                 "name": "Is there a catch to the free plan?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No trial and no card. The catch is the limits: 3 projects, 256 MB of RAM and 0.5 CPU per app, one region, and two apps per project."
+                  "text": "No trial and no card. The catch is the limits: a small container per app, one region, and a capped number of apps per account."
                 }
               },
               {
@@ -163,9 +164,9 @@ const dockerfileCode = nextTemplate.content.trim();
       <Stack gap="md" align="center">
         <Breadcrumbs items={crumbs} />
         <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>Free Next.js hosting, with the backend <Accent>included</Accent></Heading>
-        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost hosts Next.js apps for $0 a month. Each app runs in its own container with 256 MB of RAM and 0.5 CPU, gets HTTPS on its own subdomain, and can use a Postgres database and an S3 bucket from the same free account. Signing up does not need a credit card.</Text>
+        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost hosts Next.js apps for $0 a month. Each app runs in its own container with {limits.appMemoryMb} MB of RAM and {limits.appCpus} CPU, gets HTTPS on its own subdomain, and can use a Postgres database and an S3 bucket from the same free account. Signing up does not need a credit card.</Text>
         <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
-          <Badge tone="white" icon="cpu">256 MB RAM, 0.5 CPU</Badge>
+          <Badge tone="white" icon="cpu">{limits.appMemoryMb} MB RAM, {limits.appCpus} CPU</Badge>
           <Badge tone="white" icon="database">Postgres included</Badge>
           <Badge tone="green" icon="credit-card">No credit card</Badge>
         </Stack>
@@ -184,14 +185,14 @@ const dockerfileCode = nextTemplate.content.trim();
     <Box as="section" id="included" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">What the free plan includes</Heading>
-        <Text tone="muted">There is one plan and it is free. These are fixed limits, not a trial and not a monthly credit that runs out.</Text>
+        <Text tone="muted">The free plan has fixed limits, not a trial and not a monthly credit that runs out. Paid plans raise them.</Text>
         <Table columns={["Resource", "Included"]}>
-          <Row><Cell head>Projects</Cell><Cell>3 per account, 2 apps each (10 projects on Pro)</Cell></Row>
-          <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
+          <Row><Cell head>Apps</Cell><Cell>{limits.free.apps} per account ({limits.pro.apps} on {limits.pro.name}, {limits.enterprise.apps} on {limits.enterprise.name})</Cell></Row>
+          <Row><Cell head>App container</Cell><Cell>{limits.appMemoryMb} MB RAM, {limits.appCpus} CPU</Cell></Row>
           <Row><Cell head>URL and HTTPS</Cell><Cell><InlineCode>https://&lt;name&gt;.easyhost.fun</InlineCode> plus custom domains with automatic certificates</Cell></Row>
-          <Row><Cell head>Postgres</Cell><Cell>1 database per project (Postgres 16), with a shadow database for Prisma</Cell></Row>
-          <Row><Cell head>Object storage</Cell><Cell>1 S3 compatible bucket per project, files public by URL</Cell></Row>
-          <Row><Cell head>Builds</Cell><Cell>1 at a time per app, 10 per day (50 on Pro), images up to 1 GB</Cell></Row>
+          <Row><Cell head>Postgres</Cell><Cell>{limits.free.databases} databases of {limits.free.db} each (Postgres 16), with a shadow database for Prisma</Cell></Row>
+          <Row><Cell head>Object storage</Cell><Cell>{limits.free.buckets} S3 compatible buckets of {limits.free.storage} each, files public by URL</Cell></Row>
+          <Row><Cell head>Builds</Cell><Cell>1 at a time per app, {limits.free.buildsPerDay} per day ({limits.pro.buildsPerDay} on {limits.pro.name}, unlimited on {limits.enterprise.name}), images up to {limits.maxImageGb} GB</Cell></Row>
           <Row tone="highlight"><Cell head>Price</Cell><Cell status="yes">$0 per month, no credit card</Cell></Row>
         </Table>
         <Text tone="muted">The same numbers are listed in the <Link href="/docs#limits">docs</Link>.</Text>
@@ -243,8 +244,8 @@ const dockerfileCode = nextTemplate.content.trim();
         <Text tone="muted">Free tiers differ more in shape than in size. This table uses each provider's own documentation as of September 2026: the <Link href="https://vercel.com/docs/plans/hobby" rel="noopener">Vercel Hobby plan docs</Link> and the <Link href="https://render.com/docs/free" rel="noopener">Render free tier docs</Link>.</Text>
         <Table columns={["", "Reverhost", "Vercel Hobby", "Render Free"]} highlight={1}>
           <Row><Cell head>How Next.js runs</Cell><Cell>One container per app</Cell><Cell>Serverless functions and a global CDN</Cell><Cell>Container that spins down after 15 minutes without traffic and takes about a minute to spin back up</Cell></Row>
-          <Row><Cell head>Usage limits</Cell><Cell>256 MB RAM and 0.5 CPU per app, 3 projects</Cell><Cell>100 GB data transfer, 1,000,000 function invocations and 4 CPU-hours per month</Cell><Cell>750 instance hours per month</Cell></Row>
-          <Row><Cell head>Postgres</Cell><Cell status="yes">Included, 1 per project</Cell><Cell status="no">Not part of the plan (added through integrations)</Cell><Cell status="partial">Free database expires 30 days after creation, 1 GB</Cell></Row>
+          <Row><Cell head>Usage limits</Cell><Cell>{limits.appMemoryMb} MB RAM and {limits.appCpus} CPU per app, {limits.free.apps} apps</Cell><Cell>100 GB data transfer, 1,000,000 function invocations and 4 CPU-hours per month</Cell><Cell>750 instance hours per month</Cell></Row>
+          <Row><Cell head>Postgres</Cell><Cell status="yes">Included, {limits.free.databases} on {limits.free.name}</Cell><Cell status="no">Not part of the plan (added through integrations)</Cell><Cell status="partial">Free database expires 30 days after creation, 1 GB</Cell></Row>
           <Row><Cell head>Deploy from Git</Cell><Cell status="no">No, CLI upload</Cell><Cell status="yes">Yes, with preview deployments</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Regions</Cell><Cell>One</Cell><Cell>Global edge network</Cell><Cell>One per service</Cell></Row>
         </Table>
@@ -261,7 +262,7 @@ const dockerfileCode = nextTemplate.content.trim();
             <ListItem icon="check" tone="green">Apps in any language with a Dockerfile are supported, including Next.js and APIs.</ListItem>
             <ListItem icon="globe" tone="orange">Apps run in one region. There is no edge network or CDN in front of them.</ListItem>
             <ListItem icon="git-branch" tone="orange">There is no Git integration and there are no preview deployments. You deploy with the CLI.</ListItem>
-            <ListItem icon="cpu" tone="orange">256 MB of RAM fits small Next.js apps, but not heavy in-process workloads.</ListItem>
+            <ListItem icon="cpu" tone="orange">{limits.appMemoryMb} MB of RAM fits small Next.js apps, but not heavy in-process workloads.</ListItem>
             <ListItem icon="link" tone="orange">Files in a storage bucket are public to anyone who has the URL.</ListItem>
           </List>
         </Box>
@@ -273,7 +274,7 @@ const dockerfileCode = nextTemplate.content.trim();
         <Heading level={2} size="lg">Frequently asked questions</Heading>
         <Accordion>
           <AccordionItem question="Is there a catch to the free plan?">
-            <Text tone="muted">No trial and no card. The catch is the limits: 3 projects, 256 MB of RAM and 0.5 CPU per app, one region, and two apps per project.</Text>
+            <Text tone="muted">No trial and no card. The catch is the limits: a small container per app, one region, and a capped number of apps per account.</Text>
           </AccordionItem>
           <AccordionItem question="Can I host a full-stack Next.js app with a database for free?">
             <Text tone="muted">Yes. Each project can have one <Link href="/free-postgres-hosting">Postgres database</Link> and one S3 compatible bucket alongside the app, all free.</Text>

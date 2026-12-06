@@ -117,6 +117,8 @@ pub enum After {
     EnvSaved,
     BucketDeleted,
     DatabaseDeleted,
+    BucketCreated,
+    DatabaseCreated,
 }
 
 pub enum Tag {
@@ -174,6 +176,7 @@ pub enum Submit {
     RevokeInvite(String),
     Leave,
     CancelPlan,
+    ChangePlan(String),
     DeployBrowse(PathBuf),
     DeployPath,
 }
@@ -243,6 +246,7 @@ pub struct App {
     pub app_tab: AppTab,
     pub dep_index: usize,
     pub dep_id: Option<String>,
+    pub dep_open: bool,
     pub log_scroll: usize,
     pub env_draft: Option<Vec<(String, String)>>,
     pub env_index: usize,
@@ -253,6 +257,10 @@ pub struct App {
     pub prefix: String,
     pub object_index: usize,
     pub db_id: Option<String>,
+    pub db_open: bool,
+    pub db_index: usize,
+    pub bucket_open: bool,
+    pub bucket_index: usize,
     pub db_tab: DbTab,
     pub db_pane: u8,
     pub table_index: usize,
@@ -404,6 +412,7 @@ impl App {
             app_tab: AppTab::Deployments,
             dep_index: 0,
             dep_id: None,
+            dep_open: false,
             log_scroll: 0,
             env_draft: None,
             env_index: 0,
@@ -411,6 +420,10 @@ impl App {
             build_scroll: 0,
             reveal: false,
             bucket_id: None,
+            bucket_open: false,
+            bucket_index: 0,
+            db_open: false,
+            db_index: 0,
             prefix: String::new(),
             object_index: 0,
             db_id: None,
@@ -586,28 +599,30 @@ impl App {
                 self.domain_index = self.domain_index.min(list(&value, "domains").len().saturating_sub(1));
             }
             Load::Buckets => {
-                let first = list(&value, "buckets").first().map(|bucket| s(bucket, "id"));
-                if first != self.bucket_id {
-                    self.bucket_id = first;
-                    self.prefix.clear();
-                    self.object_index = 0;
+                let buckets = list(&value, "buckets");
+                self.bucket_index = self.bucket_index.min(buckets.len().saturating_sub(1));
+                let exists = self.bucket_id.as_ref().is_some_and(|id| buckets.iter().any(|bucket| &s(bucket, "id") == id));
+                if self.bucket_open && !exists {
+                    self.bucket_open = false;
+                    self.bucket_id = None;
                     self.data.remove(&Load::Objects);
                 }
-                self.fetch(Load::Objects);
             }
             Load::Objects => {
                 let count = list(&value, "objects").len();
                 self.object_index = self.object_index.min(count.saturating_sub(1));
             }
             Load::Databases => {
-                let first = list(&value, "databases").first().map(|database| s(database, "id"));
-                if first != self.db_id {
-                    self.db_id = first;
+                let databases = list(&value, "databases");
+                self.db_index = self.db_index.min(databases.len().saturating_sub(1));
+                let exists = self.db_id.as_ref().is_some_and(|id| databases.iter().any(|database| &s(database, "id") == id));
+                if self.db_open && !exists {
+                    self.db_open = false;
+                    self.db_id = None;
                     self.table = None;
                     self.data.remove(&Load::Database);
                     self.data.remove(&Load::Rows);
                 }
-                self.fetch(Load::Database);
             }
             Load::Database => {
                 let tables = list(&value, "tables");
@@ -655,6 +670,8 @@ impl App {
                 self.app_tab = AppTab::Deployments;
                 self.dep_index = 0;
                 self.dep_id = value["deployment"]["id"].as_str().map(String::from);
+                self.dep_open = true;
+                self.log_scroll = 0;
                 self.data.remove(&Load::Deployment);
                 self.refetch(Load::Deployment);
             }
@@ -672,11 +689,15 @@ impl App {
                 }
             }
             After::EnvSaved => self.env_draft = None,
+            After::BucketCreated => self.open_bucket(s(&value["bucket"], "id")),
+            After::DatabaseCreated => self.open_database(s(&value["database"], "id")),
             After::BucketDeleted => {
+                self.bucket_open = false;
                 self.bucket_id = None;
                 self.data.remove(&Load::Objects);
             }
             After::DatabaseDeleted => {
+                self.db_open = false;
                 self.db_id = None;
                 self.table = None;
                 self.data.remove(&Load::Database);
@@ -697,9 +718,13 @@ impl App {
         self.dep_id = None;
         self.env_draft = None;
         self.bucket_id = None;
+        self.bucket_open = false;
+        self.bucket_index = 0;
         self.prefix.clear();
         self.object_index = 0;
         self.db_id = None;
+        self.db_open = false;
+        self.db_index = 0;
         self.table = None;
         self.sql_result = None;
         self.member_index = 0;
@@ -715,17 +740,51 @@ impl App {
                 self.refetch(Load::Apps);
                 self.fetch(Load::Templates);
             }
-            Section::Storage => self.refetch(Load::Buckets),
-            Section::Databases => self.refetch(Load::Databases),
+            Section::Storage => {
+                self.bucket_open = false;
+                self.refetch(Load::Buckets);
+            }
+            Section::Databases => {
+                self.db_open = false;
+                self.refetch(Load::Databases);
+            }
             Section::Members | Section::Settings => self.refetch(Load::Members),
             Section::Subscription => self.refetch(Load::Billing),
         }
+    }
+
+    pub fn open_bucket(&mut self, id: String) {
+        if id.is_empty() {
+            return;
+        }
+        self.bucket_id = Some(id);
+        self.bucket_open = true;
+        self.prefix.clear();
+        self.object_index = 0;
+        self.reveal = false;
+        self.data.remove(&Load::Objects);
+        self.refetch(Load::Objects);
+    }
+
+    pub fn open_database(&mut self, id: String) {
+        if id.is_empty() {
+            return;
+        }
+        self.db_id = Some(id);
+        self.db_open = true;
+        self.table = None;
+        self.sql_result = None;
+        self.reveal = false;
+        self.data.remove(&Load::Database);
+        self.data.remove(&Load::Rows);
+        self.refetch(Load::Database);
     }
 
     pub fn open_app(&mut self, id: String) {
         self.app_id = Some(id);
         self.app_tab = AppTab::Deployments;
         self.dep_id = None;
+        self.dep_open = false;
         self.dep_index = 0;
         self.env_draft = None;
         self.env_index = 0;
@@ -760,7 +819,7 @@ impl App {
                 self.fetch(Load::AppDetail);
             }
             let following = self.get(Load::Deployment).is_none_or(|data| is_active(&s(&data["deployment"], "status")));
-            if following && self.app_tab == AppTab::Deployments {
+            if following && self.dep_open && self.app_tab == AppTab::Deployments {
                 self.fetch(Load::Deployment);
             }
         }
@@ -1101,9 +1160,9 @@ impl App {
                 Method::POST,
                 "/storage/buckets".to_string(),
                 Payload::Json(json!({ "name": value })),
-                "Storage created",
+                "Bucket created",
                 vec![Load::Buckets],
-                After::Nothing,
+                After::BucketCreated,
             ),
             Submit::Upload => {
                 if let Some(id) = self.bucket_id.clone() {
@@ -1147,7 +1206,7 @@ impl App {
                         Method::DELETE,
                         format!("/storage/buckets/{id}"),
                         Payload::None,
-                        "Storage deleted",
+                        "Bucket deleted",
                         vec![Load::Buckets],
                         After::BucketDeleted,
                     );
@@ -1159,7 +1218,7 @@ impl App {
                 Payload::Json(json!({ "name": value })),
                 "Database created",
                 vec![Load::Databases],
-                After::Nothing,
+                After::DatabaseCreated,
             ),
             Submit::EditCell(key, column) => {
                 let (Some(id), Some(table)) = (self.db_id.clone(), self.table.clone()) else {
@@ -1264,7 +1323,15 @@ impl App {
                 Method::POST,
                 "/billing/cancel".to_string(),
                 Payload::None,
-                "Pro is cancelled and stays active until the end of the billing period.",
+                "The subscription is cancelled and stays active until the end of the billing period.",
+                vec![Load::Billing],
+                After::Nothing,
+            ),
+            Submit::ChangePlan(plan) => self.mutate(
+                Method::POST,
+                "/billing/change".to_string(),
+                Payload::Json(json!({ "plan": plan })),
+                "Plan switched. The new limits apply now.",
                 vec![Load::Billing],
                 After::Nothing,
             ),

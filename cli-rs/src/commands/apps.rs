@@ -12,7 +12,7 @@ pub fn list_apps(scope: &Scope) -> Result<()> {
     let result = api::get("/apps")?;
     ui::output(&result, || {
         let apps = list(&result, "apps");
-        ui::info(&format!("{}/{} apps", apps.len(), s(&result, "limit")));
+        ui::info(&format!("{} / {} apps on your plan", s(&result, "used"), s(&result, "limit")));
         for app in &apps {
             ui::info(&format!(
                 "{} {} {}",

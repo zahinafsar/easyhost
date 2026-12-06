@@ -36,6 +36,10 @@ export const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
 });
 
+export const planChoiceSchema = z.object({
+  plan: z.enum(["PRO", "ENTERPRISE"]),
+});
+
 export const createBucketSchema = z.object({
   name: resourceName,
 });
@@ -71,7 +75,7 @@ export const adminBulkBlockSchema = z.object({
 export const adminUsersQuerySchema = z.object({
   page: adminPage,
   search: adminSearch,
-  plan: z.enum(["all", "free", "pro"]).default("all"),
+  plan: z.enum(["all", "free", "pro", "enterprise"]).default("all"),
   state: z.enum(["all", "verified", "unverified", "blocked", "admin"]).default("all"),
   sort: z.enum(["newest", "oldest", "active", "projects"]).default("newest"),
 });

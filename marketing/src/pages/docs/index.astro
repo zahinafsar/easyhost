@@ -265,7 +265,7 @@ const limits = readLimits();
     <Box as="section" id="deploying" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Deploying</Heading>
-        <Text tone="muted">Use <InlineCode>rever apps list</InlineCode>, <InlineCode>rever apps create &lt;name&gt;</InlineCode>, <InlineCode>rever apps rename &lt;name&gt;</InlineCode>, <InlineCode>rever apps transfer --to &lt;project-slug&gt; --yes</InlineCode> and <InlineCode>rever apps delete --app &lt;slug&gt; --yes</InlineCode> to manage up to 2 apps per project. Transfer moves an app, with its deployments, environment variables and domains, to another project you own; in the dashboard it lives in the app's Settings tab. A new app with no deployments shows its exact <InlineCode>rever deploy</InlineCode> command on the Deployments tab. Deployment, environment, build, domain and runtime commands accept <InlineCode>--app &lt;slug-or-id&gt;</InlineCode>. Link an app with <InlineCode>rever link --project &lt;slug&gt; --app &lt;slug&gt;</InlineCode>.</Text>
+        <Text tone="muted">Use <InlineCode>rever apps list</InlineCode>, <InlineCode>rever apps create &lt;name&gt;</InlineCode>, <InlineCode>rever apps rename &lt;name&gt;</InlineCode>, <InlineCode>rever apps transfer --to &lt;project-slug&gt; --yes</InlineCode> and <InlineCode>rever apps delete --app &lt;slug&gt; --yes</InlineCode> to manage the apps in a project (your plan caps apps across the account). Transfer moves an app, with its deployments, environment variables and domains, to another project you own; in the dashboard it lives in the app's Settings tab. A new app with no deployments shows its exact <InlineCode>rever deploy</InlineCode> command on the Deployments tab. Deployment, environment, build, domain and runtime commands accept <InlineCode>--app &lt;slug-or-id&gt;</InlineCode>. Link an app with <InlineCode>rever link --project &lt;slug&gt; --app &lt;slug&gt;</InlineCode>.</Text>
         <CommandList>
           <CommandRow command="rever deploy [--verbose]">Package the current folder, upload it, build it with the app Dockerfile and go live. Fails fast if the app has no Dockerfile.</CommandRow>
           <CommandRow command="rever redeploy [--verbose]">Rebuild the latest upload, even a failed one. Use after fixing the Dockerfile or changing env vars.</CommandRow>
@@ -354,7 +354,7 @@ const limits = readLimits();
     <Box as="section" id="storage" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Storage <Badge tone="green">S3 compatible</Badge></Heading>
-        <Text tone="muted">Each project gets one bucket. Files are public by URL.</Text>
+        <Text tone="muted">A project can hold several buckets, up to your plan's account total. Files are public by URL. With more than one bucket, pick it with <InlineCode>--bucket &lt;name&gt;</InlineCode>; <InlineCode>rever storage list</InlineCode> shows them.</Text>
         <CommandList>
           <CommandRow command="rever storage info">Bucket, public base URL and S3 credentials.</CommandRow>
           <CommandRow command={"rever storage create <name>"}>Create the bucket.</CommandRow>
@@ -375,10 +375,10 @@ const limits = readLimits();
     <Box as="section" id="database" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Database <Badge tone="green">Postgres</Badge></Heading>
-        <Text tone="muted">Each project gets one managed Postgres database. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for what is included.</Text>
+        <Text tone="muted">A project can hold several managed Postgres databases, up to your plan's account total. With more than one, pick it with <InlineCode>--db &lt;name&gt;</InlineCode>; <InlineCode>rever db list</InlineCode> shows them. See <Link href="/free-postgres-hosting">free Postgres hosting</Link> for what is included.</Text>
         <CommandList>
           <CommandRow command="rever db info">Connection string, shadow connection string and tables.</CommandRow>
-          <CommandRow command={"rever db create <name>"}>Create the database.</CommandRow>
+          <CommandRow command={"rever db create <name>"}>Create a database.</CommandRow>
           <CommandRow command={'rever db query "<sql>"'}>Run a SQL statement.</CommandRow>
           <CommandRow command={"rever db query --file <file.sql>"}>Run a SQL file.</CommandRow>
           <CommandRow command={"rever db rows <table> [--page <n>]"}>Browse rows in a table.</CommandRow>
@@ -419,7 +419,7 @@ const limits = readLimits();
         <Text tone="muted">The menu next to <Text as="strong" weight="semibold" tone="default">Select element</Text> opens the <Text as="strong" weight="semibold" tone="default">Code</Text> view, where you can edit any file and save it straight into the running app, and <Text as="strong" weight="semibold" tone="default">Export</Text>, which downloads all of the app's code as a zip.</Text>
         <Text tone="muted">AI apps are plain JavaScript Hono servers. They use the project's Postgres database and storage when they need them, and work with environment variables, logs and custom domains like any other app. The AI Builder is not part of the CLI.</Text>
         <Callout tone="info" icon="sparkles">
-          <Text size="sm">Each account gets its first AI app and its first build free. After that, AI requests use AI tokens, bought separately as a one-time purchase of any amount you choose. Each request is charged by how much work it takes, and a typical full build is a few hundred tokens. AI apps count toward the 2 apps per project.</Text>
+          <Text size="sm">Each account gets its first AI app and its first build free. After that, AI requests use AI tokens, bought separately as a one-time purchase of any amount you choose. Each request is charged by how much work it takes, and a typical full build is a few hundred tokens. AI apps count toward your plan's app limit.</Text>
         </Callout>
       </Stack>
     </Box>
@@ -427,18 +427,16 @@ const limits = readLimits();
     <Box as="section" id="limits" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Limits</Heading>
-        <Text tone="muted">Reverhost hosting is free within these limits. Pro costs $10 a month for 10 projects, and a bigger database and bucket. AI tokens are bought separately; see <Link href="/pricing">pricing</Link>. Run <InlineCode>rever billing</InlineCode> to see your plan and usage, and <InlineCode>rever billing upgrade</InlineCode> for a Pro checkout link. Apps in any language are supported, including Next.js and HTTP APIs. The <Link href="/free-nextjs-hosting">free Next.js hosting</Link> page explains what each limit means in practice.</Text>
+        <Text tone="muted">Reverhost hosting is free within these limits. {limits.pro.name} costs ${limits.pro.price} a month and {limits.enterprise.name} ${limits.enterprise.price} a month, for more apps, databases and buckets, bigger sizes and 24/7 technical support. AI tokens are bought separately; see <Link href="/pricing">pricing</Link>. Run <InlineCode>rever billing</InlineCode> to see your plan and usage, and <InlineCode>rever billing upgrade pro</InlineCode> or <InlineCode>rever billing upgrade enterprise</InlineCode> for a checkout link, and <InlineCode>rever billing change &lt;plan&gt;</InlineCode> to switch plans. Apps in any language are supported, including Next.js and HTTP APIs. The <Link href="/free-nextjs-hosting">free Next.js hosting</Link> page explains what each limit means in practice.</Text>
         <Table columns={["Resource", "Limit"]}>
-          <Row><Cell head>Projects</Cell><Cell>{limits.projects} ({limits.proProjects} on Pro)</Cell></Row>
-          <Row><Cell head>Apps</Cell><Cell>{limits.apps} per project</Cell></Row>
-          <Row><Cell head>Storage</Cell><Cell>1 bucket per project, {limits.storageMb} MB ({limits.proStorageMb} MB on Pro)</Cell></Row>
-          <Row><Cell head>Database</Cell><Cell>1 Postgres database per project, {limits.dbMb} MB ({limits.proDbMb} MB on Pro)</Cell></Row>
-          <Row><Cell head>Team members</Cell><Cell>{limits.projectMembers} per project, including pending invites</Cell></Row>
+          <Row><Cell head>Apps</Cell><Cell>{limits.free.apps} per account ({limits.pro.apps} on {limits.pro.name}, {limits.enterprise.apps} on {limits.enterprise.name})</Cell></Row>
+          <Row><Cell head>Storage</Cell><Cell>{limits.free.buckets} buckets of {limits.free.storage} per account ({limits.pro.buckets} of {limits.pro.storage} on {limits.pro.name}, {limits.enterprise.buckets} of {limits.enterprise.storage} on {limits.enterprise.name})</Cell></Row>
+          <Row><Cell head>Database</Cell><Cell>{limits.free.databases} Postgres databases of {limits.free.db} per account ({limits.pro.databases} of {limits.pro.db} on {limits.pro.name}, {limits.enterprise.databases} of {limits.enterprise.db} on {limits.enterprise.name})</Cell></Row>
           <Row><Cell head>AI Builder prompts</Cell><Cell>30 per day, per project</Cell></Row>
-          <Row><Cell head>Builds per day</Cell><Cell>{limits.buildsPerDay} ({limits.proBuildsPerDay} on Pro), per account owner</Cell></Row>
+          <Row><Cell head>Builds per day</Cell><Cell>{limits.free.buildsPerDay} ({limits.pro.buildsPerDay} on {limits.pro.name}, unlimited on {limits.enterprise.name}), per account owner</Cell></Row>
           <Row><Cell head>Concurrent builds</Cell><Cell>1 per app</Cell></Row>
           <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
-          <Row><Cell head>Idle apps</Cell><Cell>Sleep after {limits.sleepLabel} without traffic and wake on the next request, which shows a short loading page (always on with Pro)</Cell></Row>
+          <Row><Cell head>Idle apps</Cell><Cell>Sleep after {limits.sleepLabel} without traffic and wake on the next request, which shows a short loading page (always on with paid plans)</Cell></Row>
           <Row><Cell head>Image size</Cell><Cell>1 GB</Cell></Row>
         </Table>
         <Stack direction="row" gap="sm" wrap>

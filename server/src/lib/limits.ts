@@ -1,5 +1,4 @@
 export const LIMITS = {
-  projectMembers: 10,
   aiPromptsPerDay: 30,
   aiFiles: 200,
   aiFileBytes: 262144,

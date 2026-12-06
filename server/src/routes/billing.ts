@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { billingOverview, billingPortalUrl, cancelSubscription, handlePaymentEvent, resumeSubscription, startCheckout } from "../lib/billing.js";
+import { billingOverview, billingPortalUrl, cancelSubscription, changePlan, handlePaymentEvent, resumeSubscription, startCheckout } from "../lib/billing.js";
+import { planChoiceSchema } from "../lib/validations.js";
+import { validate } from "../lib/validator.js";
 import { payments } from "../lib/payments.js";
 import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
@@ -22,12 +24,19 @@ export const billingRoutes = new Hono<UserEnv>()
   .get("/", async (c) => {
     return c.json(await billingOverview(c.get("user").id, requestCountry((name) => c.req.header(name))));
   })
-  .post("/checkout", async (c) => {
-    const result = await startCheckout(c.get("user"));
+  .post("/checkout", validate("json", planChoiceSchema), async (c) => {
+    const result = await startCheckout(c.get("user"), c.req.valid("json").plan);
     if ("error" in result) {
       return c.json({ error: result.error }, 400);
     }
     return c.json({ url: result.url, transactionId: result.transactionId });
+  })
+  .post("/change", validate("json", planChoiceSchema), async (c) => {
+    const result = await changePlan(c.get("user").id, c.req.valid("json").plan);
+    if ("error" in result) {
+      return c.json({ error: result.error }, 400);
+    }
+    return c.json(result);
   })
   .post("/cancel", async (c) => {
     const result = await cancelSubscription(c.get("user").id);

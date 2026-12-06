@@ -45,7 +45,7 @@ export const AdminOverviewPage = () => {
             <Stat
               label="MRR"
               value={formatMoney(data.totals.mrr)}
-              hint={`${data.totals.proSubscribers} Pro, ${formatPercent(data.totals.conversionRate)} of verified`}
+              hint={`${data.totals.proSubscribers} Pro, ${data.totals.enterpriseSubscribers} Enterprise, ${formatPercent(data.totals.conversionRate)} of verified`}
               href="/admin/revenue"
             />
             <Stat

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +42,7 @@ import { api, unwrap } from "@/lib/api";
 import { billingQuery } from "@/lib/queries";
 import { formatBytes, formatDate } from "@/lib/format";
 import { usePaddle, usePricePreview } from "@/lib/paddle";
-import { buildTiers } from "@/lib/tiers";
+import { buildTiers, type PaidPlanId, type PlanId, type Tier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 import { useAuth } from "@/providers/auth-provider";
@@ -50,16 +50,18 @@ import { useAuth } from "@/providers/auth-provider";
 const POLL_MS = 3000;
 const POLL_LIMIT_MS = 2 * 60 * 1000;
 
-const usageText = (used: number, limit: number) => `${formatBytes(used)} / ${formatBytes(limit)}`;
+const usageText = (used: number, limit: number) => `${used} / ${limit}`;
 
 export const SubscriptionPage = () => {
   const { user } = useAuth();
-  const [awaitingPro, setAwaitingPro] = useState(false);
+  const [awaitingPlan, setAwaitingPlan] = useState<PaidPlanId | null>(null);
+  const pendingPlan = useRef<PaidPlanId | null>(null);
+  const [switchTo, setSwitchTo] = useState<Tier | null>(null);
 
   const { data, isLoading, error } = useQuery({
     ...billingQuery().overview(),
     refetchInterval: (query) => {
-      if (awaitingPro && query.state.data?.plan.id !== "PRO") {
+      if (awaitingPlan && query.state.data?.plan.id !== awaitingPlan) {
         return POLL_MS;
       }
       return false;
@@ -67,35 +69,37 @@ export const SubscriptionPage = () => {
   });
 
   useEffect(() => {
-    if (awaitingPro && data?.plan.id === "PRO") {
-      toast.success("Welcome to Pro");
-      setAwaitingPro(false);
+    if (awaitingPlan && data?.plan.id === awaitingPlan) {
+      toast.success(`Welcome to ${data.plan.name}`);
+      setAwaitingPlan(null);
     }
-  }, [awaitingPro, data?.plan.id]);
+  }, [awaitingPlan, data?.plan.id, data?.plan.name]);
 
   useEffect(() => {
-    if (!awaitingPro) {
+    if (!awaitingPlan) {
       return;
     }
-    const timer = setTimeout(() => setAwaitingPro(false), POLL_LIMIT_MS);
+    const timer = setTimeout(() => setAwaitingPlan(null), POLL_LIMIT_MS);
     return () => clearTimeout(timer);
-  }, [awaitingPro]);
+  }, [awaitingPlan]);
 
   const onPaddleEvent = useCallback((event: PaddleEventData) => {
     if (event.name === "checkout.completed") {
-      setAwaitingPro(true);
+      setAwaitingPlan(pendingPlan.current);
     }
   }, []);
 
   const paddle = usePaddle(data?.checkout, onPaddleEvent);
-  const proPrice = usePricePreview(paddle, data?.checkout.proPriceId, data?.checkout.country);
+  const proPrice = usePricePreview(paddle, data?.checkout.priceIds.PRO, data?.checkout.country);
+  const enterprisePrice = usePricePreview(paddle, data?.checkout.priceIds.ENTERPRISE, data?.checkout.country);
 
-  const subscribe = () => {
-    if (!paddle || !data || !user) {
+  const subscribe = (tier: Tier) => {
+    if (!paddle || !user || !tier.priceId || tier.id === "FREE") {
       return;
     }
+    pendingPlan.current = tier.id;
     paddle.Checkout.open({
-      items: [{ priceId: data.checkout.proPriceId, quantity: 1 }],
+      items: [{ priceId: tier.priceId, quantity: 1 }],
       customer: { email: user.email },
       customData: { user_id: user.id },
     });
@@ -116,6 +120,13 @@ export const SubscriptionPage = () => {
     success: "Subscription resumed",
   });
 
+  const change = useApiMutation({
+    mutationFn: (plan: PaidPlanId) => unwrap(api.billing.change.$post({ json: { plan } })),
+    invalidate: [billingQuery().all],
+    success: "Plan switched",
+    onSuccess: () => setSwitchTo(null),
+  });
+
   const portal = useApiMutation({
     mutationFn: () => unwrap(api.billing.portal.$get()),
     onSuccess: ({ url }) => {
@@ -133,8 +144,10 @@ export const SubscriptionPage = () => {
     return null;
   }
 
-  const tiers = buildTiers(data.plans, data.checkout.proPriceId);
+  const tiers = buildTiers(data.plans, data.checkout.priceIds);
+  const prices: Record<PlanId, string | undefined> = { FREE: undefined, PRO: proPrice, ENTERPRISE: enterprisePrice };
   const canUpgrade = !data.subscription || data.subscription.status === "EXPIRED";
+  const canSwitch = data.subscription?.status === "ACTIVE";
   let periodEnd = "";
   if (data.subscription?.renewsAt) {
     periodEnd = ` (${formatDate(data.subscription.renewsAt)})`;
@@ -164,24 +177,28 @@ export const SubscriptionPage = () => {
       <Stack gap={8}>
         {data.subscription?.status === "PAST_DUE" && (
           <Alert variant="danger" title="Payment failed">
-            Your last payment failed, so your account is on the Free plan and projects beyond {data.plans.free.projects} are paused. Update your payment method in Manage billing.
+            Your last payment failed, so your account is on the Free plan and apps, databases and storage beyond its limits are paused. Update your payment method in Manage billing.
           </Alert>
         )}
 
         <Facts
           items={[
             { label: "Plan", value: data.plan.name },
-            { label: "Projects", value: `${data.projects.length} / ${data.plan.projects}` },
+            { label: "Apps", value: usageText(data.usage.apps, data.plan.apps) },
+            { label: "Databases", value: usageText(data.usage.databases, data.plan.databases) },
+            { label: "Storage buckets", value: usageText(data.usage.buckets, data.plan.buckets) },
             { label: "Billing", value: billingLabel },
           ]}
         />
 
-        <Grid cols={2} gap={4}>
+        <Grid cols={3} gap={4}>
           {tiers.map((plan) => {
             const current = plan.id === data.plan.id;
-            const showRenewal = current && data.subscription?.status === "ACTIVE" && !!data.subscription.renewsAt;
-            const showCancelled = data.subscription?.status === "CANCELLED" && !!data.subscription.endsAt;
-            const showFooter = plan.id === "PRO" && (canUpgrade || showRenewal || showCancelled);
+            const paid = plan.id !== "FREE";
+            const showRenewal = current && paid && data.subscription?.status === "ACTIVE" && !!data.subscription.renewsAt;
+            const showCancelled = current && paid && data.subscription?.status === "CANCELLED" && !!data.subscription.endsAt;
+            const showSwitch = paid && !current && canSwitch;
+            const showFooter = paid && (canUpgrade || showRenewal || showCancelled || showSwitch);
             return (
               <Card key={plan.id} className={cn(current && "border-accent-green/60 ring-1 ring-accent-green/30")}>
                 <CardHeader className="gap-3">
@@ -196,7 +213,7 @@ export const SubscriptionPage = () => {
                   </Text>
                   <HStack align="baseline" gap={1}>
                     <Heading level={3} size="2xl" className="tabular-nums">
-                      {(plan.priceId.month && proPrice) || `$${plan.basePrice}`}
+                      {prices[plan.id] ?? `$${plan.basePrice}`}
                     </Heading>
                     <Text as="span" tone="muted">
                       /month
@@ -215,8 +232,13 @@ export const SubscriptionPage = () => {
                 {showFooter && (
                   <CardFooter className="flex-wrap justify-between gap-3">
                     {canUpgrade && (
-                      <Button block loading={awaitingPro} disabled={!paddle} onClick={subscribe}>
-                        Upgrade to Pro
+                      <Button block loading={awaitingPlan === plan.id} disabled={!paddle || !!awaitingPlan} onClick={() => subscribe(plan)}>
+                        Upgrade to {plan.name}
+                      </Button>
+                    )}
+                    {showSwitch && (
+                      <Button block variant="secondary" onClick={() => setSwitchTo(plan)}>
+                        Switch to {plan.name}
                       </Button>
                     )}
                     {showRenewal && data.subscription?.renewsAt && (
@@ -252,35 +274,44 @@ export const SubscriptionPage = () => {
               <TableRow>
                 <TableHead>Project</TableHead>
                 <TableHead>Apps</TableHead>
-                <TableHead>Database</TableHead>
-                <TableHead>Storage</TableHead>
+                <TableHead>Databases</TableHead>
+                <TableHead>Storage buckets</TableHead>
+                <TableHead>Database size</TableHead>
+                <TableHead>Storage size</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!data.projects.length && <TableEmpty colSpan={4}>No projects</TableEmpty>}
+              {!data.projects.length && <TableEmpty colSpan={6}>No projects</TableEmpty>}
               {data.projects.map((project) => (
                 <TableRow key={project.id}>
                   <TableCell>
-                    <HStack gap={2}>
-                      <Text as="span" weight="medium">
-                        {project.name}
-                      </Text>
-                      {!project.allowed && <Badge variant="destructive">Paused</Badge>}
-                    </HStack>
-                  </TableCell>
-                  <TableCell>
-                    <Text as="span" tabular>
-                      {project.usage.apps} / {data.plan.apps}
+                    <Text as="span" weight="medium">
+                      {project.name}
                     </Text>
                   </TableCell>
                   <TableCell>
                     <Text as="span" tabular>
-                      {usageText(project.usage.dbBytes, data.plan.dbBytes)}
+                      {project.usage.apps}
                     </Text>
                   </TableCell>
                   <TableCell>
                     <Text as="span" tabular>
-                      {usageText(project.usage.storageBytes, data.plan.storageBytes)}
+                      {project.usage.databases}
+                    </Text>
+                  </TableCell>
+                  <TableCell>
+                    <Text as="span" tabular>
+                      {project.usage.buckets}
+                    </Text>
+                  </TableCell>
+                  <TableCell>
+                    <Text as="span" tabular>
+                      {formatBytes(project.usage.dbBytes)}
+                    </Text>
+                  </TableCell>
+                  <TableCell>
+                    <Text as="span" tabular>
+                      {formatBytes(project.usage.storageBytes)}
                     </Text>
                   </TableCell>
                 </TableRow>
@@ -289,16 +320,40 @@ export const SubscriptionPage = () => {
           </Table>
         </Section>
       </Stack>
-      <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+      <AlertDialog open={!!switchTo} onOpenChange={(open) => !open && setSwitchTo(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel Pro?</AlertDialogTitle>
+            <AlertDialogTitle>Switch to {switchTo?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              You keep Pro until the end of this billing period{periodEnd}. After that your account moves to Free and projects beyond {data.plans.free.projects} are paused.
+              The new plan starts now. You pay or are credited the difference for the rest of this billing period, and your limits change right away.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep Pro</AlertDialogCancel>
+            <AlertDialogCancel>Keep {data.plan.name}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={change.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (switchTo && switchTo.id !== "FREE") {
+                  change.mutate(switchTo.id);
+                }
+              }}
+            >
+              Switch to {switchTo?.name}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel {data.plan.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You keep {data.plan.name} until the end of this billing period{periodEnd}. After that your account moves to Free, and apps, databases and storage beyond its limits are paused.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep {data.plan.name}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={(event) => {

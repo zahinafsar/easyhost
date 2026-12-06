@@ -13,14 +13,15 @@ import {
   downloadStorage,
   listStorage,
   removeStorageObject,
+  listBuckets,
   rotateStorageKeys,
   storageInfo,
   uploadStorage,
 } from "./commands/storage.js";
-import { createDatabase, databaseInfo, deleteDatabase, queryDatabase, resetDatabasePassword, tableRows } from "./commands/db.js";
+import { createDatabase, databaseInfo, deleteDatabase, listDatabases, queryDatabase, resetDatabasePassword, tableRows } from "./commands/db.js";
 import { acceptInvite, inviteMember, leaveProject, listMembers, removeMember, revokeInvite } from "./commands/members.js";
 import { installSkill } from "./commands/skill.js";
-import { billingPortal, buyTokens, cancelBilling, resumeBilling, showBilling, upgradeBilling } from "./commands/billing.js";
+import { billingPortal, buyTokens, cancelBilling, changePlan, resumeBilling, showBilling, upgradeBilling } from "./commands/billing.js";
 import pc from "picocolors";
 import { fail, setJsonMode } from "./lib/ui.js";
 import { VERSION } from "./embedded.js";
@@ -58,6 +59,8 @@ program
   });
 
 const scoped = (command: Command) => command.option("-p, --project <slug>", "Project slug (defaults to the linked project)");
+const dbScoped = (command: Command) => scoped(command).option("--db <name>", "Database name (defaults to the only database)");
+const bucketScoped = (command: Command) => scoped(command).option("--bucket <name>", "Bucket name (defaults to the only bucket)");
 const appScoped = (command: Command) => scoped(command).option("-a, --app <slug>", "App slug or ID (defaults to the linked or only app)");
 
 program
@@ -136,7 +139,7 @@ appScoped(domains.command("add").description("Add a domain").argument("<hostname
 appScoped(domains.command("verify").description("Check DNS and issue HTTPS").argument("<hostname>")).action(verifyDomain);
 appScoped(domains.command("remove").description("Remove a domain").argument("<hostname>")).action(removeDomain);
 
-const apps = program.command("apps").description("Manage the apps in a project (2 per project)");
+const apps = program.command("apps").description("Manage the apps in a project");
 scoped(apps.command("list").description("List apps in a project")).action(listApps);
 scoped(apps.command("create").description("Create an app").argument("<name>")).action(createApp);
 appScoped(apps.command("rename").description("Rename an app").argument("<name>")).action(renameApp);
@@ -149,33 +152,36 @@ appScoped(
 ).action(transferApp);
 appScoped(apps.command("delete").description("Delete one app and its deployments").option("--yes", "Confirm")).action(deleteApp);
 
-const billing = program.command("billing").description("Plan, usage and the Pro subscription");
+const billing = program.command("billing").description("Plan, usage and your subscription");
 billing.command("show", { isDefault: true }).description("Show your plan, limits and usage").action(showBilling);
-billing.command("upgrade").description("Print a checkout link for Pro").action(upgradeBilling);
+billing.command("upgrade").description("Print a checkout link for a paid plan").argument("[plan]", "pro or enterprise", "pro").action(upgradeBilling);
+billing.command("change").description("Switch your subscription between Pro and Enterprise").argument("<plan>", "pro or enterprise").action(changePlan);
 billing.command("tokens").description("Print a checkout link to buy AI tokens").argument("<amount>", "Number of tokens").action(buyTokens);
-billing.command("cancel").description("Cancel Pro at the end of the billing period").action(cancelBilling);
+billing.command("cancel").description("Cancel the subscription at the end of the billing period").action(cancelBilling);
 billing.command("resume").description("Undo a scheduled cancellation").action(resumeBilling);
 billing.command("portal").description("Print the link to manage or cancel your subscription").action(billingPortal);
 
 const storage = program.command("storage").description("S3 compatible storage");
-scoped(storage.command("info").description("Show the bucket and S3 credentials")).action(storageInfo);
-scoped(storage.command("create").description("Create the project's bucket").argument("<name>")).action(createStorage);
-scoped(storage.command("rotate-keys").description("Replace the S3 access keys")).action(rotateStorageKeys);
-scoped(storage.command("ls").description("List files").argument("[prefix]")).action(listStorage);
-scoped(
+bucketScoped(storage.command("info").description("Show the bucket and S3 credentials")).action(storageInfo);
+scoped(storage.command("list").description("List the project's buckets")).action(listBuckets);
+scoped(storage.command("create").description("Create a bucket in the project").argument("<name>")).action(createStorage);
+bucketScoped(storage.command("rotate-keys").description("Replace the S3 access keys")).action(rotateStorageKeys);
+bucketScoped(storage.command("ls").description("List files").argument("[prefix]")).action(listStorage);
+bucketScoped(
   storage.command("upload").description("Upload files").argument("<files...>").option("--prefix <path>", "Folder, e.g. images/"),
 ).action(uploadStorage);
-scoped(storage.command("download").description("Download a file").argument("<key>").argument("[output]")).action(downloadStorage);
-scoped(storage.command("rm").description("Delete a file").argument("<key>")).action(removeStorageObject);
-scoped(storage.command("delete").description("Delete the bucket and all files").option("--yes", "Confirm")).action(deleteStorage);
+bucketScoped(storage.command("download").description("Download a file").argument("<key>").argument("[output]")).action(downloadStorage);
+bucketScoped(storage.command("rm").description("Delete a file").argument("<key>")).action(removeStorageObject);
+bucketScoped(storage.command("delete").description("Delete the bucket and all files").option("--yes", "Confirm")).action(deleteStorage);
 
-const db = program.command("db").description("Postgres database");
-scoped(db.command("info").description("Show connection strings and tables")).action(databaseInfo);
-scoped(db.command("create").description("Create the project's database").argument("<name>")).action(createDatabase);
-scoped(db.command("query").description("Run SQL").argument("[sql]").option("--file <file>", "Read SQL from a file")).action(queryDatabase);
-scoped(db.command("rows").description("Browse a table").argument("<table>").option("--page <n>", "Page", "1")).action(tableRows);
-scoped(db.command("reset-password").description("Rotate the database password")).action(resetDatabasePassword);
-scoped(db.command("delete").description("Delete the database and its data").option("--yes", "Confirm")).action(deleteDatabase);
+const db = program.command("db").description("Postgres databases");
+dbScoped(db.command("info").description("Show connection strings and tables")).action(databaseInfo);
+scoped(db.command("list").description("List the project's databases")).action(listDatabases);
+scoped(db.command("create").description("Create a database in the project").argument("<name>")).action(createDatabase);
+dbScoped(db.command("query").description("Run SQL").argument("[sql]").option("--file <file>", "Read SQL from a file")).action(queryDatabase);
+dbScoped(db.command("rows").description("Browse a table").argument("<table>").option("--page <n>", "Page", "1")).action(tableRows);
+dbScoped(db.command("reset-password").description("Rotate the database password")).action(resetDatabasePassword);
+dbScoped(db.command("delete").description("Delete the database and its data").option("--yes", "Confirm")).action(deleteDatabase);
 
 const members = program.command("members").description("Project members and invites");
 scoped(members.command("list").description("List the owner, members and pending invites")).action(listMembers);

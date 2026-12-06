@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { SubscriptionStatus } from "@prisma/client";
+import type { PaidPlan, SubscriptionStatus } from "@prisma/client";
 import { env } from "./env.js";
 import type { PaymentEvent, PaymentProvider, ProviderSubscription } from "./payments.js";
 
@@ -144,8 +144,24 @@ const mapStatus = (data: PaddleSubscription): SubscriptionStatus => {
   return "EXPIRED";
 };
 
+const priceIds = (): Record<PaidPlan, string> => {
+  return { PRO: env.paddle.proPriceId, ENTERPRISE: env.paddle.enterprisePriceId };
+};
+
+const planOfItems = (items: PaddleSubscription["items"]): PaidPlan | null => {
+  const ids = (items ?? []).map((item) => item.price?.id);
+  if (ids.includes(env.paddle.enterprisePriceId)) {
+    return "ENTERPRISE";
+  }
+  if (ids.includes(env.paddle.proPriceId)) {
+    return "PRO";
+  }
+  return null;
+};
+
 const toSubscription = (data: PaddleSubscription, portalUrl: string | null): ProviderSubscription | null => {
-  if (!data.id || !data.items?.some((item) => item.price?.id === env.paddle.proPriceId)) {
+  const plan = planOfItems(data.items);
+  if (!data.id || !plan) {
     return null;
   }
   const status = mapStatus(data);
@@ -156,6 +172,7 @@ const toSubscription = (data: PaddleSubscription, portalUrl: string | null): Pro
   return {
     providerSubscriptionId: data.id,
     status,
+    plan,
     renewsAt: toDate(data.next_billed_at),
     endsAt,
     portalUrl,
@@ -250,15 +267,15 @@ export const paddleProvider: PaymentProvider = {
     return {
       environment: env.paddle.environment,
       clientToken: env.paddle.clientToken,
-      proPriceId: env.paddle.proPriceId,
+      priceIds: priceIds(),
       customerId,
     };
   },
-  createSubscriptionCheckout: async (user) => {
+  createSubscriptionCheckout: async (user, plan) => {
     const transaction = await paddleRequest<{ id?: string; checkout?: { url?: string | null } }>("/transactions", {
       method: "POST",
       body: {
-        items: [{ price_id: env.paddle.proPriceId, quantity: 1 }],
+        items: [{ price_id: priceIds()[plan], quantity: 1 }],
         custom_data: { user_id: user.id },
       },
     });
@@ -302,6 +319,20 @@ export const paddleProvider: PaymentProvider = {
     const data = await paddleRequest<PaddleSubscription>(`/subscriptions/${providerSubscriptionId}/cancel`, {
       method: "POST",
       body: { effective_from: "next_billing_period" },
+    });
+    if (!data) {
+      return null;
+    }
+    return toSubscription(data, null);
+  },
+  changePlan: async (providerSubscriptionId, plan) => {
+    const data = await paddleRequest<PaddleSubscription>(`/subscriptions/${providerSubscriptionId}`, {
+      method: "PATCH",
+      body: {
+        items: [{ price_id: priceIds()[plan], quantity: 1 }],
+        proration_billing_mode: "prorated_immediately",
+        on_payment_failure: "prevent_change",
+      },
     });
     if (!data) {
       return null;

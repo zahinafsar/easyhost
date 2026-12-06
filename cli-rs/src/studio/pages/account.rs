@@ -5,7 +5,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use reqwest::Method;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{is_move, pending, step};
 use crate::api::{list, num, s};
@@ -34,18 +34,13 @@ fn people(app: &App) -> Vec<Person> {
 pub fn members(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let owner = app.is_owner();
     let data = app.get(Load::Members);
-    let limit = data.map(|data| num(data, "limit")).unwrap_or(0.0) as usize;
-    let used = data.map(|data| list(data, "members").len() + list(data, "invites").len()).unwrap_or(0);
     let mut buttons = Vec::new();
     if owner {
-        buttons.push(Btn::new('i', "Invite member", Kind::Primary).enabled(data.is_some() && used < limit));
+        buttons.push(Btn::new('i', "Invite member", Kind::Primary).enabled(data.is_some()));
     } else {
         buttons.push(Btn::new('L', "Leave project", Kind::Danger));
     }
-    let mut title = vec![Span::raw("Members")];
-    if data.is_some() {
-        title.push(Span::styled(format!("   {used} of {limit} seats used"), theme::muted()));
-    }
+    let title = vec![Span::raw("Members")];
     let body = header(frame, app, area, hits, &["Members".to_string()], Line::from(title), buttons);
     if pending(frame, app, body, Load::Members) {
         return;
@@ -194,7 +189,7 @@ pub fn settings_key(app: &mut App, key: KeyEvent) {
             let slug = s(&app.project, "slug");
             app.confirm(
                 "Delete project",
-                &format!("Deleting {slug} removes all apps, deployments, storage and database."),
+                &format!("Deleting {slug} removes all apps, deployments, databases and storage buckets."),
                 Some(slug),
                 Submit::DeleteProject,
             );
@@ -204,26 +199,29 @@ pub fn settings_key(app: &mut App, key: KeyEvent) {
     }
 }
 
-fn limit_text(bytes: f64) -> String {
-    format_bytes(bytes)
-}
-
 fn plan_lines(plan: &Value) -> Vec<Line<'static>> {
     let mut sleep = "Apps never sleep".to_string();
     if let Some(minutes) = plan["sleepAfterMinutes"].as_u64() {
         sleep = format!("Apps sleep after {minutes} min idle");
     }
+    let mut builds = "Unlimited builds".to_string();
+    if let Some(count) = plan["buildsPerDay"].as_u64() {
+        builds = format!("{count} builds per day");
+    }
     let item = |text: String| {
         Line::from(vec![Span::styled("•  ", Style::new().fg(theme::SUCCESS)), Span::raw(text)])
     };
-    vec![
-        item(format!("{} projects", s(plan, "projects"))),
-        item(format!("{} apps per project", s(plan, "apps"))),
-        item(format!("{} database per project", limit_text(num(plan, "dbBytes")))),
-        item(format!("{} storage per project", limit_text(num(plan, "storageBytes")))),
-        item(format!("{} builds per day", s(plan, "buildsPerDay"))),
+    let mut lines = vec![
+        item(format!("{} apps", s(plan, "apps"))),
+        item(format!("{} databases, {} each", s(plan, "databases"), format_bytes(num(plan, "dbBytes")))),
+        item(format!("{} buckets, {} each", s(plan, "buckets"), format_bytes(num(plan, "storageBytes")))),
+        item(builds),
         item(sleep),
-    ]
+    ];
+    if plan["support"].as_bool().unwrap_or(false) {
+        lines.push(item("24/7 technical support".to_string()));
+    }
+    lines
 }
 
 fn price_line(plan: &Value) -> Line<'static> {
@@ -240,6 +238,13 @@ fn subscription_state(data: &Value) -> (bool, bool, bool) {
     let active = has && (status == "ACTIVE" || status == "PAST_DUE");
     let ending = active && subscription["endsAt"].is_string();
     (has, active, ending)
+}
+
+fn plan_key(id: &str) -> char {
+    if id == "ENTERPRISE" {
+        return 'e';
+    }
+    'p'
 }
 
 pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
@@ -260,13 +265,14 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let (_, active, ending) = subscription_state(data);
     let plan = &data["plan"];
     let subscription = &data["subscription"];
+    let usage = &data["usage"];
     let mut top = 0;
     if s(subscription, "status") == "PAST_DUE" {
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 badge("Payment failed", theme::DANGER),
                 Span::styled(
-                    "   Update your payment method in Manage billing to keep Pro.",
+                    "   Update your payment method in Manage billing to keep your plan.",
                     Style::new().fg(theme::DANGER),
                 ),
             ])),
@@ -275,11 +281,25 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         top = 2;
     }
     let area = widgets::shrink_top(body, top);
-    let [plans, usage] = Layout::vertical([Constraint::Length(23), Constraint::Min(8)]).spacing(1).areas(area);
-    let [free, pro] = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).spacing(2).areas(plans);
-    for (rect, key) in [(free, "free"), (pro, "pro")] {
+    let [summary, plans, table] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(24), Constraint::Min(8)]).spacing(1).areas(area);
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("Apps ", theme::muted()),
+            Span::styled(format!("{} / {}", s(usage, "apps"), s(plan, "apps")), theme::bold()),
+            Span::styled("     Databases ", theme::muted()),
+            Span::styled(format!("{} / {}", s(usage, "databases"), s(plan, "databases")), theme::bold()),
+            Span::styled("     Buckets ", theme::muted()),
+            Span::styled(format!("{} / {}", s(usage, "buckets"), s(plan, "buckets")), theme::bold()),
+        ])),
+        summary,
+    );
+    let [free, pro, enterprise] =
+        Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1), Constraint::Fill(1)]).spacing(2).areas(plans);
+    for (rect, key) in [(free, "free"), (pro, "pro"), (enterprise, "enterprise")] {
         let card = &data["plans"][key];
-        let current = s(card, "id") == s(plan, "id");
+        let id = s(card, "id");
+        let current = id == s(plan, "id");
         let mut title = vec![Span::raw(s(card, "name"))];
         if current {
             title.push(Span::raw("   "));
@@ -293,13 +313,18 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         let mut lines = vec![price_line(card), Line::from("")];
         lines.extend(plan_lines(card));
         frame.render_widget(Paragraph::new(lines), inner);
-        if key != "pro" {
+        if key == "free" {
             continue;
         }
         let mut note = String::new();
         let action;
         if !active {
-            action = Btn::new('u', "Upgrade to Pro", Kind::Primary);
+            action = Btn::new(plan_key(&id), &format!("Upgrade to {}", s(card, "name")), Kind::Primary);
+        } else if !current {
+            if ending {
+                continue;
+            }
+            action = Btn::new(plan_key(&id), &format!("Switch to {}", s(card, "name")), Kind::Secondary);
         } else if ending {
             note = format!("Cancelled, ends {}", date(&s(subscription, "endsAt")));
             action = Btn::new('r', "Resume subscription", Kind::Secondary);
@@ -323,22 +348,17 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
             widgets::buttons(frame, footer, hits, &[action], true, theme::BG);
         }
     }
-    let inner = widgets::card(frame, usage, hits, Line::from("Usage by project"), &[]);
+    let inner = widgets::card(frame, table, hits, Line::from("Usage by project"), &[]);
     let projects = list(data, "projects");
     let rows = projects
         .iter()
         .map(|project| {
             let used = &project["usage"];
-            let mut state = Line::from(badge("Active", theme::SUCCESS));
-            if !project["allowed"].as_bool().unwrap_or(false) {
-                state = Line::from(badge("Paused", theme::WARNING));
-            }
             vec![
                 Line::from(Span::styled(s(project, "name"), theme::bold())),
-                Line::from(format!("{} / {}", s(used, "apps"), s(plan, "apps"))),
-                Line::from(App::usage_line(num(used, "dbBytes"), num(plan, "dbBytes"))),
-                Line::from(App::usage_line(num(used, "storageBytes"), num(plan, "storageBytes"))),
-                state,
+                Line::from(s(used, "apps")),
+                Line::from(format!("{} ({})", s(used, "databases"), format_bytes(num(used, "dbBytes")))),
+                Line::from(format!("{} ({})", s(used, "buckets"), format_bytes(num(used, "storageBytes")))),
             ]
         })
         .collect();
@@ -347,14 +367,8 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         inner,
         hits,
         ListTable {
-            header: vec!["Project", "Apps", "Database", "Storage", "Status"],
-            widths: vec![
-                Constraint::Fill(2),
-                Constraint::Length(8),
-                Constraint::Length(22),
-                Constraint::Length(22),
-                Constraint::Length(10),
-            ],
+            header: vec!["Project", "Apps", "Databases", "Buckets"],
+            widths: vec![Constraint::Fill(2), Constraint::Length(8), Constraint::Length(20), Constraint::Length(20)],
             rows,
             selected: None,
             list: 0,
@@ -362,23 +376,48 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     );
 }
 
+fn paid_plan(data: &Value, key: char) -> (String, String) {
+    let mut card = &data["plans"]["pro"];
+    if key == 'e' {
+        card = &data["plans"]["enterprise"];
+    }
+    (s(card, "id"), s(card, "name"))
+}
+
 pub fn subscription_key(app: &mut App, key: KeyEvent) {
     let Some(data) = app.get(Load::Billing).cloned() else {
         return;
     };
     let (has, active, ending) = subscription_state(&data);
+    let current = s(&data["plan"], "id");
+    let name = s(&data["plan"], "name");
     match key.code {
-        KeyCode::Char('u') if !active => app.mutate(
-            Method::POST,
-            "/billing/checkout".to_string(),
-            Payload::None,
-            "Finish checkout in your browser",
-            vec![Load::Billing],
-            After::OpenUrl,
-        ),
+        KeyCode::Char(code @ ('p' | 'e')) => {
+            let (id, label) = paid_plan(&data, code);
+            if !active {
+                app.mutate(
+                    Method::POST,
+                    "/billing/checkout".to_string(),
+                    Payload::Json(json!({ "plan": id })),
+                    "Finish checkout in your browser",
+                    vec![Load::Billing],
+                    After::OpenUrl,
+                );
+                return;
+            }
+            if ending || id == current {
+                return;
+            }
+            app.confirm(
+                &format!("Switch to {label}"),
+                "The new plan starts now. You pay or are credited the difference for the rest of this billing period.",
+                None,
+                Submit::ChangePlan(id),
+            );
+        }
         KeyCode::Char('c') if active && !ending => app.confirm(
-            "Cancel Pro",
-            "Pro stays active until the end of the billing period, then the project falls back to Free.",
+            &format!("Cancel {name}"),
+            &format!("{name} stays active until the end of the billing period, then the account falls back to Free."),
             None,
             Submit::CancelPlan,
         ),
@@ -386,7 +425,7 @@ pub fn subscription_key(app: &mut App, key: KeyEvent) {
             Method::POST,
             "/billing/resume".to_string(),
             Payload::None,
-            "Pro is active again and will renew.",
+            "The subscription is active again and will renew.",
             vec![Load::Billing],
             After::Nothing,
         ),

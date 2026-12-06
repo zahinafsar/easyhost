@@ -21,6 +21,7 @@ const REQUIRED = [
   "PADDLE_CLIENT_TOKEN",
   "PADDLE_WEBHOOK_SECRET",
   "PADDLE_PRO_PRICE_ID",
+  "PADDLE_ENTERPRISE_PRICE_ID",
   "PADDLE_TOKENS_PRODUCT_ID",
   "GCP_PROJECT_ID",
   "GCB_BUCKET",
@@ -133,6 +134,7 @@ const readPaddle = () => {
     clientToken: matching("PADDLE_CLIENT_TOKEN", new RegExp(`^${tokenPrefix}[A-Za-z0-9]+$`), `a ${environment} client-side token starting with ${tokenPrefix}`),
     webhookSecret: raw("PADDLE_WEBHOOK_SECRET").trim(),
     proPriceId: matching("PADDLE_PRO_PRICE_ID", /^pri_[a-z\d]{26}$/, "a Paddle price ID like pri_..."),
+    enterprisePriceId: matching("PADDLE_ENTERPRISE_PRICE_ID", /^pri_[a-z\d]{26}$/, "a Paddle price ID like pri_..."),
     tokensProductId: matching("PADDLE_TOKENS_PRODUCT_ID", /^pro_[a-z\d]{26}$/, "a Paddle product ID like pro_..."),
   };
 };

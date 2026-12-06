@@ -64,7 +64,7 @@ export const BuilderPage = () => {
     return null;
   }
 
-  const used = projectApps.data.apps.length;
+  const used = projectApps.data.used;
   const limit = projectApps.data.limit;
   const needsTokens = !!tokens.data && !tokens.data.freeAppAvailable && tokens.data.balance < tokens.data.minTokensToBuild;
 
@@ -75,7 +75,7 @@ export const BuilderPage = () => {
         action={
           <>
             <Text as="span" size="sm" tone="muted" tabular>
-              {used} / {limit} apps
+              {used} / {limit} apps on your plan
             </Text>
             <Button asChild variant="secondary">
               <Link to="/tokens" variant="plain">

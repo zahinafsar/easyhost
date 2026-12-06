@@ -139,7 +139,7 @@ const BlockedTables = ({ databaseId, tables }: { databaseId: string; tables: { n
       <CardContent>
         <Stack gap={5}>
           <Alert variant="danger" title="Database is blocked">
-            This database is larger than its size limit, so connections are blocked and the project's apps are stopped. Truncate or drop tables to get under the limit.
+            This database is larger than its size limit, so connections are blocked. Truncate or drop tables to get under the limit.
           </Alert>
           {!tables.length && <EmptyState size="sm" bordered title="No tables." />}
           {!!tables.length && (

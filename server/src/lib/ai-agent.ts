@@ -7,7 +7,7 @@ import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { containerLogs, containerName } from "./docker.js";
 import { wakeApp } from "./sleep.js";
-import { aiAssetUrl, connectedServices, connectProjectDatabase, connectProjectStorage, deleteBucket, deleteDatabase, ensureProjectBucket, ensureProjectDatabase, type ServiceState, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
+import { aiAssetUrl, connectBucket, connectDatabase, connectedServices, createBucketIn, createDatabaseIn, deleteBucket, deleteDatabase, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
 import { createWorkspace, type Workspace } from "./ai-workspace.js";
 import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
 import { bucketSize, listAllObjects, minio, publicBaseUrl, publicObjectUrl } from "./minio.js";
@@ -71,15 +71,15 @@ Errors:
 - If a tool fails, read the error and fix the cause once. If the same tool fails again with the same error, stop calling tools and explain the problem and what the user can do. Never repeat a failing call unchanged.
 
 Services:
-- Each request lists which services are connected to this app (database, storage).
+- Each request lists the project's databases and storage buckets by name and marks the ones connected to this app.
 - Only use a service the approved plan or the request needs. Never connect the database or storage for an app that does not need them.
-- Each project has at most one database and one storage bucket, shared by its apps. The Connected services line says for each one whether it is connected, created but not connected, or not created.
-- Database: if it is not created, call create_database. If it is not connected, call connect_database before run_sql or writing code that uses it. Code reads process.env.DATABASE_URL.
-- Storage: if it is not created, call create_storage. If it is not connected, call connect_storage before writing code that uses it. Code reads the S3_* variables from process.env.
+- A project can hold several databases and storage buckets, shared by its apps. This app connects to at most one database and one bucket at a time.
+- Database: if none is connected, connect an existing one with connect_database before run_sql or writing code that uses it. Only call create_database when the project has none, or the user asked for a separate one. Code reads process.env.DATABASE_URL.
+- Storage: if none is connected, connect an existing bucket with connect_storage before writing code that uses it. Only call create_storage when the project has none, or the user asked for a separate one. Code reads the S3_* variables from process.env.
 - You never see passwords or keys and must never write credentials into code. Always read them from process.env.
-- You have full control of the project's database and storage. Database: run_sql for queries and schema changes, database_info for size, limit, blocked state and tables, clear_table to empty or drop a table (it works even when the database is blocked for being over its limit). Storage: storage_info, list_storage_files, read_storage_file, write_storage_file (text content only), delete_storage_files.
-- The database and storage are shared by every app in the project. Only call delete_database, delete_storage, reset_database_password, rotate_storage_keys, clear_table, delete_storage_files or destructive SQL (DROP, TRUNCATE, DELETE without a narrow WHERE) when the user explicitly asked for that in this request. If unsure, ask with ask_questions first. Afterwards, tell the user what changed and which other apps may need updating.
-- Size limits: each request lists how much the project database and storage can hold. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
+- You have full control of the connected database and storage. Database: run_sql for queries and schema changes, database_info for size, limit, blocked state and tables, clear_table to empty or drop a table (it works even when the database is blocked for being over its limit). Storage: storage_info, list_storage_files, read_storage_file, write_storage_file (text content only), delete_storage_files.
+- Databases and buckets can be shared by several apps in the project. Only call delete_database, delete_storage, reset_database_password, rotate_storage_keys, clear_table, delete_storage_files or destructive SQL (DROP, TRUNCATE, DELETE without a narrow WHERE) when the user explicitly asked for that in this request. If unsure, ask with ask_questions first. Afterwards, tell the user what changed and which other apps may need updating.
+- Size limits: each request lists how much each database and bucket can hold. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
 - Sending email is not supported. If a request needs to send email, build everything else and tell the user email sending is not available. Never write code that sends email.
 
 Uploaded images:
@@ -415,19 +415,21 @@ const isTextType = (contentType: string) => {
   return base.startsWith("text/") || TEXT_TYPES.includes(base) || base.endsWith("+json") || base.endsWith("+xml");
 };
 
+const RESOURCE_NAME = z.string().min(3).max(40).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
 const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
   const projectId = app.parentProjectId ?? app.id;
   const linkedDatabase = async () => {
     const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiDatabase: true } });
     if (!current.aiDatabase) {
-      throw new Error("No database is connected to this app. Call create_database if the project has none, then connect_database.");
+      throw new Error("No database is connected to this app. Call connect_database with one of the project's databases, or create_database first.");
     }
     return current.aiDatabase;
   };
   const linkedBucket = async () => {
     const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id }, include: { aiBucket: true } });
     if (!current.aiBucket) {
-      throw new Error("No storage is connected to this app. Call create_storage if the project has none, then connect_storage.");
+      throw new Error("No storage is connected to this app. Call connect_storage with one of the project's buckets, or create_storage first.");
     }
     return current.aiBucket;
   };
@@ -513,49 +515,49 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       inputSchema: z.object({}),
     }),
     create_database: tool({
-      description: "Create the project's Postgres database if it does not exist yet. A project has one database shared by its apps. This does not connect it to the app; call connect_database next.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const { created } = await ensureProjectDatabase(projectId);
-        if (created) {
-          return "Database created. Call connect_database to use it in this app.";
+      description: "Create a new Postgres database in this project. Counts toward the account's plan limit. This does not connect it to the app; call connect_database next.",
+      inputSchema: z.object({ name: RESOURCE_NAME.describe("Lowercase name, for example app or analytics") }),
+      execute: async ({ name }) => {
+        const result = await createDatabaseIn(projectId, name);
+        if ("error" in result) {
+          throw new Error(result.error);
         }
-        return "The project already has a database. Call connect_database to use it in this app.";
+        return `Database ${name} created. Call connect_database with name ${name} to use it in this app.`;
       },
     }),
     connect_database: tool({
-      description: "Connect the project's existing database to this app. Restarts the server with DATABASE_URL set. Never reveals credentials; code reads process.env.DATABASE_URL.",
-      inputSchema: z.object({}),
-      execute: async () => {
+      description: "Connect one of the project's databases to this app by name. Replaces any database connected before. Restarts the server with DATABASE_URL set. Never reveals credentials; code reads process.env.DATABASE_URL.",
+      inputSchema: z.object({ name: z.string().min(1) }),
+      execute: async ({ name }) => {
         const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id } });
-        const database = await connectProjectDatabase(current);
+        const database = await connectDatabase(current, name);
         if (!database) {
-          throw new Error("The project has no database yet. Call create_database first.");
+          throw new Error(`The project has no database named ${name}. Use a name from the Services list or call create_database.`);
         }
-        return "Database connected. The server restarted with DATABASE_URL set.";
+        return `Database ${name} connected. The server restarted with DATABASE_URL set.`;
       },
     }),
     create_storage: tool({
-      description: "Create the project's file storage bucket if it does not exist yet. A project has one bucket shared by its apps. This does not connect it to the app; call connect_storage next.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const { created } = await ensureProjectBucket(projectId);
-        if (created) {
-          return "Storage created. Call connect_storage to use it in this app.";
+      description: "Create a new file storage bucket in this project. Counts toward the account's plan limit. This does not connect it to the app; call connect_storage next.",
+      inputSchema: z.object({ name: RESOURCE_NAME.describe("Lowercase name, for example uploads") }),
+      execute: async ({ name }) => {
+        const result = await createBucketIn(projectId, name);
+        if ("error" in result) {
+          throw new Error(result.error);
         }
-        return "The project already has storage. Call connect_storage to use it in this app.";
+        return `Bucket ${name} created. Call connect_storage with name ${name} to use it in this app.`;
       },
     }),
     connect_storage: tool({
-      description: "Connect the project's existing storage bucket to this app. Restarts the server with S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL set. Never reveals credentials; code reads them from process.env.",
-      inputSchema: z.object({}),
-      execute: async () => {
+      description: "Connect one of the project's storage buckets to this app by name. Replaces any bucket connected before. Restarts the server with S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL set. Never reveals credentials; code reads them from process.env.",
+      inputSchema: z.object({ name: z.string().min(1) }),
+      execute: async ({ name }) => {
         const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id } });
-        const bucket = await connectProjectStorage(current);
+        const bucket = await connectBucket(current, name);
         if (!bucket) {
-          throw new Error("The project has no storage yet. Call create_storage first.");
+          throw new Error(`The project has no bucket named ${name}. Use a name from the Services list or call create_storage.`);
         }
-        return "Storage connected. The server restarted with the S3_* variables set.";
+        return `Bucket ${name} connected. The server restarted with the S3_* variables set.`;
       },
     }),
     run_sql: tool({
@@ -622,11 +624,11 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       inputSchema: z.object({}),
       execute: async () => {
         await resetDatabasePassword(await linkedDatabase());
-        return "Password reset. AI apps using this database were restarted with the new DATABASE_URL. Other apps in the project need their DATABASE_URL updated.";
+        return "Password reset. AI apps using this database were restarted with the new DATABASE_URL. Other apps using it need their DATABASE_URL updated.";
       },
     }),
     delete_database: tool({
-      description: "Permanently delete the project's database and all its data. Every app in the project loses it.",
+      description: "Permanently delete the database connected to this app and all its data. Every app using it loses it.",
       inputSchema: z.object({}),
       execute: async () => {
         await deleteDatabase(await linkedDatabase());
@@ -707,11 +709,11 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       inputSchema: z.object({}),
       execute: async () => {
         await rotateBucketKeys(await linkedBucket());
-        return "Keys rotated. AI apps using this bucket were restarted with the new keys. Other apps in the project need their S3 keys updated.";
+        return "Keys rotated. AI apps using this bucket were restarted with the new keys. Other apps using it need their S3 keys updated.";
       },
     }),
     delete_storage: tool({
-      description: "Permanently delete the project's storage bucket and every file in it. Every app in the project loses it.",
+      description: "Permanently delete the storage bucket connected to this app and every file in it. Every app using it loses it.",
       inputSchema: z.object({}),
       execute: async () => {
         await deleteBucket(await linkedBucket());
@@ -730,20 +732,28 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
   };
 };
 
-const SERVICE_LABELS: Record<ServiceState, string> = {
-  connected: "connected",
-  "not connected": "created but not connected to this app",
-  "not created": "not created",
+const serviceList = (items: { name: string; connected: boolean }[]) => {
+  if (!items.length) {
+    return "none";
+  }
+  return items
+    .map((item) => {
+      if (item.connected) {
+        return `${item.name} (connected)`;
+      }
+      return item.name;
+    })
+    .join(", ");
 };
 
-const servicesLine = (services: { database: ServiceState; storage: ServiceState }) => {
-  return `Connected services: database ${SERVICE_LABELS[services.database]}, storage ${SERVICE_LABELS[services.storage]}.`;
+const servicesLine = (services: Awaited<ReturnType<typeof connectedServices>>) => {
+  return `Services in this project: databases ${serviceList(services.databases)}; storage buckets ${serviceList(services.buckets)}.`;
 };
 
 const limitsLine = async (app: App) => {
   const { limits } = await projectEntitlement(app.parentProjectId ?? app.id);
   const MB = 1024 * 1024;
-  return `Size limits: the project database holds ${Math.round(limits.dbBytes / MB)} MB and storage holds ${Math.round(limits.storageBytes / MB)} MB.`;
+  return `Size limits: each database holds ${Math.round(limits.dbBytes / MB)} MB and each storage bucket holds ${Math.round(limits.storageBytes / MB)} MB. The account can have ${limits.databases} databases and ${limits.buckets} buckets in total.`;
 };
 
 const PAUSING_TOOLS = new Set(["ask_questions", "propose_plan", "choose_theme"]);

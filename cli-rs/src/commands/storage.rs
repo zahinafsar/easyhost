@@ -5,6 +5,7 @@ use reqwest::blocking::multipart::{Form, Part};
 use serde_json::{Value, json};
 
 use crate::api::{self, Body, encode_uri, list, num, query, s};
+use crate::commands::db::pick_named;
 use crate::error::{CliError, Result};
 use crate::project::{Scope, resolve_project};
 use crate::ui;
@@ -12,18 +13,38 @@ use crate::ui;
 struct Found {
     project_id: String,
     bucket: Value,
-    used_bytes: Value,
     limit_bytes: Value,
 }
 
-fn find_bucket(scope: &Scope) -> Result<Found> {
+fn find_bucket(scope: &Scope, name: Option<String>) -> Result<Found> {
     let project = resolve_project(scope)?;
     let project_id = s(&project, "id");
     let data = api::get_in("/storage/buckets", &project_id)?;
-    let Some(bucket) = list(&data, "buckets").first().cloned() else {
-        ui::fail("This project has no storage yet. Create it with `rever storage create <name>`.");
-    };
-    Ok(Found { project_id, bucket, used_bytes: data["usedBytes"].clone(), limit_bytes: data["limitBytes"].clone() })
+    let bucket = pick_named(list(&data, "buckets"), name, "bucket", "--bucket", "rever storage create");
+    Ok(Found { project_id, bucket, limit_bytes: data["limitBytes"].clone() })
+}
+
+pub fn list_buckets(scope: &Scope) -> Result<()> {
+    let project = resolve_project(scope)?;
+    let data = api::get_in("/storage/buckets", &s(&project, "id"))?;
+    ui::output(&data, || {
+        let buckets = list(&data, "buckets");
+        ui::info(&format!("{} / {} buckets on your plan", s(&data, "used"), s(&data, "limit")));
+        if buckets.is_empty() {
+            ui::info("No buckets.");
+            return;
+        }
+        for bucket in &buckets {
+            ui::info(&format!(
+                "{} {} / {}  {}",
+                ui::pad_end(&s(bucket, "name"), 32),
+                ui::format_bytes(num(bucket, "sizeBytes")),
+                ui::format_bytes(num(&data, "limitBytes")),
+                ui::faint(&s(bucket, "baseUrl"))
+            ));
+        }
+    });
+    Ok(())
 }
 
 fn list_objects(project_id: &str, bucket_id: &str, prefix: &str) -> Result<Value> {
@@ -42,15 +63,16 @@ fn print_credentials(bucket: &Value) {
     ui::dim("Use path-style addressing (forcePathStyle: true).");
 }
 
-pub fn storage_info(scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn storage_info(scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let data = list_objects(&found.project_id, &s(&found.bucket, "id"), "")?;
     let detail = &data["bucket"];
-    ui::output(&json!({ "bucket": detail, "usedBytes": found.used_bytes, "limitBytes": found.limit_bytes }), || {
+    let used_bytes = found.bucket["sizeBytes"].clone();
+    ui::output(&json!({ "bucket": detail, "usedBytes": used_bytes, "limitBytes": found.limit_bytes }), || {
         print_credentials(detail);
         ui::info(&format!(
             "Used: {} of {}",
-            ui::format_bytes(found.used_bytes.as_f64().unwrap_or(0.0)),
+            ui::format_bytes(used_bytes.as_f64().unwrap_or(0.0)),
             ui::format_bytes(found.limit_bytes.as_f64().unwrap_or(0.0))
         ));
     });
@@ -63,14 +85,14 @@ pub fn create_storage(name: String, scope: &Scope) -> Result<()> {
         api::call(Method::POST, "/storage/buckets", Body::Json(json!({ "name": name })), Some(&s(&project, "id")))?;
     let bucket = &data["bucket"];
     ui::output(&json!({ "bucket": bucket }), || {
-        ui::success("Storage created");
+        ui::success("Bucket created");
         print_credentials(bucket);
     });
     Ok(())
 }
 
-pub fn rotate_storage_keys(scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn rotate_storage_keys(scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let result = api::call(
         Method::POST,
         &format!("/storage/buckets/{}/rotate-keys", s(&found.bucket, "id")),
@@ -84,8 +106,8 @@ pub fn rotate_storage_keys(scope: &Scope) -> Result<()> {
     Ok(())
 }
 
-pub fn list_storage(prefix: Option<String>, scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn list_storage(prefix: Option<String>, scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let data = list_objects(&found.project_id, &s(&found.bucket, "id"), prefix.as_deref().unwrap_or(""))?;
     let objects = list(&data, "objects");
     ui::output(&json!({ "objects": objects }), || {
@@ -109,8 +131,8 @@ pub fn list_storage(prefix: Option<String>, scope: &Scope) -> Result<()> {
     Ok(())
 }
 
-pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let mut uploaded: Vec<Value> = Vec::new();
     for file in files {
         let bytes = std::fs::read(&file).map_err(|error| CliError::new(format!("Could not read {file}: {error}")))?;
@@ -135,8 +157,8 @@ pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope)
     Ok(())
 }
 
-pub fn download_storage(key: String, destination: Option<String>, scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn download_storage(key: String, destination: Option<String>, scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let url = format!("{}/{}", s(&found.bucket, "baseUrl"), encode_uri(&key));
     let response = api::client().get(url).send().map_err(|_| CliError::new(format!("Could not download {key}.")))?;
     if !response.status().is_success() {
@@ -150,8 +172,8 @@ pub fn download_storage(key: String, destination: Option<String>, scope: &Scope)
     Ok(())
 }
 
-pub fn remove_storage_object(key: String, scope: &Scope) -> Result<()> {
-    let found = find_bucket(scope)?;
+pub fn remove_storage_object(key: String, scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
     let result = api::call(
         Method::DELETE,
         &format!("/storage/buckets/{}/objects?{}", s(&found.bucket, "id"), query(&[("key", &key)])),
@@ -162,15 +184,15 @@ pub fn remove_storage_object(key: String, scope: &Scope) -> Result<()> {
     Ok(())
 }
 
-pub fn delete_storage(scope: &Scope, yes: bool) -> Result<()> {
-    let found = find_bucket(scope)?;
-    ui::confirmed(yes, &format!("Deleting storage {} removes every file in it.", s(&found.bucket, "name")));
+pub fn delete_storage(scope: &Scope, name: Option<String>, yes: bool) -> Result<()> {
+    let found = find_bucket(scope, name)?;
+    ui::confirmed(yes, &format!("Deleting bucket {} removes every file in it.", s(&found.bucket, "name")));
     let result = api::call(
         Method::DELETE,
         &format!("/storage/buckets/{}", s(&found.bucket, "id")),
         Body::Empty,
         Some(&found.project_id),
     )?;
-    ui::output(&result, || ui::success("Storage deleted"));
+    ui::output(&result, || ui::success("Bucket deleted"));
     Ok(())
 }

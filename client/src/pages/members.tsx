@@ -82,7 +82,6 @@ export const MembersPage = () => {
   }
 
   const isOwner = data.role === "owner";
-  const used = data.members.length + data.invites.length;
   const people = [
     { ...data.owner, role: "Owner", joinedAt: null },
     ...data.members.map((member) => ({ ...member, role: "Member" })),
@@ -104,9 +103,6 @@ export const MembersPage = () => {
         title="Members"
         action={
           <>
-            <Text as="span" size="sm" tone="muted" tabular>
-              {used} / {data.limit} seats
-            </Text>
             {!isOwner && (
               <ConfirmButton
                 title="Leave this project?"
@@ -141,7 +137,7 @@ export const MembersPage = () => {
                     placeholder="Email address"
                     required
                   />
-                  <Button type="submit" loading={invite.isPending} disabled={!email.trim() || used >= data.limit} className="shrink-0">
+                  <Button type="submit" loading={invite.isPending} disabled={!email.trim()} className="shrink-0">
                     {!invite.isPending && <Send />}
                     {inviteLabel}
                   </Button>
