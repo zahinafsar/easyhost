@@ -70,6 +70,7 @@ export const protectedResourceMetadata = () => ({
   scopes_supported: [MCP_SCOPE],
   bearer_methods_supported: ["header"],
   resource_name: "Reverhost",
+  resource_documentation: "https://reverhost.com/docs/mcp",
 });
 
 const issueSecrets = () => {

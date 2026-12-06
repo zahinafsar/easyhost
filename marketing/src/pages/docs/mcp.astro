@@ -1,0 +1,277 @@
+---
+import Base from "../../layouts/Base.astro";
+import Nav from "../../components/Nav.astro";
+import Footer from "../../components/Footer.astro";
+import NavLink from "../../components/ui/NavLink.astro";
+import Section from "../../components/ui/Section.astro";
+import Frame from "../../components/ui/Frame.astro";
+import Stack from "../../components/ui/Stack.astro";
+import Box from "../../components/ui/Box.astro";
+import Card from "../../components/ui/Card.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Accent from "../../components/ui/Accent.astro";
+import Text from "../../components/ui/Text.astro";
+import Link from "../../components/ui/Link.astro";
+import InlineCode from "../../components/ui/InlineCode.astro";
+import Badge from "../../components/ui/Badge.astro";
+import IconTile from "../../components/ui/IconTile.astro";
+import DocLayout from "../../components/ui/DocLayout.astro";
+import Toc from "../../components/ui/Toc.astro";
+import Table from "../../components/ui/Table.astro";
+import Row from "../../components/ui/Row.astro";
+import Cell from "../../components/ui/Cell.astro";
+import CodeBlock from "../../components/ui/CodeBlock.astro";
+import Callout from "../../components/ui/Callout.astro";
+import List from "../../components/ui/List.astro";
+import ListItem from "../../components/ui/ListItem.astro";
+
+const MCP_URL = "https://api.reverhost.com/mcp";
+
+const toc = [
+  { href: "#overview", label: "Overview" },
+  { href: "#connect", label: "Connect a client" },
+  { href: "#sign-in", label: "Signing in" },
+  { href: "#tools", label: "Tools" },
+  { href: "#deploying", label: "Deploying code" },
+  { href: "#ai-apps", label: "AI Builder apps" },
+  { href: "#safety", label: "Permissions and safety" },
+  { href: "#revoke", label: "Revoking access" },
+];
+
+const clients = [
+  {
+    name: "Claude Code",
+    icon: "terminal",
+    hint: "Run in your terminal, then run /mcp inside Claude Code and choose reverhost to sign in.",
+    code: `claude mcp add --transport http reverhost ${MCP_URL}`,
+  },
+  {
+    name: "Codex",
+    icon: "terminal",
+    hint: "Run in your terminal, then sign in with codex mcp login reverhost.",
+    code: `codex mcp add reverhost --url ${MCP_URL}`,
+  },
+  {
+    name: "Cursor",
+    icon: "code",
+    hint: "Add to ~/.cursor/mcp.json, then click Connect next to reverhost in Cursor settings.",
+    code: JSON.stringify({ mcpServers: { reverhost: { url: MCP_URL } } }, null, 2),
+  },
+  {
+    name: "VS Code",
+    icon: "code",
+    hint: "Add to .vscode/mcp.json, start the server and sign in when asked.",
+    code: JSON.stringify({ servers: { reverhost: { type: "http", url: MCP_URL } } }, null, 2),
+  },
+  {
+    name: "ChatGPT and Claude apps",
+    icon: "message-square",
+    hint: "Open Settings, Connectors, add a custom connector with this URL and sign in when asked.",
+    code: MCP_URL,
+  },
+];
+
+const toolGroups = [
+  ["Account", "get_account, update_account_name"],
+  ["Projects", "list_projects, get_project, create_project, rename_project, delete_project"],
+  ["Apps", "list_apps, get_app, create_app, rename_app, delete_app, transfer_app, start_app, stop_app"],
+  ["Builds and deploys", "list_dockerfile_templates, update_build_settings, redeploy_app, get_deployment, get_app_logs"],
+  ["Environment", "set_env_vars, unset_env_vars"],
+  ["Domains", "add_domain, verify_domain, remove_domain"],
+  ["Databases", "list_databases, create_database, get_database, run_sql, read_table_rows, update_table_cell, clear_table, reset_database_password, delete_database"],
+  ["Storage", "list_buckets, create_bucket, list_files, delete_file, rotate_bucket_keys, delete_bucket"],
+  ["Team members", "list_members, invite_member, revoke_invite, remove_member, leave_project, accept_invite"],
+  ["Billing", "get_billing, subscribe, change_plan, cancel_subscription, resume_subscription, billing_portal, get_ai_tokens, buy_ai_tokens"],
+  ["AI Builder apps", "list_ai_apps, get_ai_app, read_ai_file, search_ai_files, edit_ai_file, write_ai_file, delete_ai_file, install_ai_packages, connect_ai_service"],
+];
+
+const deployCode = `rever login
+rever deploy --project <project-slug> --app <app-slug> --json`;
+
+const title = "Reverhost MCP Server: Manage Hosting from Your AI Assistant";
+const description = "Connect Claude, Codex, Cursor, VS Code or ChatGPT to Reverhost over MCP. Manage projects, apps, env vars, domains, Postgres, storage and members from chat.";
+---
+
+<Base>
+  <Fragment slot="head">
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href="https://reverhost.com/docs/mcp" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Reverhost" />
+    <meta property="og:url" content="https://reverhost.com/docs/mcp" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://reverhost.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://reverhost.com/og.png" />
+    <script is:inline type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "TechArticle",
+            "headline": "Reverhost MCP server",
+            "description": "Connect Claude, Codex, Cursor, VS Code or ChatGPT to Reverhost over MCP. Manage projects, apps, env vars, domains, Postgres, storage and members from chat.",
+            "url": "https://reverhost.com/docs/mcp",
+            "image": "https://reverhost.com/og.png",
+            "datePublished": "2026-12-06",
+            "dateModified": "2026-12-06",
+            "author": { "@type": "Organization", "name": "Reverhost", "url": "https://reverhost.com/" },
+            "publisher": { "@type": "Organization", "name": "Reverhost", "url": "https://reverhost.com/", "logo": "https://reverhost.com/icon-512.png" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Reverhost", "item": "https://reverhost.com/" },
+              { "@type": "ListItem", "position": 2, "name": "Docs", "item": "https://reverhost.com/docs" },
+              { "@type": "ListItem", "position": 3, "name": "MCP server", "item": "https://reverhost.com/docs/mcp" }
+            ]
+          }
+        ]
+      }
+    </script>
+  </Fragment>
+
+  <Nav docs>
+    <NavLink href="/">Home</NavLink>
+    <NavLink href="/docs">Docs</NavLink>
+    <NavLink href="/docs/mcp" keep current>MCP</NavLink>
+    <NavLink href="/skill.md">skill.md</NavLink>
+  </Nav>
+
+  <Section size="full" space="none">
+    <Frame padding="md">
+      <Stack gap="md" align="center">
+        <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>The Reverhost <Accent>MCP server</Accent></Heading>
+        <Text size="lg" tone="muted" align="center" maxWidth="680px" balance reveal={1}>Connect your AI assistant to Reverhost and manage projects, apps, environment variables, domains, Postgres, storage, members and billing by asking for it in plain language.</Text>
+        <Box maxWidth="600px" reveal={2}>
+          <CodeBlock code={MCP_URL} />
+        </Box>
+        <Stack direction="row" gap="xs" wrap justify="center" reveal={2}>
+          <Badge tone="white" icon="plug">Streamable HTTP</Badge>
+          <Badge tone="white" icon="lock">OAuth sign in</Badge>
+          <Badge tone="white" icon="shield-check">Same permissions as the dashboard</Badge>
+        </Stack>
+      </Stack>
+    </Frame>
+  </Section>
+
+  <DocLayout>
+    <Toc slot="aside" items={toc} />
+
+    <Box as="section" id="overview" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Overview</Heading>
+        <Text tone="muted">The <Link href="https://modelcontextprotocol.io">Model Context Protocol</Link> lets AI assistants call tools on other services. The Reverhost MCP server is a remote server: there is nothing to install, you add one URL to your client and sign in once in the browser.</Text>
+        <Text tone="muted">Every tool calls the same API the <Link href="https://app.reverhost.com">dashboard</Link> uses, with your account. Project roles, plan limits and validation work exactly as they do in the dashboard and the <Link href="/docs">rever CLI</Link>.</Text>
+        <List gap="sm">
+          <ListItem icon="message-square" tone="green">Ask things like "create a database called main in my shop project and show me its connection string" or "why did the last deploy of api fail?".</ListItem>
+          <ListItem icon="terminal" tone="green">Pair it with the <InlineCode>rever</InlineCode> CLI for deploys: the MCP server manages your account, the CLI moves code and files.</ListItem>
+          <ListItem icon="sparkles" tone="green">Edit AI Builder apps directly from your own assistant, free on every plan.</ListItem>
+        </List>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="connect" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Connect a client</Heading>
+        <Text tone="muted">The server URL is <InlineCode>{MCP_URL}</InlineCode>. The <Link href="https://app.reverhost.com/mcp">MCP page</Link> in the dashboard shows the same setup for each client.</Text>
+        <Stack gap="sm">
+          {clients.map((client) => (
+            <Card variant="frosted" padding="md">
+              <Stack gap="sm">
+                <IconTile icon={client.icon} tone="dark" size="sm" />
+                <Heading level={3} size="sm">{client.name}</Heading>
+                <Text size="sm" tone="muted">{client.hint}</Text>
+                <CodeBlock code={client.code} />
+              </Stack>
+            </Card>
+          ))}
+        </Stack>
+        <Text tone="muted">Any other client that supports remote MCP servers over Streamable HTTP with OAuth works too: give it the URL and follow its sign in flow.</Text>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="sign-in" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Signing in</Heading>
+        <Text tone="muted">The server uses OAuth 2.1 with PKCE. When your client connects for the first time it opens a Reverhost page in your browser. Log in if needed, check the name of the app asking for access and click <Text as="strong" weight="semibold" tone="default">Allow access</Text>. You never paste a password or token into the AI tool.</Text>
+        <List gap="sm">
+          <ListItem icon="clock" tone="green">Access tokens last one hour and your client refreshes them on its own. A connection that is not used for 60 days has to sign in again.</ListItem>
+          <ListItem icon="users" tone="green">The connection acts as you: it sees the projects you own and the ones you are a member of, with the same role.</ListItem>
+          <ListItem icon="lock" tone="green">Admin tools are never available over MCP, even for admin accounts.</ListItem>
+        </List>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="tools" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Tools</Heading>
+        <Text tone="muted">Everything lives in projects, so assistants start with <InlineCode>list_projects</InlineCode> and pass the project id or slug to the other tools.</Text>
+        <Table columns={["Area", "Tools"]}>
+          {toolGroups.map(([area, tools]) => (
+            <Row><Cell head>{area}</Cell><Cell>{tools}</Cell></Row>
+          ))}
+        </Table>
+        <Text tone="muted"><InlineCode>subscribe</InlineCode>, <InlineCode>buy_ai_tokens</InlineCode> and <InlineCode>billing_portal</InlineCode> return a link for you to open and pay or manage billing yourself. <InlineCode>change_plan</InlineCode> switches an active subscription right away with a prorated charge, so only approve it when you mean it.</Text>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="deploying" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Deploying code</Heading>
+        <Text tone="muted">No MCP tool takes source code or file contents. Uploading a project and moving files to storage always go through your terminal, so large uploads stay fast and nothing passes through the chat.</Text>
+        <List gap="sm">
+          <ListItem icon="rocket" tone="green">Agents with a shell (Claude Code, Codex, Cursor) run <InlineCode>rever deploy</InlineCode> in the project folder. You sign the CLI in yourself with <InlineCode>rever login</InlineCode>.</ListItem>
+          <ListItem icon="upload" tone="green">To upload files to a bucket, use any S3 client with the keys from <InlineCode>create_bucket</InlineCode> or <InlineCode>list_files</InlineCode>.</ListItem>
+          <ListItem icon="refresh-cw" tone="green">After changing env vars or the Dockerfile with MCP, <InlineCode>redeploy_app</InlineCode> rebuilds the last upload and <InlineCode>get_deployment</InlineCode> shows the build log.</ListItem>
+        </List>
+        <CodeBlock code={deployCode} install />
+      </Stack>
+    </Box>
+
+    <Box as="section" id="ai-apps" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">AI Builder apps</Heading>
+        <Text tone="muted">Files of <Link href="/products/ai-builder">AI Builder</Link> apps live on Reverhost, so they are the one exception to the CLI rule: your assistant reads and edits them directly and every change is live in the running app within a second.</Text>
+        <List gap="sm">
+          <ListItem icon="file-text" tone="green"><InlineCode>get_ai_app</InlineCode> returns the file list and the coding rules for these apps, so your assistant writes code that fits the runtime.</ListItem>
+          <ListItem icon="database" tone="green"><InlineCode>connect_ai_service</InlineCode> links a project database or bucket to the app, which restarts with the connection variables set. Credentials are never shown to the assistant.</ListItem>
+          <ListItem icon="monitor" tone="green">If the builder is open in the dashboard, each MCP edit shows up in its chat as a step and the preview reloads after every change.</ListItem>
+        </List>
+        <Callout tone="info" icon="sparkles">
+          <Text size="sm">Editing AI apps over MCP is free on every plan and uses no AI tokens. Edits are refused while a builder request is running in the dashboard, and there is no undo, so keep a copy with Export in the builder before big changes.</Text>
+        </Callout>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="safety" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Permissions and safety</Heading>
+        <Text tone="muted">Each tool is marked as read only, write or destructive, and most clients ask you before running a write or destructive tool. The server also tells assistants to call destructive tools only when you clearly asked for it.</Text>
+        <Table columns={["Kind", "Examples"]}>
+          <Row><Cell head>Read only</Cell><Cell>list_projects, get_app, get_app_logs, read_table_rows, get_billing</Cell></Row>
+          <Row><Cell head>Write</Cell><Cell>create_app, set_env_vars, redeploy_app, add_domain, run_sql, invite_member</Cell></Row>
+          <Row><Cell head>Destructive</Cell><Cell>delete_project, delete_app, delete_database, clear_table, delete_bucket, rotate_bucket_keys, remove_member</Cell></Row>
+        </Table>
+        <Callout tone="warning">
+          <Text size="sm"><InlineCode>run_sql</InlineCode> runs any statement you or your assistant send, including ones that change or drop data. Review SQL before you approve it.</Text>
+        </Callout>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="revoke" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Revoking access</Heading>
+        <Text tone="muted">The <Link href="https://app.reverhost.com/mcp">MCP page</Link> in the dashboard lists every connected app with when it connected and when it was last used. Click the trash icon to revoke one: its tokens stop working right away and the client has to sign in again. Removing the server from your client does not revoke it, so revoke it in the dashboard too.</Text>
+      </Stack>
+    </Box>
+  </DocLayout>
+
+  <Footer />
+</Base>

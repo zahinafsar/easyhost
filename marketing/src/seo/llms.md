@@ -23,6 +23,7 @@ Key facts:
 
 - [Agent skill](https://reverhost.com/skill.md): Complete instructions for an agent using the rever CLI
 - [CLI reference](https://reverhost.com/docs): Every command for accounts, deploys, env vars, Dockerfiles and build settings, logs, domains, storage, Postgres and team members
+- [MCP server](https://reverhost.com/docs/mcp): Connect Claude, Codex, Cursor, VS Code or ChatGPT to `https://api.reverhost.com/mcp` (OAuth sign in) to manage projects, apps, env vars, domains, Postgres, storage, members and billing, and edit AI Builder apps. Deploys and file uploads stay on the rever CLI
 - [Deploy with an AI agent](https://reverhost.com/guides/deploy-nextjs-with-ai-agents): Step by step guide for Claude Code, Cursor and Codex
 
 ## Product

@@ -88,6 +88,7 @@ export const FOOTER_COLUMNS = [
     links: [
       ["/docs", "Documentation"],
       ["/docs/cli", "CLI reference"],
+      ["/docs/mcp", "MCP server"],
       ["/errors", "Deployment errors"],
       ["/skill.md", "skill.md"],
       ["/llms.txt", "llms.txt"],
@@ -163,7 +164,7 @@ const SITEMAP_RULES = {
 };
 
 
-export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/studio", "/guides/deploy-nextjs-with-ai-agents", "/contact"];
+export const STATIC_PAGES = ["/", "/docs", "/free-nextjs-hosting", "/free-postgres-hosting", "/vercel-alternative", "/studio", "/docs/mcp", "/guides/deploy-nextjs-with-ai-agents", "/contact"];
 
 const GENERATED_FILES = ["/sitemap.xml", "/llms.txt", "/llms-index.json", "/skill.md"];
 const NAV_LINKS = ["/", "/frameworks", "/guides", "/docs"];
