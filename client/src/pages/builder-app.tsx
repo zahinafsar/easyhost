@@ -75,7 +75,7 @@ import {
 } from "@/components/ui";
 import { Embed } from "@/components/ui/embed";
 import { StatusBadge } from "@/components/status-badge";
-import { api, unwrap, upload } from "@/lib/api";
+import { api, readStream, unwrap, upload } from "@/lib/api";
 import { aiAppsQuery, appsQuery, tokensQuery } from "@/lib/queries";
 import { selectedProjectId } from "@/lib/project";
 import { cn } from "@/lib/utils";
@@ -179,13 +179,7 @@ const ElementChip = ({ element, onRemove }: { element: SelectedElement; onRemove
 
 type Respond = (body: { stepId: string; answers?: Record<string, string>; approve?: true; theme?: string }) => void;
 type CardProps = { respond?: Respond; pending: boolean };
-type ExternalRun = { client: string; steps: Step[] };
-type LiveEvent =
-  | { type: "snapshot"; steps: Step[]; generating: boolean; external: ExternalRun | null }
-  | { type: "step"; step: Step }
-  | { type: "done"; status: string; error: string | null }
-  | { type: "external-step"; client: string; step: Step }
-  | { type: "external-done" };
+type StreamEvent = { type: "started" } | { type: "ping" } | { type: "step"; step: Step } | { type: "done"; status: string; error: string | null };
 
 const RELOAD_DELAYS: Record<string, number> = {
   write_file: 900,
@@ -727,9 +721,18 @@ const CodeEditor = ({
 export const BuilderAppPage = () => {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
-  const { data, isLoading, error } = useQuery(aiAppsQuery().detail(id));
+  const [streaming, setStreaming] = useState(false);
+  const { data, isLoading, error } = useQuery({
+    ...aiAppsQuery().detail(id),
+    refetchInterval: (query) => {
+      if (streaming || query.state.data?.app.aiStatus !== "GENERATING") {
+        return false;
+      }
+      return 3000;
+    },
+  });
   const [prompt, setPrompt] = useState("");
-  const [previewKey, setPreviewKey] = useState(0);
+  const [previewKey, setPreviewKey] = useState(() => Date.now());
   const [selecting, setSelecting] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [device, setDevice] = useState<Device>("desktop");
@@ -740,7 +743,6 @@ export const BuilderAppPage = () => {
   const imageInput = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const [liveSteps, setLiveSteps] = useState<Step[]>([]);
-  const [external, setExternal] = useState<ExternalRun | null>(null);
   const [reloadPending, setReloadPending] = useState(false);
   const [frameLoading, setFrameLoading] = useState(true);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -751,12 +753,17 @@ export const BuilderAppPage = () => {
   const composer = useRef<HTMLTextAreaElement>(null);
   const tokens = useQuery(tokensQuery().summary());
 
-  const generating = data?.app.aiStatus === "GENERATING";
+  const remoteGenerating = !streaming && data?.app.aiStatus === "GENERATING";
+  const generating = streaming || remoteGenerating;
   const messageCount = data?.messages.length ?? 0;
   const previewUrl = data?.previewUrl ?? null;
   let previewOrigin: string | null = null;
+  let frameSrc: string | undefined = undefined;
   if (previewUrl) {
     previewOrigin = new URL(previewUrl).origin;
+    const frameUrl = new URL(previewUrl);
+    frameUrl.searchParams.set("_preview", String(previewKey));
+    frameSrc = frameUrl.toString();
   }
 
   useEffect(() => {
@@ -836,50 +843,31 @@ export const BuilderAppPage = () => {
     };
   }, []);
 
+  const reloadAfter = (step: Step) => {
+    if (step.type !== "tool" || step.status !== "done" || !RELOAD_DELAYS[step.tool]) {
+      return;
+    }
+    if (RESTART_TOOLS.has(step.tool)) {
+      queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
+    }
+    if (reloadTimer.current) {
+      clearTimeout(reloadTimer.current);
+    }
+    setReloadPending(true);
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      setReloadPending(false);
+      setPreviewKey(Date.now());
+    }, RELOAD_DELAYS[step.tool]);
+  };
+
   useEffect(() => {
-    const reloadAfter = (step: Step) => {
-      if (step.type !== "tool" || step.status !== "done" || !RELOAD_DELAYS[step.tool]) {
-        return;
-      }
-      if (RESTART_TOOLS.has(step.tool)) {
-        queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
-      }
-      if (reloadTimer.current) {
-        clearTimeout(reloadTimer.current);
-      }
-      setReloadPending(true);
-      reloadTimer.current = setTimeout(() => {
-        reloadTimer.current = null;
-        setReloadPending(false);
-        setPreviewKey((key) => key + 1);
-      }, RELOAD_DELAYS[step.tool]);
-    };
-    const source = new EventSource(`/api/ai-apps/${id}/events?projectId=${encodeURIComponent(selectedProjectId() ?? "")}`, {
+    const source = new EventSource(`/api/ai-apps/${id}/changes?projectId=${encodeURIComponent(selectedProjectId() ?? "")}`, {
       withCredentials: true,
     });
     source.onmessage = (message) => {
-      const event = JSON.parse(message.data) as LiveEvent;
-      setLastEventAt(Date.now());
-      if (event.type === "snapshot") {
-        setLiveSteps(event.steps);
-        setExternal(event.external);
-        queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
-        return;
-      }
-      if (event.type === "step") {
-        setLiveSteps((steps) => upsert(steps, event.step));
-        reloadAfter(event.step);
-        return;
-      }
-      if (event.type === "external-step") {
-        setExternal((current) => ({ client: event.client, steps: upsert(current?.steps ?? [], event.step) }));
-        reloadAfter(event.step);
-        return;
-      }
-      if (event.type === "external-done") {
-        setExternal(null);
-      }
       queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
+      reloadAfter(JSON.parse(message.data) as Step);
     };
     return () => {
       source.close();
@@ -897,34 +885,53 @@ export const BuilderAppPage = () => {
   }, [generating]);
 
   useEffect(() => {
-    if (wasGenerating.current && !generating) {
-      setPreviewKey((key) => key + 1);
-      setLiveSteps([]);
+    if (wasGenerating.current && !remoteGenerating) {
+      setPreviewKey(Date.now());
       queryClient.invalidateQueries({ queryKey: tokensQuery().all });
     }
-    wasGenerating.current = generating;
-  }, [generating, queryClient]);
+    wasGenerating.current = remoteGenerating;
+  }, [remoteGenerating, queryClient]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messageCount, generating, liveSteps, external]);
+  }, [messageCount, generating, liveSteps]);
 
-  const send = useApiMutation({
-    mutationFn: () => unwrap(api["ai-apps"][":id"].prompt.$post({ param: { id }, json: { prompt: prompt.trim(), elements, attachments } })),
-    invalidate: [aiAppsQuery().all],
-    onSuccess: () => {
+  const runAi = async (request: Parameters<typeof readStream>[0], onStarted: () => void = () => undefined) => {
+    setStreaming(true);
+    setLiveSteps([]);
+    setLastEventAt(Date.now());
+    try {
+      await readStream<StreamEvent>(request, (event) => {
+        if (event.type === "ping") {
+          return;
+        }
+        setLastEventAt(Date.now());
+        if (event.type === "started") {
+          onStarted();
+          queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
+          return;
+        }
+        if (event.type === "step") {
+          setLiveSteps((steps) => upsert(steps, event.step));
+          reloadAfter(event.step);
+        }
+      });
+    } catch (streamError) {
+      toast.error((streamError as Error).message);
+    }
+    await queryClient.invalidateQueries({ queryKey: aiAppsQuery().all });
+    queryClient.invalidateQueries({ queryKey: tokensQuery().all });
+    setLiveSteps([]);
+    setStreaming(false);
+  };
+
+  const sendPrompt = () => {
+    runAi(api["ai-apps"][":id"].prompt.$post({ param: { id }, json: { prompt: prompt.trim(), elements, attachments } }), () => {
       setPrompt("");
       setElements([]);
       setAttachments([]);
-      setLiveSteps([]);
-    },
-  });
-
-  const respondMutation = useApiMutation({
-    mutationFn: (body: Parameters<Respond>[0]) => unwrap(api["ai-apps"][":id"].respond.$post({ param: { id }, json: body })),
-    invalidate: [aiAppsQuery().all],
-    onSuccess: () => setLiveSteps([]),
-  });
+    });
+  };
 
   const start = useApiMutation({
     mutationFn: () => unwrap(api.apps[":id"].start.$post({ param: { id } })),
@@ -952,7 +959,7 @@ export const BuilderAppPage = () => {
   const exportUrl = `/api/ai-apps/${id}/export?projectId=${encodeURIComponent(selectedProjectId() ?? "")}`;
   const lastAssistantId = [...messages].reverse().find((message) => message.role === "assistant")?.id;
   const respond: Respond = (body) => {
-    respondMutation.mutate(body);
+    runAi(api["ai-apps"][":id"].respond.$post({ param: { id }, json: body }));
   };
   const focusComposer = () => {
     composer.current?.focus();
@@ -963,7 +970,7 @@ export const BuilderAppPage = () => {
     activity = lastLive.title;
   }
   const idleSeconds = Math.max(0, Math.floor((now - lastEventAt) / 1000));
-  let previewActivity = runningActivity([...liveSteps, ...(external?.steps ?? [])]);
+  let previewActivity = runningActivity(liveSteps);
   if (!previewActivity && start.isPending) {
     previewActivity = "Starting app";
   }
@@ -972,11 +979,6 @@ export const BuilderAppPage = () => {
   }
   if (!previewActivity && frameLoading) {
     previewActivity = "Loading preview";
-  }
-  let externalActivity: string | null = null;
-  const externalRunning = external?.steps.find((step) => step.type === "tool" && step.status === "running");
-  if (externalRunning && externalRunning.type === "tool") {
-    externalActivity = externalRunning.title;
   }
   let currentSteps = liveSteps;
   if (!currentSteps.length && app.aiStatus === "FAILED") {
@@ -1025,10 +1027,10 @@ export const BuilderAppPage = () => {
   };
 
   const submit = () => {
-    if (!prompt.trim() || generating || send.isPending || uploading > 0) {
+    if (!prompt.trim() || generating || uploading > 0) {
       return;
     }
-    send.mutate(undefined);
+    sendPrompt();
   };
 
   const toggleSelecting = () => {
@@ -1100,7 +1102,7 @@ export const BuilderAppPage = () => {
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setPreviewKey((key) => key + 1)}>
+              <DropdownMenuItem onSelect={() => setPreviewKey(Date.now())}>
                 <RefreshCw />
                 Reload
               </DropdownMenuItem>
@@ -1161,9 +1163,7 @@ export const BuilderAppPage = () => {
                 );
               }
               if (message.role === "external") {
-                return (
-                  <StepsView key={message.id} steps={(message.steps as Step[]).filter((step) => step.type === "tool")} themes={themes} mcp />
-                );
+                return <StepsView key={message.id} steps={message.steps as Step[]} themes={themes} mcp />;
               }
               if (message.steps.length) {
                 let handler: Respond | undefined = undefined;
@@ -1176,26 +1176,13 @@ export const BuilderAppPage = () => {
                     steps={message.steps as Step[]}
                     themes={themes}
                     respond={handler}
-                    pending={respondMutation.isPending}
+                    pending={streaming}
                     onChangePlan={focusComposer}
                   />
                 );
               }
               return <Markdown key={message.id}>{message.content}</Markdown>;
             })}
-            {external && (
-              <Stack gap={2}>
-                <StepsView steps={external.steps} themes={themes} mcp />
-                {externalActivity && (
-                  <HStack gap={2}>
-                    <Spinner size="sm" tone="accent" />
-                    <Text as="span" size="xs" tone="muted" truncate>
-                      {externalActivity}
-                    </Text>
-                  </HStack>
-                )}
-              </Stack>
-            )}
             {(generating || app.aiStatus === "FAILED") && <StepsView steps={currentSteps} themes={themes} />}
             {generating && (
               <HStack gap={2}>
@@ -1288,7 +1275,7 @@ export const BuilderAppPage = () => {
                   disabled={generating || attachments.length >= MAX_ATTACHMENTS}
                   onClick={() => imageInput.current?.click()}
                 />
-                <Button type="submit" size="sm" disabled={!prompt.trim() || generating || send.isPending || uploading > 0}>
+                <Button type="submit" size="sm" disabled={!prompt.trim() || generating || uploading > 0}>
                   Send
                   <SendHorizontal />
                 </Button>
@@ -1321,7 +1308,7 @@ export const BuilderAppPage = () => {
               appId={app.id}
               files={files}
               readOnly={generating}
-              onSaved={() => setPreviewKey((key) => key + 1)}
+              onSaved={() => setPreviewKey(Date.now())}
             />
           )}
           <Stack gap={0} className={cn("h-full", showCode && "hidden")}>
@@ -1346,7 +1333,7 @@ export const BuilderAppPage = () => {
                 </HStack>
               </HStack>
               <HStack gap={1} className="shrink-0">
-                <IconButton icon={RefreshCw} label="Reload" onClick={() => setPreviewKey((key) => key + 1)} />
+                <IconButton icon={RefreshCw} label="Reload" onClick={() => setPreviewKey(Date.now())} />
                 <Tooltip content="Open">
                   <Button variant="ghost" size="icon-sm" asChild>
                     <Link href={previewUrl ?? app.url} external variant="plain" inline={false} aria-label="Open">
@@ -1373,7 +1360,7 @@ export const BuilderAppPage = () => {
                     device !== "desktop" && "rounded-2xl border border-border",
                   )}
                 >
-                  <Embed ref={preview} key={previewKey} src={previewUrl} title={`${app.name} preview`} className="bg-white" onLoad={() => setFrameLoading(false)} />
+                  <Embed ref={preview} key={previewKey} src={frameSrc} title={`${app.name} preview`} className="bg-white" onLoad={() => setFrameLoading(false)} />
                 </Box>
               )}
               {!previewUrl && (

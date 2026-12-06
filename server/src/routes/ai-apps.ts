@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { zipSync } from "fflate";
-import { streamSSE } from "hono/streaming";
-import { liveSession, subscribeLive, type AiLiveEvent, type AiStep } from "../lib/ai-live.js";
-import { externalRun, flushExternal, trackExternal } from "../lib/ai-external.js";
+import type { Context } from "hono";
+import { stream, streamSSE } from "hono/streaming";
+import { recordMcpStep, subscribeChanges } from "../lib/ai-changes.js";
+import type { AiStep } from "../lib/ai-steps.js";
 import { prisma } from "../lib/prisma.js";
 import { LIMITS } from "../lib/limits.js";
 import { SUSPENDED_ERROR, appLimitMessage, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
@@ -14,9 +15,9 @@ import { env } from "../lib/env.js";
 import { AiFileError, aiPreviewUrl, connectBucket, connectDatabase, deleteAiFile, generateAuthSecret, installAiPackages, isAiAssetPath, listAiFiles, readAiAsset, readAiFile, readAllAiFileBytes, saveAiAsset, startAiApp, writeAiFile } from "../lib/ai-apps.js";
 import { createWorkspace, replaceInContent } from "../lib/ai-workspace.js";
 import { starterFiles } from "../lib/ai-template.js";
-import { startGeneration } from "../lib/ai-agent.js";
+import { generate } from "../lib/ai-agent.js";
 import { wakeApp } from "../lib/sleep.js";
-import { MIN_TOKENS_TO_BUILD, OUT_OF_TOKENS, billingForRun } from "../lib/tokens.js";
+import { MIN_TOKENS_TO_BUILD, OUT_OF_TOKENS, billingForRun, type RunBilling } from "../lib/tokens.js";
 import { requireUser } from "../middleware/require-user.js";
 import { requireProject } from "../middleware/require-project.js";
 import type { UserEnv } from "../lib/types.js";
@@ -29,7 +30,6 @@ const aiAppSummary = {
   parentProjectId: true,
   status: true,
   aiStatus: true,
-  aiProgress: true,
   aiError: true,
   aiSteps: true,
   aiDatabaseId: true,
@@ -45,6 +45,27 @@ const findAiApp = (projectId: string, idOrSlug: string) => prisma.app.findFirst(
 const GENERATING_ERROR = "Wait for the AI to finish before editing files";
 
 const isMissingFile = (error: unknown) => (error as { code?: string }).code === "NoSuchKey";
+
+const KEEP_ALIVE_MS = 15_000;
+
+const streamRun = (c: Context<UserEnv>, appId: string, billing: RunBilling) => {
+  c.header("Content-Type", "application/x-ndjson");
+  c.header("Cache-Control", "no-store");
+  c.header("X-Accel-Buffering", "no");
+  return stream(c, async (output) => {
+    await output.write(`${JSON.stringify({ type: "started" })}\n`);
+    const keepAlive = setInterval(() => {
+      output.write(`${JSON.stringify({ type: "ping" })}\n`).catch(() => undefined);
+    }, KEEP_ALIVE_MS);
+    try {
+      await generate(appId, billing, (event) => {
+        output.write(`${JSON.stringify(event)}\n`).catch(() => undefined);
+      });
+    } finally {
+      clearInterval(keepAlive);
+    }
+  });
+};
 
 export const aiAppRoutes = new Hono<UserEnv>()
   .use(requireUser)
@@ -144,21 +165,19 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: "Uploaded images cannot be opened as text" }, 400);
     }
     const filePath = c.req.valid("query").path;
-    const step = trackExternal(app.id, c.get("user"), "read_file", `Reading ${filePath}`);
     try {
       const content = await readAiFile(app.id, filePath);
-      step.done(`Read ${filePath}`);
+      if (app.aiStatus !== "GENERATING") {
+        await recordMcpStep(app.id, c.get("user"), "read_file", `Read ${filePath}`);
+      }
       return c.json({ path: filePath, content });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
       if (isMissingFile(error)) {
-        step.fail("File not found");
         return c.json({ error: "File not found" }, 404);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -171,17 +190,14 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: GENERATING_ERROR }, 409);
     }
     const { path, content } = c.req.valid("json");
-    const step = trackExternal(app.id, c.get("user"), "write_file", `Writing ${path}`, content);
     try {
       const saved = await writeAiFile(app, path, content);
-      step.done(`Wrote ${saved}`);
+      await recordMcpStep(app.id, c.get("user"), "write_file", `Wrote ${saved}`, content);
       return c.json({ path: saved });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -194,22 +210,18 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: GENERATING_ERROR }, 409);
     }
     const { path, old_string, new_string, replace_all } = c.req.valid("json");
-    const step = trackExternal(app.id, c.get("user"), "edit_file", `Editing ${path}`, new_string);
     try {
       const content = replaceInContent(await readAiFile(app.id, path), old_string, new_string, replace_all);
       const saved = await writeAiFile(app, path, content);
-      step.done(`Edited ${saved}`);
+      await recordMcpStep(app.id, c.get("user"), "edit_file", `Edited ${saved}`, new_string);
       return c.json({ path: saved });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
       if (isMissingFile(error)) {
-        step.fail("File not found");
         return c.json({ error: "File not found" }, 404);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -222,17 +234,14 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: GENERATING_ERROR }, 409);
     }
     const filePath = c.req.valid("query").path;
-    const step = trackExternal(app.id, c.get("user"), "delete_file", `Deleting ${filePath}`);
     try {
       const removed = await deleteAiFile(app, filePath);
-      step.done(`Deleted ${removed}`);
+      await recordMcpStep(app.id, c.get("user"), "delete_file", `Deleted ${removed}`);
       return c.json({ path: removed });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -242,17 +251,16 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: "AI app not found" }, 404);
     }
     const { pattern, include } = c.req.valid("query");
-    const step = trackExternal(app.id, c.get("user"), "grep", `Searching for ${pattern}`);
     try {
       const matches = await createWorkspace(app).grep(pattern, include);
-      step.done(`Searched for ${pattern}`);
+      if (app.aiStatus !== "GENERATING") {
+        await recordMcpStep(app.id, c.get("user"), "grep", `Searched for ${pattern}`);
+      }
       return c.json({ matches });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -268,21 +276,17 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: SUSPENDED_ERROR }, 402);
     }
     const packages = c.req.valid("json").packages;
-    const step = trackExternal(app.id, c.get("user"), "install_packages", `Installing ${packages.join(", ")}`);
     try {
       const result = await installAiPackages(app, packages);
       if (!result.ok) {
-        step.fail(result.output);
         return c.json({ error: `npm install failed:\n${result.output}` }, 400);
       }
-      step.done(`Installed ${packages.join(", ")}`, result.output);
+      await recordMcpStep(app.id, c.get("user"), "install_packages", `Installed ${packages.join(", ")}`);
       return c.json({ output: result.output });
     } catch (error) {
       if (error instanceof AiFileError) {
-        step.fail(error.message);
         return c.json({ error: error.message }, 400);
       }
-      step.fail("Something went wrong");
       throw error;
     }
   })
@@ -299,28 +303,18 @@ export const aiAppRoutes = new Hono<UserEnv>()
     }
     const { service, name } = c.req.valid("json");
     if (service === "database") {
-      const step = trackExternal(app.id, c.get("user"), "connect_database", `Connecting the database ${name}`);
-      const database = await connectDatabase(app, name).catch((error) => {
-        step.fail("Something went wrong");
-        throw error;
-      });
+      const database = await connectDatabase(app, name);
       if (!database) {
-        step.fail(`The project has no database named ${name}`);
         return c.json({ error: `The project has no database named ${name}` }, 404);
       }
-      step.done(`Connected the database ${name}`);
+      await recordMcpStep(app.id, c.get("user"), "connect_database", `Connected the database ${name}`);
       return c.json({ message: `Database ${name} connected. The app restarted with DATABASE_URL set.` });
     }
-    const step = trackExternal(app.id, c.get("user"), "connect_storage", `Connecting the storage ${name}`);
-    const bucket = await connectBucket(app, name).catch((error) => {
-      step.fail("Something went wrong");
-      throw error;
-    });
+    const bucket = await connectBucket(app, name);
     if (!bucket) {
-      step.fail(`The project has no bucket named ${name}`);
       return c.json({ error: `The project has no bucket named ${name}` }, 404);
     }
-    step.done(`Connected the storage ${name}`);
+    await recordMcpStep(app.id, c.get("user"), "connect_storage", `Connected the storage ${name}`);
     return c.json({ message: `Bucket ${name} connected. The app restarted with the S3_* variables set.` });
   })
   .post("/:id/assets", async (c) => {
@@ -392,7 +386,6 @@ export const aiAppRoutes = new Hono<UserEnv>()
       return c.json({ error: SUSPENDED_ERROR }, 402);
     }
 
-    await flushExternal(app.id);
     const projectId = c.get("projectId");
     const used = await prisma.aiMessage.count({
       where: {
@@ -412,17 +405,15 @@ export const aiAppRoutes = new Hono<UserEnv>()
 
     const { count } = await prisma.app.updateMany({
       where: { id: app.id, aiStatus: { not: "GENERATING" } },
-      data: { aiStatus: "GENERATING", aiProgress: "Starting", aiError: null, aiSteps: [] },
+      data: { aiStatus: "GENERATING", aiError: null, aiSteps: [] },
     });
     if (!count) {
       return c.json({ error: "The AI is still working on the previous request" }, 409);
     }
-    const message = await prisma.aiMessage.create({
+    await prisma.aiMessage.create({
       data: { appId: app.id, role: "user", content: c.req.valid("json").prompt, elements: c.req.valid("json").elements, attachments: c.req.valid("json").attachments },
-      select: { id: true, role: true, content: true, steps: true, elements: true, attachments: true, createdAt: true },
     });
-    startGeneration(app.id, billing);
-    return c.json({ message }, 202);
+    return streamRun(c, app.id, billing);
   })
   .post("/:id/respond", validate("json", aiRespondSchema), async (c) => {
     const app = await findAiApp(c.get("projectId"), c.req.param("id"));
@@ -480,7 +471,7 @@ export const aiAppRoutes = new Hono<UserEnv>()
 
     const { count } = await prisma.app.updateMany({
       where: { id: app.id, aiStatus: { not: "GENERATING" } },
-      data: { aiStatus: "GENERATING", aiProgress: "Starting", aiError: null, aiSteps: [] },
+      data: { aiStatus: "GENERATING", aiError: null, aiSteps: [] },
     });
     if (!count) {
       return c.json({ error: "The AI is still working on the previous request" }, 409);
@@ -504,49 +495,23 @@ export const aiAppRoutes = new Hono<UserEnv>()
       },
     });
     await prisma.aiMessage.create({ data: { appId: app.id, role: "user", content: reply } });
-    startGeneration(app.id, billing);
-    return c.json({ ok: true });
+    return streamRun(c, app.id, billing);
   })
-  .get("/:id/events", async (c) => {
+  .get("/:id/changes", async (c) => {
     const app = await findAiApp(c.get("projectId"), c.req.param("id"));
     if (!app) {
       return c.json({ error: "AI app not found" }, 404);
     }
     c.header("X-Accel-Buffering", "no");
-    return streamSSE(c, async (stream) => {
-      let finished = false;
-      const queue: AiLiveEvent[] = [];
-      let wake: (() => void) | null = null;
-      const unsubscribe = subscribeLive(app.id, (event) => {
-        queue.push(event);
-        wake?.();
+    return streamSSE(c, async (output) => {
+      const unsubscribe = subscribeChanges(app.id, (step) => {
+        output.writeSSE({ data: JSON.stringify(step) }).catch(() => undefined);
       });
-      stream.onAbort(() => {
-        finished = true;
-        wake?.();
-      });
-      try {
-        const session = liveSession(app.id);
-        await stream.writeSSE({
-          data: JSON.stringify({ type: "snapshot", steps: session?.steps ?? [], generating: !!session, external: externalRun(app.id) }),
-        });
-        while (!finished) {
-          if (!queue.length) {
-            await new Promise<void>((resolve) => {
-              wake = resolve;
-              setTimeout(resolve, 15_000);
-            });
-            wake = null;
-            if (!queue.length && !finished) {
-              await stream.writeSSE({ event: "ping", data: "" });
-            }
-            continue;
-          }
-          const event = queue.shift() as AiLiveEvent;
-          await stream.writeSSE({ data: JSON.stringify(event) });
-        }
-      } finally {
-        unsubscribe();
+      output.onAbort(unsubscribe);
+      while (!output.aborted) {
+        await output.sleep(25_000);
+        await output.writeSSE({ event: "ping", data: "" });
       }
+      unsubscribe();
     });
   });

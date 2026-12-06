@@ -43,3 +43,30 @@ export const upload = async (url: string, form: FormData) => {
   }
   return data;
 };
+
+type StreamResponse = { ok: boolean; body: ReadableStream<Uint8Array> | null; json: () => Promise<unknown> };
+
+export const readStream = async <Event>(request: Promise<StreamResponse>, onEvent: (event: Event) => void) => {
+  const res = await request;
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error((data as { error?: string }).error ?? "Something went wrong");
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.trim()) {
+        onEvent(JSON.parse(line) as Event);
+      }
+    }
+  }
+};

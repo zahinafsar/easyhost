@@ -220,7 +220,6 @@ model App {
   invites         ProjectInvite[]
   kind            AppKind           @default(NODE)
   aiStatus        AiStatus          @default(IDLE)
-  aiProgress      String?
   aiError         String?
   aiAuthSecret    String?
   aiSteps         Json              @default("[]")

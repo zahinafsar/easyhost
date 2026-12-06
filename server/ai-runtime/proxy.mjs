@@ -303,8 +303,11 @@ const server = http.createServer(async (req, res) => {
   const headers = { ...req.headers };
   delete headers["accept-encoding"];
   const proxyReq = http.request({ host: APP_HOST, port: APP_PORT, method: req.method, path: req.url, headers }, (upstream) => {
+    if (!upstream.headers["cache-control"]) {
+      upstream.headers["cache-control"] = "no-cache";
+    }
     if (!isInjectable(req, upstream)) {
-      res.writeHead(upstream.statusCode ?? 502, upstream.rawHeaders);
+      res.writeHead(upstream.statusCode ?? 502, upstream.headers);
       upstream.pipe(res);
       return;
     }

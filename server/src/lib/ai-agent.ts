@@ -12,7 +12,7 @@ import { createWorkspace, type Workspace } from "./ai-workspace.js";
 import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
 import { bucketSize, listAllObjects, minio, publicBaseUrl, publicObjectUrl } from "./minio.js";
 import { LIMITS } from "./limits.js";
-import { endLiveSession, liveSession, startLiveSession, upsertStep, type AiInteractiveStep, type AiTextStep, type AiToolStep } from "./ai-live.js";
+import { upsertStep, type AiInteractiveStep, type AiRun, type AiStreamEvent, type AiTextStep, type AiToolStep } from "./ai-steps.js";
 import { findTheme, themeSummary } from "./ai-themes.js";
 import { enforceProject, projectEntitlement } from "./billing.js";
 import { OUT_OF_TOKENS, addUsage, emptyUsage, markFreeBuildUsed, recordUsage, tokensForUsage, type RunBilling } from "./tokens.js";
@@ -152,7 +152,6 @@ const truncate = (value: string) => {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const MAX_DETAIL = 20_000;
-const PERSIST_INTERVAL_MS = 1000;
 const EMIT_INTERVAL_MS = 150;
 
 const clip = (value: string) => {
@@ -810,7 +809,7 @@ const themeLine = (themeId: string | null) => {
   return themeSummary(theme);
 };
 
-const runGeneration = async (appId: string, billing: RunBilling) => {
+const runGeneration = async (appId: string, billing: RunBilling, run: AiRun) => {
   const app = await prisma.app.findUniqueOrThrow({ where: { id: appId } });
   await wakeApp(app);
   const history = await prisma.aiMessage.findMany({
@@ -838,7 +837,6 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     return { role: "user", content: request };
   });
 
-  const session = startLiveSession(appId);
   const totals = emptyUsage();
   let charged = 0;
   let usageId: string | null = null;
@@ -857,20 +855,8 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
       .catch((error) => console.error("Failed to record AI token usage", error));
   };
   const toolInputs = new Map<string, { tool: string; raw: string; lastEmit: number }>();
-  let lastPersist = 0;
-  let progress = "Thinking";
-
-  const persist = (force: boolean) => {
-    const now = Date.now();
-    if (!force && now - lastPersist < PERSIST_INTERVAL_MS) {
-      return;
-    }
-    lastPersist = now;
-    prisma.app.update({ where: { id: appId }, data: { aiProgress: progress, aiSteps: session.steps } }).catch(() => undefined);
-  };
-
   const setTool = (id: string, patch: Partial<AiToolStep> & { tool: string }) => {
-    const existing = session.steps.find((step): step is AiToolStep => step.type === "tool" && step.id === id);
+    const existing = run.steps.find((step): step is AiToolStep => step.type === "tool" && step.id === id);
     const step: AiToolStep = {
       id,
       type: "tool",
@@ -886,12 +872,7 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     if (patch.output !== undefined) {
       step.output = patch.output;
     }
-    progress = "Thinking";
-    if (step.status === "running") {
-      progress = step.title;
-    }
-    upsertStep(session, step);
-    persist(false);
+    upsertStep(run, step);
   };
 
   const workspace = createWorkspace(app);
@@ -910,7 +891,6 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     },
   });
 
-  persist(true);
   const result = await agent.stream({ messages });
 
   let modelStep = 0;
@@ -926,14 +906,12 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     }
     if (part.type === "text-delta") {
       const textId = `text-${modelStep}-${part.id}`;
-      const last = session.steps[session.steps.length - 1];
+      const last = run.steps[run.steps.length - 1];
       let step: AiTextStep = { id: textId, type: "text", text: part.text };
       if (last && last.type === "text" && last.id === textId) {
         step = { ...last, text: last.text + part.text };
       }
-      progress = "Thinking";
-      upsertStep(session, step);
-      persist(false);
+      upsertStep(run, step);
       continue;
     }
     if ((part.type === "tool-input-start" && PAUSING_TOOLS.has(part.toolName)) || (part.type === "tool-input-delta" && PAUSING_TOOLS.has(toolInputs.get(part.id)?.tool ?? ""))) {
@@ -945,8 +923,7 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     if (part.type === "tool-call" && PAUSING_TOOLS.has(part.toolName)) {
       const step = interactiveStep(part.toolName, part.toolCallId, (part.input ?? {}) as Record<string, unknown>);
       if (step) {
-        upsertStep(session, step);
-        persist(true);
+        upsertStep(run, step);
       }
       continue;
     }
@@ -1022,12 +999,12 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
     }
   }
 
-  let summary = session.steps
+  let summary = run.steps
     .filter((step): step is AiTextStep => step.type === "text")
     .map((step) => step.text.trim())
     .filter(Boolean)
     .join("\n\n");
-  const lastError = [...session.steps].reverse().find((step): step is AiToolStep => step.type === "tool" && step.status === "error");
+  const lastError = [...run.steps].reverse().find((step): step is AiToolStep => step.type === "tool" && step.status === "error");
   const finalSteps = await result.steps;
   if (keepsFailing({ steps: finalSteps as StepResult<ToolSet>[] }) && lastError) {
     const notice: AiTextStep = {
@@ -1035,43 +1012,45 @@ const runGeneration = async (appId: string, billing: RunBilling) => {
       type: "text",
       text: `I stopped because the same step kept failing: ${lastError.output ?? lastError.title}`,
     };
-    upsertStep(session, notice);
+    upsertStep(run, notice);
     summary = [summary, notice.text].filter(Boolean).join("\n\n");
   }
   await billingQueue;
   if (!billing.free && tokensForUsage(totals) >= billing.balance) {
     const notice: AiTextStep = { id: "out-of-tokens", type: "text", text: `I stopped because your token balance ran out. ${OUT_OF_TOKENS}` };
-    upsertStep(session, notice);
+    upsertStep(run, notice);
     summary = [summary, notice.text].filter(Boolean).join("\n\n");
   }
   if (!summary) {
     summary = "Done.";
   }
   await prisma.$transaction([
-    prisma.aiMessage.create({ data: { appId, role: "assistant", content: summary, steps: session.steps } }),
-    prisma.app.update({ where: { id: appId }, data: { aiStatus: "IDLE", aiProgress: null, aiError: null, aiSteps: [] } }),
+    prisma.aiMessage.create({ data: { appId, role: "assistant", content: summary, steps: run.steps } }),
+    prisma.app.update({ where: { id: appId }, data: { aiStatus: "IDLE", aiError: null, aiSteps: [] } }),
   ]);
-  endLiveSession(appId, "IDLE", null);
+  run.emit({ type: "done", status: "IDLE", error: null });
 };
 
-export const startGeneration = (appId: string, billing: RunBilling) => {
-  runGeneration(appId, billing).catch(async (error) => {
+export const generate = async (appId: string, billing: RunBilling, emit: (event: AiStreamEvent) => void) => {
+  const run: AiRun = { steps: [], emit };
+  try {
+    await runGeneration(appId, billing, run);
+  } catch (error) {
     console.error("AI generation failed", error);
     let message = "The AI could not finish this request. Try again.";
     if (error instanceof Error && error.message) {
       message = `The AI could not finish this request: ${error.message}`;
     }
-    const steps = liveSession(appId)?.steps ?? [];
     await prisma.app
-      .update({ where: { id: appId }, data: { aiStatus: "FAILED", aiProgress: null, aiError: message, aiSteps: steps } })
+      .update({ where: { id: appId }, data: { aiStatus: "FAILED", aiError: message, aiSteps: run.steps } })
       .catch(() => undefined);
-    endLiveSession(appId, "FAILED", message);
-  });
+    emit({ type: "done", status: "FAILED", error: message });
+  }
 };
 
 export const resetStuckGenerations = () => {
   return prisma.app.updateMany({
     where: { aiStatus: "GENERATING" },
-    data: { aiStatus: "FAILED", aiProgress: null, aiError: "Generation was interrupted by a server restart. Try again." },
+    data: { aiStatus: "FAILED", aiError: "Generation was interrupted by a server restart. Try again." },
   });
 };
