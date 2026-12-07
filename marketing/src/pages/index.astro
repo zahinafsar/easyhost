@@ -24,7 +24,6 @@ import Terminal from "../components/ui/Terminal.astro";
 import CopyLine from "../components/ui/CopyLine.astro";
 import InstallTabs from "../components/ui/InstallTabs.astro";
 import Flow from "../components/ui/Flow.astro";
-import LogoStrip from "../components/ui/LogoStrip.astro";
 import LogoTile from "../components/ui/LogoTile.astro";
 import Image from "../components/ui/Image.astro";
 import NumberedList from "../components/ui/NumberedList.astro";
@@ -136,24 +135,15 @@ const sessionSteps = [
   { kind: "done" as const, text: "Deployed. Your app is live at <strong>https://my-app.easyhost.fun</strong>" },
 ];
 
-const agents = [
-  { name: "Claude Code" },
-  { name: "Codex" },
-  { name: "Cursor" },
-  { name: "Postgres 16" },
-  { name: "S3 compatible storage" },
-  { name: "Automatic HTTPS" },
-];
-
 const languages = [
-  { id: "nodejs", name: "Node.js", meta: "Next.js, Express, NestJS" },
-  { id: "bun", name: "Bun", meta: "Hono, Elysia" },
-  { id: "python", name: "Python", meta: "FastAPI, Django, Flask" },
-  { id: "go", name: "Go", meta: "Gin, Echo, Fiber" },
-  { id: "ruby", name: "Ruby", meta: "Rails, Sinatra" },
-  { id: "php", name: "PHP", meta: "Laravel, Symfony" },
-  { id: "rust", name: "Rust", meta: "Axum, Actix Web" },
-  { id: "zig", name: "Zig", meta: "std.http, Zap" },
+  { id: "nodejs", name: "Node.js" },
+  { id: "bun", name: "Bun" },
+  { id: "python", name: "Python" },
+  { id: "go", name: "Go" },
+  { id: "ruby", name: "Ruby" },
+  { id: "php", name: "PHP" },
+  { id: "rust", name: "Rust" },
+  { id: "zig", name: "Zig" },
 ];
 
 const goTemplate = readTemplates().find((template) => template.id === "go");
@@ -198,7 +188,6 @@ if (!goTemplate) {
     <Section size="full" space="none">
       <Frame tone="tint">
         <Stack gap="lg" align="center" maxWidth="860px">
-          <a class="ph-badge" href="https://www.producthunt.com/products/reverhost?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-reverhost" target="_blank" rel="noopener noreferrer"><img alt="Reverhost - Cloud hosting for AI Agents | Product Hunt" width="190" height="41" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1340778&amp;theme=light&amp;t=1796275150707" /></a>
           <Heading level={1} align="center">Free app hosting your AI agent can <Accent>deploy&nbsp;to</Accent>.</Heading>
           <Text size="lg" tone="muted" align="center" maxWidth="760px" balance>
             Your agent deploys the app, Postgres and storage. Any language, one CLI.
@@ -213,8 +202,11 @@ if (!goTemplate) {
       </Frame>
     </Section>
 
-    <Section space="sm">
-      <LogoStrip label="Built for the agents you already use" items={agents} />
+    <Section space="none" class="launch-strip">
+      <div class="launch-badges">
+        <a class="ph-badge" href="https://www.producthunt.com/products/reverhost?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-reverhost" target="_blank" rel="noopener noreferrer"><img alt="Reverhost - Cloud hosting for AI Agents | Product Hunt" width="190" height="41" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1340778&amp;theme=light&amp;t=1796275150707" /></a>
+        <a class="ph-badge claude-badge" href="https://www.claudeai.directory/launches/reverhost" target="_blank" rel="noopener"><img src="https://www.claudeai.directory/badge/reverhost" alt="Reverhost - Listed on Claude AI Directory" width="167" height="41" /></a>
+      </div>
     </Section>
 
     <Section id="agents">

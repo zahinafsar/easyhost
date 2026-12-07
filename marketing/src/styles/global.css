@@ -2249,54 +2249,27 @@ label.text {
   color: var(--subtle);
 }
 
-.logo-strip {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
+.launch-strip {
+  border-block: 1px solid var(--line);
 }
 
-.logo-strip-label {
-  font-size: 13px;
-  color: var(--subtle);
-  text-align: center;
-}
-
-.logo-strip-list {
+.launch-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 18px 40px;
+  gap: 12px;
+  padding-block: 20px;
 }
 
-.logo-strip-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  color: #6b7385;
-  transition: color 0.15s ease;
+.launch-badges img {
+  height: 50px;
+  width: auto;
 }
 
-.logo-strip-item img {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
-  filter: grayscale(1);
-  opacity: 0.7;
-  transition: filter 0.15s ease, opacity 0.15s ease;
-}
-
-a.logo-strip-item:hover {
-  color: var(--ink);
-}
-
-a.logo-strip-item:hover img {
-  filter: none;
-  opacity: 1;
+.claude-badge img {
+  border: 1.5px solid #d97757;
+  border-radius: 12px;
 }
 
 .frame {
