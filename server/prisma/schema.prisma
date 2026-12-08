@@ -126,6 +126,7 @@ model User {
   oauthCodes          OAuthCode[]
   oauthGrants         OAuthGrant[]
   githubInstallations GithubInstallation[]
+  supportChats        SupportChat[]
 
   @@map("users")
 }
@@ -552,4 +553,39 @@ model GithubInstallation {
   @@unique([userId, installationId])
   @@index([installationId])
   @@map("github_installations")
+}
+
+enum SupportMode {
+  AI
+  WAITING
+  HUMAN
+}
+
+model SupportChat {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode          SupportMode      @default(AI)
+  closedAt      DateTime?
+  lastMessageAt DateTime         @default(now())
+  adminReadAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  messages      SupportMessage[]
+
+  @@index([userId, createdAt])
+  @@index([mode, lastMessageAt])
+  @@map("support_chats")
+}
+
+model SupportMessage {
+  id         String      @id @default(cuid())
+  chatId     String
+  chat       SupportChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role       String
+  content    String      @db.Text
+  createdAt  DateTime    @default(now())
+
+  @@index([chatId, createdAt])
+  @@map("support_messages")
 }

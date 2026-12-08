@@ -28,6 +28,7 @@ import {
   formatRelative,
   formatSeconds,
   usePageParam,
+  perBucket,
   useAdminRange,
 } from "@/components/admin-layout";
 
@@ -93,9 +94,9 @@ const AppCell = ({ slug, owner }: { slug: string; owner: string }) => {
 };
 
 export const AdminBuildsPage = () => {
-  const { days } = useAdminRange();
+  const { range } = useAdminRange();
   const { page, setPage } = usePageParam();
-  const { data } = useQuery(adminQuery().builds(days, page));
+  const { data } = useQuery(adminQuery().builds(range, page));
   const [logId, setLogId] = useState<string | null>(null);
 
   return (
@@ -132,7 +133,7 @@ export const AdminBuildsPage = () => {
           </StatGrid>
           <ChartGrid>
             <ChartCard
-              title="Builds per day"
+              title={`Builds ${perBucket(data.range.bucket)}`}
               type="bar"
               stacked
               data={data.series}

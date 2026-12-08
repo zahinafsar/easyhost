@@ -17,12 +17,13 @@ import {
   StatusBreakdown,
   TableCard,
   formatNumber,
+  perBucket,
   useAdminRange,
 } from "@/components/admin-layout";
 
 export const AdminAiPage = () => {
-  const { days } = useAdminRange();
-  const { data } = useQuery(adminQuery().ai(days));
+  const { range } = useAdminRange();
+  const { data } = useQuery(adminQuery().ai(range));
 
   return (
     <Stack gap={6}>
@@ -57,7 +58,7 @@ export const AdminAiPage = () => {
           </StatGrid>
           <ChartGrid>
             <ChartCard
-              title="Tokens per day"
+              title={`Tokens ${perBucket(data.range.bucket)}`}
               type="bar"
               stacked
               data={data.series}
@@ -67,7 +68,7 @@ export const AdminAiPage = () => {
                 { key: "free", label: "Free", color: "var(--chart-2)" },
               ]}
             />
-            <ChartCard title="Builder runs per day" type="line" data={data.series} xKey="day" series={[{ key: "runs", label: "Runs", color: "var(--chart-3)" }]} />
+            <ChartCard title={`Builder runs ${perBucket(data.range.bucket)}`} type="line" data={data.series} xKey="day" series={[{ key: "runs", label: "Runs", color: "var(--chart-3)" }]} />
           </ChartGrid>
           <ChartGrid>
             <TableCard title="Top users by tokens">

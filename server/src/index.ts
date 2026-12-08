@@ -19,6 +19,7 @@ import { adminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { tokenRoutes } from "./routes/tokens.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./routes/mcp.js";
+import { adminSupportRoutes, supportRoutes } from "./routes/support.js";
 import { billingRoutes, paymentWebhookRoutes } from "./routes/billing.js";
 import { startBillingWorker } from "./lib/billing.js";
 import { startMetricsWorker } from "./lib/metrics.js";
@@ -52,6 +53,8 @@ const routes = app
   .route("/billing", billingRoutes)
   .route("/webhooks/paddle", paymentWebhookRoutes)
   .route("/webhooks/github", githubWebhookRoutes)
+  .route("/support", supportRoutes)
+  .route("/admin/support", adminSupportRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminAnalyticsRoutes)
   .route("/wake", wakeRoutes);

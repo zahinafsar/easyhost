@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import {
   Activity,
   ArrowLeft,
+  Headset,
   BrushCleaning,
+  CalendarRange,
   CreditCard,
   FolderKanban,
   Hammer,
@@ -22,7 +25,10 @@ import { PageHeader } from "@/components/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Box } from "@/components/ui/box";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { Container } from "@/components/ui/container";
@@ -43,6 +49,11 @@ import { Text } from "@/components/ui/text";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { VisuallyHidden } from "@/components/ui/visually-hidden";
 import { cn } from "@/lib/utils";
+import { supportQuery } from "@/lib/queries/support";
+import { beep, unlockBeep } from "@/lib/beep";
+import { TYPING_TIMEOUT_MS } from "@/lib/typing-signal";
+
+export type AdminOutletContext = { typing: Record<string, boolean> };
 
 const INSIGHTS_NAV = [
   { to: "/admin/overview", label: "Overview", icon: LayoutDashboard },
@@ -54,18 +65,64 @@ const INSIGHTS_NAV = [
 ];
 
 const MANAGE_NAV = [
+  { to: "/admin/support", label: "Support", icon: Headset },
   { to: "/admin/users", label: "Users", icon: UserRound },
   { to: "/admin/projects", label: "Projects", icon: FolderKanban },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },
   { to: "/admin/cleanup", label: "Cleanup", icon: BrushCleaning },
 ];
 
-const RANGES = [
-  { days: 7, label: "7d" },
-  { days: 30, label: "30d" },
-  { days: 90, label: "90d" },
-  { days: 365, label: "1y" },
-];
+type RangePresets = { param: string; fallback: string; maxAgeDays: number | null; options: { value: string; label: string; title: string }[] };
+
+export const ANALYTICS_RANGES: RangePresets = {
+  param: "days",
+  fallback: "30",
+  maxAgeDays: null,
+  options: [
+    { value: "7", label: "7d", title: "Last 7 days" },
+    { value: "30", label: "30d", title: "Last 30 days" },
+    { value: "90", label: "90d", title: "Last 90 days" },
+    { value: "365", label: "1y", title: "Last year" },
+  ],
+};
+
+export const RESOURCE_RANGES: RangePresets = {
+  param: "range",
+  fallback: "24h",
+  maxAgeDays: 30,
+  options: [
+    { value: "24h", label: "24h", title: "Last 24 hours" },
+    { value: "7d", label: "7d", title: "Last 7 days" },
+    { value: "30d", label: "30d", title: "Last 30 days" },
+  ],
+};
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const isoDay = (offsetDays: number) => new Date(Date.now() - offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+const formatRangeDay = (value: string) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
+  if (date.getUTCFullYear() !== new Date().getUTCFullYear()) {
+    options.year = "numeric";
+  }
+  return date.toLocaleDateString(undefined, options);
+};
+
+const formatRangeLabel = (from: string, to: string) => {
+  if (from === to) {
+    return formatRangeDay(from);
+  }
+  return `${formatRangeDay(from)} to ${formatRangeDay(to)}`;
+};
+
+export const perBucket = (bucket: "hour" | "day") => {
+  if (bucket === "hour") {
+    return "per hour";
+  }
+  return "per day";
+};
 
 export const IMPERSONATE_NOTICE = "You will be signed in as this user for up to 2 hours. Anything you change is changed in their account. Use Stop impersonating to return.";
 
@@ -132,6 +189,9 @@ export const formatRelative = (value: string | Date | null) => {
 };
 
 const formatDay = (value: string) => {
+  if (value.includes("T")) {
+    return formatTime(value);
+  }
   return new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 };
 
@@ -139,20 +199,36 @@ const formatTime = (value: string) => {
   return new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-export const useAdminRange = () => {
+export const useAdminRange = (presets: RangePresets = ANALYTICS_RANGES) => {
   const [params, setParams] = useSearchParams();
-  const parsed = Number(params.get("days"));
-  let days = 30;
-  if (RANGES.some((range) => range.days === parsed)) {
-    days = parsed;
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const custom = ISO_DATE.test(from) && ISO_DATE.test(to) && from <= to;
+  let preset = params.get(presets.param) ?? presets.fallback;
+  if (!presets.options.some((option) => option.value === preset)) {
+    preset = presets.fallback;
   }
-  const setDays = (next: number) => {
+  let range: Record<string, string> = { [presets.param]: preset };
+  let label = presets.options.find((option) => option.value === preset)?.title ?? "";
+  if (custom) {
+    range = { from, to };
+    label = formatRangeLabel(from, to);
+  }
+  const update = (changes: Record<string, string | null>) => {
     const updated = new URLSearchParams(params);
-    updated.set("days", String(next));
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) {
+        updated.delete(key);
+      } else {
+        updated.set(key, value);
+      }
+    }
     updated.delete("page");
     setParams(updated, { replace: true });
   };
-  return { days, setDays };
+  const setPreset = (value: string) => update({ [presets.param]: value, from: null, to: null });
+  const setCustom = (nextFrom: string, nextTo: string) => update({ [presets.param]: null, from: nextFrom, to: nextTo });
+  return { range, label, custom, preset, from, to, setPreset, setCustom };
 };
 
 export const usePageParam = () => {
@@ -166,15 +242,75 @@ export const usePageParam = () => {
   return { page, setPage };
 };
 
-export const RangePicker = () => {
-  const { days, setDays } = useAdminRange();
+export const RangePicker = ({ presets = ANALYTICS_RANGES }: { presets?: RangePresets }) => {
+  const { custom, preset, from, to, label, setPreset, setCustom } = useAdminRange(presets);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ from: "", to: "" });
+  const today = isoDay(0);
+  let min: string | undefined;
+  if (presets.maxAgeDays !== null) {
+    min = isoDay(presets.maxAgeDays);
+  }
+  let error: string | null = null;
+  if (draft.from && draft.to && draft.from > draft.to) {
+    error = "The start date must be before the end date";
+  } else if (draft.from && draft.to && (Date.parse(draft.to) - Date.parse(draft.from)) / 86_400_000 > 366) {
+    error = "Pick a range of at most one year";
+  }
+  const openPicker = (next: boolean) => {
+    if (next) {
+      if (custom) {
+        setDraft({ from, to });
+      } else {
+        setDraft({ from: isoDay(6), to: today });
+      }
+    }
+    setOpen(next);
+  };
+  let segment = preset;
+  let triggerVariant: "default" | "secondary" = "secondary";
+  let triggerLabel = "Custom";
+  if (custom) {
+    segment = "";
+    triggerVariant = "default";
+    triggerLabel = label;
+  }
   return (
-    <SegmentedControl
-      aria-label="Date range"
-      value={String(days)}
-      onValueChange={(value) => setDays(Number(value))}
-      options={RANGES.map((range) => ({ value: String(range.days), label: range.label }))}
-    />
+    <Stack direction="row" align="center" gap={2} wrap>
+      <SegmentedControl aria-label="Date range" value={segment} onValueChange={setPreset} options={presets.options.map((option) => ({ value: option.value, label: option.label }))} />
+      <Popover open={open} onOpenChange={openPicker}>
+        <PopoverTrigger asChild>
+          <Button variant={triggerVariant}>
+            <CalendarRange />
+            {triggerLabel}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72 p-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!draft.from || !draft.to || error) {
+                return;
+              }
+              setCustom(draft.from, draft.to);
+              setOpen(false);
+            }}
+          >
+            <Stack gap={4}>
+              <Field label="From" htmlFor="range-from">
+                <Input id="range-from" type="date" value={draft.from} min={min} max={today} required onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
+              </Field>
+              <Field label="To" htmlFor="range-to" error={error}>
+                <Input id="range-to" type="date" value={draft.to} min={min} max={today} required onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
+              </Field>
+              <Button type="submit" disabled={!draft.from || !draft.to || !!error}>
+                Apply
+              </Button>
+            </Stack>
+          </form>
+        </PopoverContent>
+      </Popover>
+    </Stack>
   );
 };
 
@@ -518,7 +654,7 @@ const sectionLabel = (pathname: string) => {
   return "Overview";
 };
 
-const AdminSidebar = ({ user, onNavigate }: { user: { name: string; email: string }; onNavigate?: () => void }) => {
+const AdminSidebar = ({ user, unread, onNavigate }: { user: { name: string; email: string }; unread: number; onNavigate?: () => void }) => {
   return (
     <Stack gap={6} className="h-full">
       <Stack direction="row" align="center" gap={2} className="px-1.5 pt-1">
@@ -535,11 +671,21 @@ const AdminSidebar = ({ user, onNavigate }: { user: { name: string; email: strin
             {item.label}
           </NavItem>
         ))}
-        {MANAGE_NAV.map((item) => (
-          <NavItem key={item.to} to={item.to} icon={item.icon} onClick={onNavigate}>
-            {item.label}
-          </NavItem>
-        ))}
+        {MANAGE_NAV.map((item) => {
+          let badge: React.ReactNode = null;
+          if (item.to === "/admin/support" && unread > 0) {
+            badge = (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-green px-1.5 text-[11px] font-medium text-white tabular-nums" aria-label={`${unread} unread`}>
+                {unread}
+              </span>
+            );
+          }
+          return (
+            <NavItem key={item.to} to={item.to} icon={item.icon} badge={badge} onClick={onNavigate}>
+              {item.label}
+            </NavItem>
+          );
+        })}
       </Stack>
       <Box className="mt-auto rounded-2xl border border-border bg-surface-2 p-3">
         <Stack direction="row" align="center" gap={3}>
@@ -569,6 +715,69 @@ export const AdminLayout = () => {
   const { user, isLoading } = useAuth();
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const isAdmin = !!user && user.role === "ADMIN" && !user.impersonatorId;
+  const unread = useQuery({ ...supportQuery().adminUnread(), enabled: isAdmin });
+  const latestSeen = useRef<string | null | undefined>(undefined);
+  const latest = unread.data?.latest ?? null;
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!unread.data) {
+      return;
+    }
+    if (latestSeen.current !== undefined && latest && (!latestSeen.current || latest > latestSeen.current)) {
+      beep();
+    }
+    latestSeen.current = latest;
+  }, [unread.data, latest]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+    const unlock = unlockBeep();
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const stopTyping = (chatId: string) => {
+      clearTimeout(timers.get(chatId));
+      timers.delete(chatId);
+      setTyping((current) => {
+        if (!current[chatId]) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[chatId];
+        return next;
+      });
+    };
+    const source = new EventSource("/api/admin/support/events", { withCredentials: true });
+    let connected = false;
+    source.onopen = () => {
+      if (connected) {
+        queryClient.invalidateQueries({ queryKey: supportQuery().all });
+      }
+      connected = true;
+    };
+    source.onmessage = (event) => {
+      stopTyping(event.data);
+      queryClient.invalidateQueries({ queryKey: supportQuery().all });
+    };
+    source.addEventListener("typing", (event) => {
+      const data = JSON.parse((event as MessageEvent<string>).data) as { chatId: string; typing: { from: string } };
+      if (data.typing.from !== "user") {
+        return;
+      }
+      clearTimeout(timers.get(data.chatId));
+      setTyping((current) => ({ ...current, [data.chatId]: true }));
+      timers.set(data.chatId, setTimeout(() => stopTyping(data.chatId), TYPING_TIMEOUT_MS));
+    });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      source.close();
+      timers.forEach((timer) => clearTimeout(timer));
+    };
+  }, [isAdmin, queryClient]);
 
   if (isLoading) {
     return (
@@ -588,10 +797,17 @@ export const AdminLayout = () => {
     return <Navigate to="/" replace />;
   }
 
+  const fullHeight = location.pathname.startsWith("/admin/support");
+  const outletContext: AdminOutletContext = { typing };
+  let containerSize: "full" | "xl" = "xl";
+  if (fullHeight) {
+    containerSize = "full";
+  }
+
   return (
-    <Box className="flex min-h-dvh gap-3 p-2 md:p-3">
+    <Box className={cn("flex gap-3 p-2 md:p-3", fullHeight && "h-dvh overflow-hidden", !fullHeight && "min-h-dvh")}>
       <Box as="aside" className="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-64 shrink-0 overflow-y-auto rounded-3xl border border-border bg-surface p-3 scrollbar-thin md:block">
-        <AdminSidebar user={user} />
+        <AdminSidebar user={user} unread={unread.data?.count ?? 0} />
       </Box>
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" className="bg-surface p-3">
@@ -601,17 +817,17 @@ export const AdminLayout = () => {
               <SheetDescription>Switch admin section</SheetDescription>
             </SheetHeader>
           </VisuallyHidden>
-          <AdminSidebar user={user} onNavigate={() => setMobileNavOpen(false)} />
+          <AdminSidebar user={user} unread={unread.data?.count ?? 0} onNavigate={() => setMobileNavOpen(false)} />
         </SheetContent>
       </Sheet>
-      <Stack gap={3} className="min-w-0 flex-1">
+      <Stack gap={3} className={cn("min-w-0 flex-1", fullHeight && "min-h-0")}>
         <Stack
           as="header"
           direction="row"
           align="center"
           justify="between"
           gap={3}
-          className="sticky top-2 z-30 h-14 rounded-md border border-border bg-surface pr-2 pl-2 md:top-3 md:pl-5"
+          className={cn("z-30 h-14 shrink-0 rounded-md border border-border bg-surface pr-2 pl-2 md:pl-5", !fullHeight && "sticky top-2 md:top-3")}
         >
           <Stack direction="row" align="center" gap={2} className="flex-1">
             <IconButton icon={Menu} label="Open navigation" variant="ghost" size="default" className="md:hidden" tooltip={false} onClick={() => setMobileNavOpen(true)} />
@@ -628,9 +844,9 @@ export const AdminLayout = () => {
             <ThemeToggle className="md:hidden" />
           </Stack>
         </Stack>
-        <Box as="main" className="min-w-0 flex-1 rounded-3xl border border-border bg-surface">
-          <Container className="py-6 md:px-8 md:py-10">
-            <Outlet />
+        <Box as="main" className={cn("min-w-0 flex-1 rounded-3xl border border-border bg-surface", fullHeight && "flex min-h-0 flex-col overflow-hidden")}>
+          <Container size={containerSize} className={cn(fullHeight && "flex min-h-0 flex-1 flex-col py-5 md:px-6 md:py-6", !fullHeight && "py-6 md:px-8 md:py-10")}>
+            <Outlet context={outletContext} />
           </Container>
         </Box>
       </Stack>

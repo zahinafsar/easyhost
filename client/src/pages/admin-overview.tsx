@@ -22,13 +22,13 @@ import {
 } from "@/components/admin-layout";
 
 export const AdminOverviewPage = () => {
-  const { days } = useAdminRange();
-  const { data } = useQuery(adminQuery().overview(days));
+  const { range, label } = useAdminRange();
+  const { data } = useQuery(adminQuery().overview(range));
   const health = useQuery(adminQuery().health());
 
   return (
     <Stack gap={6}>
-      <AdminHeader title="Overview" description={`Platform activity over the last ${days} days, compared with the ${days} days before.`} action={<RangePicker />} />
+      <AdminHeader title="Overview" description={`Platform activity, ${label.toLowerCase()}, compared with the same length of time before.`} action={<RangePicker />} />
       {!data && <PageSkeleton />}
       {data && (
         <>

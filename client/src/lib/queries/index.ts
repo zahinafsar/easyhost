@@ -10,3 +10,4 @@ export { tokensQuery } from "./tokens";
 export { billingQuery } from "./billing";
 export { oauthQuery } from "./oauth";
 export { githubQuery } from "./github";
+export { supportQuery } from "./support";

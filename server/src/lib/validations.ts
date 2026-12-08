@@ -87,17 +87,46 @@ export const adminProjectsQuerySchema = z.object({
   sort: z.enum(["newest", "oldest", "updated", "name"]).default("newest"),
 });
 
-export const adminRangeQuerySchema = z.object({
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date");
+
+const customRange = {
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+};
+
+const checkCustomRange = (value: { from?: string; to?: string }, context: z.RefinementCtx) => {
+  if (!value.from && !value.to) {
+    return;
+  }
+  if (!value.from || !value.to) {
+    context.addIssue({ code: "custom", message: "Pick both a start and an end date" });
+    return;
+  }
+  if (value.from > value.to) {
+    context.addIssue({ code: "custom", message: "The start date must be before the end date" });
+    return;
+  }
+  const span = (Date.parse(value.to) - Date.parse(value.from)) / 86_400_000;
+  if (span > 366) {
+    context.addIssue({ code: "custom", message: "Pick a range of at most one year" });
+  }
+};
+
+const rangeFields = z.object({
   days: z.coerce.number().int().min(1).max(365).default(30),
+  ...customRange,
 });
 
-export const adminPagedRangeQuerySchema = adminRangeQuerySchema.extend({
-  page: adminPage,
-});
+export const adminRangeQuerySchema = rangeFields.superRefine(checkCustomRange);
 
-export const adminResourcesQuerySchema = z.object({
-  range: z.enum(["24h", "7d", "30d"]).default("24h"),
-});
+export const adminPagedRangeQuerySchema = rangeFields.extend({ page: adminPage }).superRefine(checkCustomRange);
+
+export const adminResourcesQuerySchema = z
+  .object({
+    range: z.enum(["24h", "7d", "30d"]).default("24h"),
+    ...customRange,
+  })
+  .superRefine(checkCustomRange);
 
 export const adminAuditQuerySchema = z.object({
   page: adminPage,
@@ -257,4 +286,16 @@ export const aiRespondSchema = z.object({
 
 export const clearTableSchema = z.object({
   mode: z.enum(["truncate", "drop"], "Choose truncate or drop"),
+});
+
+export const supportMessageSchema = z.object({
+  content: z.string().trim().min(1, "Write a message").max(4000, "Keep messages under 4000 characters"),
+});
+
+export const adminSupportQuerySchema = z.object({
+  filter: z.enum(["open", "waiting", "closed", "all"]).default("open"),
+});
+
+export const adminSupportModeSchema = z.object({
+  mode: z.enum(["AI", "HUMAN"]),
 });

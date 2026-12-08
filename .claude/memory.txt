@@ -327,3 +327,7 @@
 - client/src/components/search-select.tsx: SearchSelect (Popover + search input, full width trigger) for long option lists; used by the Connect GitHub modal for repository and branch.
 - App page header no longer has the GitHub button; Connect/Disconnect GitHub is in the Settings tab GitHub card (plus the empty Deployments state).
 - TypeScript CLI removed (2026-12-08): the old `cli/` (npm package ezhst) is deleted; the Rust CLI moved from `cli-rs/` to `cli/` (crate rever, `cd cli && cargo run`). SKILL.md stays at cli/skill/SKILL.md (include_str! "../../skill/SKILL.md"). cli-release.yml triggers on `cli/**`; deploy.yml ignores cli/src, Cargo.toml, Cargo.lock, rustfmt.toml (SKILL.md changes still redeploy the API). Older notes here about cli/ TypeScript, cli-rs/ paths and keeping both CLIs in sync are obsolete.
+
+## Support chat (2026-12-09, rebuilt as a basic chat)
+- User rejected page scanning, auto navigation and fake cursor: the support chat is a plain chat. Gemini gemini-3.5-flash-lite (cost). No OpenAI
+- Hidden limit 10 AI replies per user per UTC day (never shown in UI); no spam detection (user: the limit is enough). Human handoff emails all ADMIN users; admin page /admin/support

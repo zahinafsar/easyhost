@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,17 +5,29 @@ import { Heading } from "@/components/ui/heading";
 import { IconBadge } from "@/components/ui/icon";
 import { Link } from "@/components/ui/link";
 import { List, ListItem } from "@/components/ui/list";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stack } from "@/components/ui/stack";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Text } from "@/components/ui/text";
 import { StatusBadge } from "@/components/status-badge";
-import { adminQuery, type ResourceRange } from "@/lib/queries/admin";
+import { adminQuery } from "@/lib/queries/admin";
 import { formatBytes, formatDate } from "@/lib/format";
-import { AdminHeader, ChartCard, ChartGrid, EmptyRow, Meter, Stat, StatGrid, StatusBreakdown, TableCard, formatDuration, formatNumber } from "@/components/admin-layout";
-
-const RESOURCE_RANGES: ResourceRange[] = ["24h", "7d", "30d"];
+import {
+  AdminHeader,
+  ChartCard,
+  ChartGrid,
+  EmptyRow,
+  Meter,
+  RESOURCE_RANGES,
+  RangePicker,
+  Stat,
+  StatGrid,
+  StatusBreakdown,
+  TableCard,
+  formatDuration,
+  formatNumber,
+  useAdminRange,
+} from "@/components/admin-layout";
 
 const percent = (part: number, whole: number) => {
   if (whole <= 0) {
@@ -117,7 +128,7 @@ const LiveHealth = () => {
 };
 
 export const AdminResourcesPage = () => {
-  const [range, setRange] = useState<ResourceRange>("24h");
+  const { range, label } = useAdminRange(RESOURCE_RANGES);
   const { data } = useQuery(adminQuery().resources(range));
   const series = (data?.series ?? []).map((row) => ({
     ...row,
@@ -132,12 +143,7 @@ export const AdminResourcesPage = () => {
       <LiveHealth />
       <Stack direction="row" align="center" justify="between" gap={4} className="pt-2">
         <Heading level={2}>History</Heading>
-        <SegmentedControl
-          aria-label="History range"
-          value={range}
-          onValueChange={setRange}
-          options={RESOURCE_RANGES.map((item) => ({ value: item, label: item }))}
-        />
+        <RangePicker presets={RESOURCE_RANGES} />
       </Stack>
       {!data && <Skeleton className="h-72 w-full rounded-xl" />}
       {data && (
@@ -201,7 +207,7 @@ export const AdminResourcesPage = () => {
               format={formatBytes}
             />
           </ChartGrid>
-          <TableCard title={`Heaviest apps in the last ${range}`}>
+          <TableCard title={`Heaviest apps, ${label.toLowerCase()}`}>
             <Table>
               <TableHeader>
                 <TableRow>

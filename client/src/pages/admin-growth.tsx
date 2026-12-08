@@ -17,6 +17,7 @@ import {
   TableCard,
   formatNumber,
   formatPercent,
+  perBucket,
   useAdminRange,
 } from "@/components/admin-layout";
 
@@ -28,8 +29,8 @@ const percentOf = (part: number, whole: number) => {
 };
 
 export const AdminGrowthPage = () => {
-  const { days } = useAdminRange();
-  const { data } = useQuery(adminQuery().growth(days));
+  const { range, label } = useAdminRange();
+  const { data } = useQuery(adminQuery().growth(range));
 
   return (
     <Stack gap={6}>
@@ -38,7 +39,7 @@ export const AdminGrowthPage = () => {
       {data && (
         <>
           <StatGrid>
-            <Stat label="Signups" value={formatNumber(data.funnel.signedUp)} hint={`Last ${days} days`} />
+            <Stat label="Signups" value={formatNumber(data.funnel.signedUp)} hint={label} />
             <Stat label="Verified" value={formatPercent(percentOf(data.funnel.verified, data.funnel.signedUp))} hint={`${formatNumber(data.funnel.verified)} users`} />
             <Stat label="Deployed something" value={formatPercent(percentOf(data.funnel.deployed, data.funnel.signedUp))} hint={`${formatNumber(data.funnel.deployed)} users`} />
             <Stat label="Upgraded to Pro" value={formatPercent(percentOf(data.funnel.pro, data.funnel.signedUp))} hint={`${formatNumber(data.funnel.pro)} users`} />
@@ -52,7 +53,7 @@ export const AdminGrowthPage = () => {
               series={[{ key: "users", label: "Users" }]}
             />
             <ChartCard
-              title="Daily signups"
+              title={`Signups ${perBucket(data.range.bucket)}`}
               type="bar"
               stacked
               data={data.series.map((row) => ({ day: row.day, verified: row.verified, unverified: row.signups - row.verified }))}
@@ -76,7 +77,7 @@ export const AdminGrowthPage = () => {
             <Card>
               <CardHeader>
                 <CardDescription>Activation funnel</CardDescription>
-                <CardTitle>Users who signed up in the last {days} days</CardTitle>
+                <CardTitle>Users who signed up, {label.toLowerCase()}</CardTitle>
               </CardHeader>
               <CardContent>
                 <Stack gap={4}>

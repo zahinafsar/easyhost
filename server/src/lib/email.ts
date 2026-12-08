@@ -161,3 +161,21 @@ export const sendProjectInviteEmail = async (email: string, inviterName: string,
     `),
   });
 };
+
+export const sendSupportWaitingEmail = async (email: string, customer: { name: string; email: string }, summary: string, chatId: string) => {
+  const chatUrl = `${APP_URL}/admin/support?chat=${chatId}`;
+
+  await resend.emails.send({
+    from: FROM_EMAIL,
+    to: email,
+    subject: `${customer.name} is waiting for support`,
+    html: emailLayout(`
+      <h1 style="margin: 0 0 8px; font-size: 20px; color: #111;">Someone is waiting for you</h1>
+      <p style="color: #6b7280; font-size: 14px; line-height: 1.6; margin: 0 0 16px;">
+        ${escapeHtml(customer.name)} (${escapeHtml(customer.email)}) wants to talk to a person.
+      </p>
+      <p style="color: #111; font-size: 14px; line-height: 1.6; margin: 0 0 24px; padding: 12px 16px; background: #f9fafb; border-radius: 8px; white-space: pre-wrap;">${escapeHtml(summary)}</p>
+      ${button(chatUrl, "Open chat")}
+    `),
+  });
+};

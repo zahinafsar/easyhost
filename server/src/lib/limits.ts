@@ -1,5 +1,6 @@
 export const LIMITS = {
   aiPromptsPerDay: 30,
+  supportAiRepliesPerDay: 10,
   aiFiles: 200,
   aiFileBytes: 262144,
   aiAssetBytes: 5242880,

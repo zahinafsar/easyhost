@@ -26,6 +26,7 @@ import { projectsQuery } from "@/lib/queries";
 import { clearSelectedProject, selectedProjectId, selectProject } from "@/lib/project";
 import { useApiMutation } from "@/hooks/use-api-mutation";
 import { VerifyEmailScreen } from "@/pages/verify";
+import { SupportChat } from "@/components/support-chat";
 
 const navItems = [
   { to: "/apps", label: "Apps", icon: Rocket },
@@ -319,6 +320,7 @@ export const AppShell = () => {
           </Container>
         </Box>
       </Stack>
+      {!user.impersonatorId && <SupportChat />}
     </Box>
   );
 };

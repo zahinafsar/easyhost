@@ -29,6 +29,7 @@ import { AdminProjectsPage } from "@/pages/admin-projects";
 import { AdminProjectPage } from "@/pages/admin-project";
 import { AdminAuditPage } from "@/pages/admin-audit";
 import { AdminCleanupPage } from "@/pages/admin-cleanup";
+import { AdminSupportPage } from "@/pages/admin-support";
 import { SubscriptionPage } from "@/pages/subscription";
 import { TokensPage } from "@/pages/tokens";
 import { McpPage } from "@/pages/mcp";
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
       { path: "builds", element: <AdminBuildsPage /> },
       { path: "ai", element: <AdminAiPage /> },
       { path: "resources", element: <AdminResourcesPage /> },
+      { path: "support", element: <AdminSupportPage /> },
       { path: "users", element: <AdminUsersPage /> },
       { path: "users/:id", element: <AdminUserPage /> },
       { path: "projects", element: <AdminProjectsPage /> },

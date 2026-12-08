@@ -10,11 +10,52 @@ import type { UserEnv } from "../lib/types.js";
 const PAGE_SIZE = 25;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const periods = (days: number) => {
-  const now = new Date();
-  const start = new Date(now.getTime() - days * DAY_MS);
-  const previousStart = new Date(now.getTime() - 2 * days * DAY_MS);
-  return { now, start, previousStart };
+type Bucket = "hour" | "day";
+
+type Range = { start: Date; end: Date; previousStart: Date; bucket: Bucket };
+
+const utcDay = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+const resolveRange = ({ days, from, to }: { days: number; from?: string; to?: string }): Range => {
+  let start: Date;
+  let end: Date;
+  if (from && to) {
+    start = utcDay(from);
+    end = new Date(utcDay(to).getTime() + DAY_MS);
+  } else {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    end = new Date(today.getTime() + DAY_MS);
+    start = new Date(end.getTime() - days * DAY_MS);
+  }
+  const span = end.getTime() - start.getTime();
+  let bucket: Bucket = "day";
+  if (span <= 2 * DAY_MS) {
+    bucket = "hour";
+  }
+  return { start, end, previousStart: new Date(start.getTime() - span), bucket };
+};
+
+const rangeInfo = (range: Range) => ({ start: range.start, end: range.end, bucket: range.bucket });
+
+const STEP = {
+  hour: Prisma.sql`interval '1 hour'`,
+  day: Prisma.sql`interval '1 day'`,
+};
+
+const utc = (value: Date) => Prisma.sql`(${value.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+
+const bucketSeries = (range: Range) => Prisma.sql`
+  generate_series(${utc(range.start)}, ${utc(range.end)} - ${STEP[range.bucket]}, ${STEP[range.bucket]}) AS d(day)
+`;
+
+const bucketEnd = (range: Range) => Prisma.sql`(d.day + ${STEP[range.bucket]})`;
+
+const bucketLabel = (range: Range) => {
+  if (range.bucket === "hour") {
+    return Prisma.sql`to_char(d.day, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+  }
+  return Prisma.sql`to_char(d.day, 'YYYY-MM-DD')`;
 };
 
 const pages = (total: number) => Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -27,14 +68,6 @@ const ratio = (part: number, whole: number) => {
   }
   return Math.round((part / whole) * 1000) / 10;
 };
-
-const daySeries = (days: number) => Prisma.sql`
-  generate_series(
-    date_trunc('day', now() AT TIME ZONE 'utc') - (${days}::int - 1) * interval '1 day',
-    date_trunc('day', now() AT TIME ZONE 'utc'),
-    interval '1 day'
-  ) AS d(day)
-`;
 
 const ACTIVE_SUBSCRIPTION = Prisma.sql`(s.status = 'ACTIVE' OR (s.status = 'CANCELLED' AND s."endsAt" > now()))`;
 
@@ -108,8 +141,10 @@ type ResourceRow = {
 export const adminAnalyticsRoutes = new Hono<UserEnv>()
   .use(requireAdmin)
   .get("/overview", validate("query", adminRangeQuerySchema), async (c) => {
-    const { days } = c.req.valid("query");
-    const { now, start, previousStart } = periods(days);
+    const range = resolveRange(c.req.valid("query"));
+    const { start, end, previousStart } = range;
+    const now = new Date();
+    const next = bucketEnd(range);
 
     const [
       users,
@@ -148,28 +183,28 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         SELECT count(*) FILTER (WHERE s.plan = 'PRO')::int AS pro, count(*) FILTER (WHERE s.plan = 'ENTERPRISE')::int AS enterprise
         FROM subscriptions s WHERE ${ACTIVE_SUBSCRIPTION}
       `,
-      prisma.user.count({ where: { createdAt: { gte: start } } }),
+      prisma.user.count({ where: { createdAt: { gte: start, lt: end } } }),
       prisma.user.count({ where: { createdAt: { gte: previousStart, lt: start } } }),
-      prisma.app.count({ where: { parentProjectId: null, createdAt: { gte: start } } }),
+      prisma.app.count({ where: { parentProjectId: null, createdAt: { gte: start, lt: end } } }),
       prisma.app.count({ where: { parentProjectId: null, createdAt: { gte: previousStart, lt: start } } }),
       prisma.user.count({ where: { lastActiveAt: { gte: new Date(now.getTime() - DAY_MS) } } }),
       prisma.user.count({ where: { lastActiveAt: { gte: new Date(now.getTime() - 7 * DAY_MS) } } }),
       prisma.user.count({ where: { lastActiveAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } } }),
-      buildStats(start, now),
+      buildStats(start, end),
       buildStats(previousStart, start),
-      tokenTotals(start, now),
+      tokenTotals(start, end),
       tokenTotals(previousStart, start),
-      prisma.billingEvent.aggregate({ where: { createdAt: { gte: start } }, _sum: { amountCents: true } }),
+      prisma.billingEvent.aggregate({ where: { createdAt: { gte: start, lt: end } }, _sum: { amountCents: true } }),
       prisma.billingEvent.aggregate({ where: { createdAt: { gte: previousStart, lt: start } }, _sum: { amountCents: true } }),
       prisma.$queryRaw<{ day: string; signups: number; projects: number; deployments: number; failed: number; tokens: number }[]>`
         SELECT
-          to_char(d.day, 'YYYY-MM-DD') AS day,
-          (SELECT count(*)::int FROM users u WHERE u."createdAt" >= d.day AND u."createdAt" < d.day + interval '1 day') AS signups,
-          (SELECT count(*)::int FROM apps a WHERE a."parentProjectId" IS NULL AND a."createdAt" >= d.day AND a."createdAt" < d.day + interval '1 day') AS projects,
-          (SELECT count(*)::int FROM deployments p WHERE p."createdAt" >= d.day AND p."createdAt" < d.day + interval '1 day') AS deployments,
-          (SELECT count(*)::int FROM deployments p WHERE p.status = 'FAILED' AND p."createdAt" >= d.day AND p."createdAt" < d.day + interval '1 day') AS failed,
-          (SELECT coalesce(sum(t.tokens), 0)::float8 FROM token_usages t WHERE t."createdAt" >= d.day AND t."createdAt" < d.day + interval '1 day') AS tokens
-        FROM ${daySeries(days)}
+          ${bucketLabel(range)} AS day,
+          (SELECT count(*)::int FROM users u WHERE u."createdAt" >= d.day AND u."createdAt" < ${next}) AS signups,
+          (SELECT count(*)::int FROM apps a WHERE a."parentProjectId" IS NULL AND a."createdAt" >= d.day AND a."createdAt" < ${next}) AS projects,
+          (SELECT count(*)::int FROM deployments p WHERE p."createdAt" >= d.day AND p."createdAt" < ${next}) AS deployments,
+          (SELECT count(*)::int FROM deployments p WHERE p.status = 'FAILED' AND p."createdAt" >= d.day AND p."createdAt" < ${next}) AS failed,
+          (SELECT coalesce(sum(t.tokens), 0)::float8 FROM token_usages t WHERE t."createdAt" >= d.day AND t."createdAt" < ${next}) AS tokens
+        FROM ${bucketSeries(range)}
         ORDER BY d.day
       `,
     ]);
@@ -178,7 +213,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     const enterpriseSubscribers = subscribers[0].enterprise;
 
     return c.json({
-      days,
+      range: rangeInfo(range),
       totals: {
         users,
         verifiedUsers,
@@ -206,23 +241,24 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     });
   })
   .get("/growth", validate("query", adminRangeQuerySchema), async (c) => {
-    const { days } = c.req.valid("query");
-    const { start } = periods(days);
+    const range = resolveRange(c.req.valid("query"));
+    const { start, end } = range;
+    const next = bucketEnd(range);
 
     const [series, funnelRows, domains, baseline] = await Promise.all([
       prisma.$queryRaw<{ day: string; signups: number; verified: number; projects: number; apps: number; aiApps: number }[]>`
         SELECT
-          to_char(d.day, 'YYYY-MM-DD') AS day,
-          (SELECT count(*)::int FROM users u WHERE u."createdAt" >= d.day AND u."createdAt" < d.day + interval '1 day') AS signups,
-          (SELECT count(*)::int FROM users u WHERE u.verified AND u."createdAt" >= d.day AND u."createdAt" < d.day + interval '1 day') AS verified,
-          (SELECT count(*)::int FROM apps a WHERE a."parentProjectId" IS NULL AND a."createdAt" >= d.day AND a."createdAt" < d.day + interval '1 day') AS projects,
-          (SELECT count(*)::int FROM apps a WHERE a."appEnabled" AND a.kind = 'NODE' AND a."createdAt" >= d.day AND a."createdAt" < d.day + interval '1 day') AS apps,
-          (SELECT count(*)::int FROM apps a WHERE a.kind = 'AI' AND a."createdAt" >= d.day AND a."createdAt" < d.day + interval '1 day') AS "aiApps"
-        FROM ${daySeries(days)}
+          ${bucketLabel(range)} AS day,
+          (SELECT count(*)::int FROM users u WHERE u."createdAt" >= d.day AND u."createdAt" < ${next}) AS signups,
+          (SELECT count(*)::int FROM users u WHERE u.verified AND u."createdAt" >= d.day AND u."createdAt" < ${next}) AS verified,
+          (SELECT count(*)::int FROM apps a WHERE a."parentProjectId" IS NULL AND a."createdAt" >= d.day AND a."createdAt" < ${next}) AS projects,
+          (SELECT count(*)::int FROM apps a WHERE a."appEnabled" AND a.kind = 'NODE' AND a."createdAt" >= d.day AND a."createdAt" < ${next}) AS apps,
+          (SELECT count(*)::int FROM apps a WHERE a.kind = 'AI' AND a."createdAt" >= d.day AND a."createdAt" < ${next}) AS "aiApps"
+        FROM ${bucketSeries(range)}
         ORDER BY d.day
       `,
       prisma.$queryRaw<{ signedUp: number; verified: number; createdProject: number; deployed: number; pro: number }[]>`
-        WITH cohort AS (SELECT id, verified FROM users WHERE "createdAt" >= ${start})
+        WITH cohort AS (SELECT id, verified FROM users WHERE "createdAt" >= ${start} AND "createdAt" < ${end})
         SELECT
           count(*)::int AS "signedUp",
           count(*) FILTER (WHERE c.verified)::int AS verified,
@@ -240,12 +276,12 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       prisma.$queryRaw<{ domain: string; count: number }[]>`
         SELECT lower(split_part(email, '@', 2)) AS domain, count(*)::int AS count
         FROM users
-        WHERE "createdAt" >= ${start}
+        WHERE "createdAt" >= ${start} AND "createdAt" < ${end}
         GROUP BY 1
         ORDER BY 2 DESC
         LIMIT 10
       `,
-      prisma.user.count({ where: { createdAt: { lt: new Date(new Date().setUTCHours(0, 0, 0, 0) - (days - 1) * DAY_MS) } } }),
+      prisma.user.count({ where: { createdAt: { lt: start } } }),
     ]);
 
     let running = baseline;
@@ -254,11 +290,15 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       return { day: row.day, users: running };
     });
 
-    return c.json({ days, series, cumulative, funnel: funnelRows[0], domains });
+    return c.json({ range: rangeInfo(range), series, cumulative, funnel: funnelRows[0], domains });
   })
   .get("/revenue", validate("query", adminPagedRangeQuerySchema), async (c) => {
-    const { days, page } = c.req.valid("query");
-    const { now, start, previousStart } = periods(days);
+    const query = c.req.valid("query");
+    const range = resolveRange(query);
+    const { start, end, previousStart } = range;
+    const { page } = query;
+    const now = new Date();
+    const next = bucketEnd(range);
 
     const [statusRows, verifiedUsers, lifetime, inRange, previousInRange, series, events, eventsTotal, pastDue] = await Promise.all([
       prisma.$queryRaw<{ active: number; activePro: number; activeEnterprise: number; pastDue: number; cancelling: number; ended: number }[]>`
@@ -273,18 +313,18 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       `,
       prisma.user.count({ where: { verified: true } }),
       prisma.billingEvent.aggregate({ _sum: { amountCents: true } }),
-      prisma.billingEvent.groupBy({ by: ["type"], where: { createdAt: { gte: start } }, _count: { _all: true }, _sum: { amountCents: true } }),
+      prisma.billingEvent.groupBy({ by: ["type"], where: { createdAt: { gte: start, lt: end } }, _count: { _all: true }, _sum: { amountCents: true } }),
       prisma.billingEvent.groupBy({ by: ["type"], where: { createdAt: { gte: previousStart, lt: start } }, _count: { _all: true }, _sum: { amountCents: true } }),
       prisma.$queryRaw<{ day: string; subscribers: number; revenue: number; created: number; churned: number }[]>`
         SELECT
-          to_char(d.day, 'YYYY-MM-DD') AS day,
+          ${bucketLabel(range)} AS day,
           (SELECT count(*)::int FROM subscriptions s
-            WHERE s."createdAt" < d.day + interval '1 day'
+            WHERE s."createdAt" < ${next}
               AND ((s."endsAt" IS NULL AND s.status <> 'EXPIRED') OR s."endsAt" > d.day)) AS subscribers,
-          (SELECT coalesce(sum(e."amountCents"), 0)::float8 / 100 FROM billing_events e WHERE e."createdAt" >= d.day AND e."createdAt" < d.day + interval '1 day') AS revenue,
-          (SELECT count(*)::int FROM billing_events e WHERE e.type = 'CREATED' AND e."createdAt" >= d.day AND e."createdAt" < d.day + interval '1 day') AS created,
-          (SELECT count(*)::int FROM billing_events e WHERE e.type IN ('CANCELLED', 'EXPIRED') AND e."createdAt" >= d.day AND e."createdAt" < d.day + interval '1 day') AS churned
-        FROM ${daySeries(days)}
+          (SELECT coalesce(sum(e."amountCents"), 0)::float8 / 100 FROM billing_events e WHERE e."createdAt" >= d.day AND e."createdAt" < ${next}) AS revenue,
+          (SELECT count(*)::int FROM billing_events e WHERE e.type = 'CREATED' AND e."createdAt" >= d.day AND e."createdAt" < ${next}) AS created,
+          (SELECT count(*)::int FROM billing_events e WHERE e.type IN ('CANCELLED', 'EXPIRED') AND e."createdAt" >= d.day AND e."createdAt" < ${next}) AS churned
+        FROM ${bucketSeries(range)}
         ORDER BY d.day
       `,
       prisma.billingEvent.findMany({
@@ -314,7 +354,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     const status = statusRows[0];
 
     return c.json({
-      days,
+      range: rangeInfo(range),
       generatedAt: now,
       totals: {
         ...status,
@@ -350,21 +390,23 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     });
   })
   .get("/builds", validate("query", adminPagedRangeQuerySchema), async (c) => {
-    const { days, page } = c.req.valid("query");
-    const { now, start, previousStart } = periods(days);
+    const query = c.req.valid("query");
+    const range = resolveRange(query);
+    const { start, end, previousStart } = range;
+    const { page } = query;
 
     const [current, previous, series, topFailing, failures, failuresTotal, queue] = await Promise.all([
-      buildStats(start, now),
+      buildStats(start, end),
       buildStats(previousStart, start),
       prisma.$queryRaw<{ day: string; succeeded: number; failed: number; cancelled: number; durationP50: number | null }[]>`
         SELECT
-          to_char(d.day, 'YYYY-MM-DD') AS day,
+          ${bucketLabel(range)} AS day,
           count(p.id) FILTER (WHERE ${SUCCEEDED})::int AS succeeded,
           count(p.id) FILTER (WHERE p.status = 'FAILED')::int AS failed,
           count(p.id) FILTER (WHERE p.status = 'SUPERSEDED' AND p."imageTag" IS NULL)::int AS cancelled,
           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM p."finishedAt" - p."startedAt")) FILTER (WHERE p."startedAt" IS NOT NULL AND p."finishedAt" IS NOT NULL) AS "durationP50"
-        FROM ${daySeries(days)}
-        LEFT JOIN deployments p ON p."createdAt" >= d.day AND p."createdAt" < d.day + interval '1 day'
+        FROM ${bucketSeries(range)}
+        LEFT JOIN deployments p ON p."createdAt" >= d.day AND p."createdAt" < ${bucketEnd(range)}
         GROUP BY d.day
         ORDER BY d.day
       `,
@@ -380,14 +422,14 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         FROM deployments p
         JOIN apps a ON a.id = p."appId"
         JOIN users u ON u.id = a."userId"
-        WHERE p."createdAt" >= ${start}
+        WHERE p."createdAt" >= ${start} AND p."createdAt" < ${end}
         GROUP BY a.id, u.email
         HAVING count(*) FILTER (WHERE p.status = 'FAILED') > 0
         ORDER BY failures DESC
         LIMIT 10
       `,
       prisma.deployment.findMany({
-        where: { status: "FAILED", createdAt: { gte: start } },
+        where: { status: "FAILED", createdAt: { gte: start, lt: end } },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
@@ -400,7 +442,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
           app: { select: { id: true, slug: true, name: true, appName: true, parentProjectId: true, user: { select: { id: true, email: true } } } },
         },
       }),
-      prisma.deployment.count({ where: { status: "FAILED", createdAt: { gte: start } } }),
+      prisma.deployment.count({ where: { status: "FAILED", createdAt: { gte: start, lt: end } } }),
       prisma.deployment.findMany({
         where: { status: { in: ["QUEUED", "BUILDING"] } },
         orderBy: { createdAt: "asc" },
@@ -409,7 +451,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     ]);
 
     return c.json({
-      days,
+      range: rangeInfo(range),
       current,
       previous,
       series,
@@ -463,20 +505,20 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     });
   })
   .get("/ai", validate("query", adminRangeQuerySchema), async (c) => {
-    const { days } = c.req.valid("query");
-    const { now, start, previousStart } = periods(days);
+    const range = resolveRange(c.req.valid("query"));
+    const { start, end, previousStart } = range;
 
     const [current, previous, series, topUsers, topApps, statuses, aiApps, balances, freeUsage] = await Promise.all([
-      tokenTotals(start, now),
+      tokenTotals(start, end),
       tokenTotals(previousStart, start),
       prisma.$queryRaw<{ day: string; paid: number; free: number; runs: number }[]>`
         SELECT
-          to_char(d.day, 'YYYY-MM-DD') AS day,
+          ${bucketLabel(range)} AS day,
           coalesce(sum(t.tokens) FILTER (WHERE NOT t.free), 0)::float8 AS paid,
           coalesce(sum(t.tokens) FILTER (WHERE t.free), 0)::float8 AS free,
           count(t.id)::int AS runs
-        FROM ${daySeries(days)}
-        LEFT JOIN token_usages t ON t."createdAt" >= d.day AND t."createdAt" < d.day + interval '1 day'
+        FROM ${bucketSeries(range)}
+        LEFT JOIN token_usages t ON t."createdAt" >= d.day AND t."createdAt" < ${bucketEnd(range)}
         GROUP BY d.day
         ORDER BY d.day
       `,
@@ -484,7 +526,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         SELECT u.id AS "userId", u.email, coalesce(sum(t.tokens), 0)::float8 AS tokens, count(*)::int AS runs, u."tokenBalance" AS balance
         FROM token_usages t
         JOIN users u ON u.id = t."userId"
-        WHERE t."createdAt" >= ${start}
+        WHERE t."createdAt" >= ${start} AND t."createdAt" < ${end}
         GROUP BY u.id
         ORDER BY tokens DESC
         LIMIT 10
@@ -493,7 +535,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         SELECT t."appName", t."appId", coalesce(sum(t.tokens), 0)::float8 AS tokens, count(*)::int AS runs,
           coalesce(sum(t."inputTokens"), 0)::float8 AS "inputTokens", coalesce(sum(t."outputTokens"), 0)::float8 AS "outputTokens"
         FROM token_usages t
-        WHERE t."createdAt" >= ${start}
+        WHERE t."createdAt" >= ${start} AND t."createdAt" < ${end}
         GROUP BY t."appName", t."appId"
         ORDER BY tokens DESC
         LIMIT 10
@@ -505,7 +547,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     ]);
 
     return c.json({
-      days,
+      range: rangeInfo(range),
       period: {
         tokens: compare(current.tokens, previous.tokens),
         paid: compare(current.paid, previous.paid),
@@ -525,14 +567,24 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     });
   })
   .get("/resources", validate("query", adminResourcesQuerySchema), async (c) => {
-    const { range } = c.req.valid("query");
-    const bucket = RESOURCE_BUCKETS[range];
-    const since = new Date(Date.now() - bucket.hours * 60 * 60 * 1000);
+    const query = c.req.valid("query");
+    let since = new Date(Date.now() - RESOURCE_BUCKETS[query.range].hours * 60 * 60 * 1000);
+    let until = new Date();
+    let seconds: number = RESOURCE_BUCKETS[query.range].seconds;
+    if (query.from && query.to) {
+      const custom = resolveRange({ days: 1, from: query.from, to: query.to });
+      since = custom.start;
+      until = custom.end;
+      seconds = 24 * 60 * 60;
+      if (custom.bucket === "hour") {
+        seconds = 60 * 60;
+      }
+    }
 
     const [series, latest, topApps] = await Promise.all([
       prisma.$queryRaw<ResourceRow[]>`
         SELECT
-          to_timestamp(floor(extract(epoch FROM "createdAt") / ${bucket.seconds}::int) * ${bucket.seconds}::int) AS t,
+          to_timestamp(floor(extract(epoch FROM "createdAt") / ${seconds}::int) * ${seconds}::int) AS t,
           avg("cpuPercent")::float8 AS "cpuPercent",
           avg(load1)::float8 AS load1,
           avg("memUsed")::float8 AS "memUsed",
@@ -546,7 +598,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
           avg("dbBytes")::float8 AS "dbBytes",
           avg("storageBytes")::float8 AS "storageBytes"
         FROM metric_samples
-        WHERE "createdAt" >= ${since}
+        WHERE "createdAt" >= ${since} AND "createdAt" < ${until}
         GROUP BY 1
         ORDER BY 1
       `,
@@ -565,7 +617,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         FROM app_metric_samples m
         JOIN apps a ON a.id = m."appId"
         JOIN users u ON u.id = a."userId"
-        WHERE m."createdAt" >= ${since}
+        WHERE m."createdAt" >= ${since} AND m."createdAt" < ${until}
         GROUP BY a.id, u.email
         ORDER BY "avgMemory" DESC
         LIMIT 15
@@ -589,5 +641,5 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       };
     }
 
-    return c.json({ range, series, latest: latestSample, topApps });
+    return c.json({ range: query.range, series, latest: latestSample, topApps });
   });

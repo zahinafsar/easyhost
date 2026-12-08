@@ -5,7 +5,7 @@ export type AdminUserFilters = { page: number; search: string; plan: "all" | "fr
 
 export type AdminProjectFilters = { page: number; search: string; state: "all" | "running" | "stopped" | "suspended"; sort: "newest" | "oldest" | "updated" | "name" };
 
-export type ResourceRange = "24h" | "7d" | "30d";
+export type AdminRange = Record<string, string>;
 
 export const adminQuery = () => {
   const query = {
@@ -18,28 +18,28 @@ export const adminQuery = () => {
         refetchInterval: 15 * 1000,
       }),
 
-    overview: (days: number) =>
+    overview: (range: AdminRange) =>
       queryOptions({
-        queryKey: createKey(...query.all, "overview", { days }),
-        queryFn: () => unwrap(api.admin.overview.$get({ query: { days: String(days) } })),
+        queryKey: createKey(...query.all, "overview", range),
+        queryFn: () => unwrap(api.admin.overview.$get({ query: range })),
       }),
 
-    growth: (days: number) =>
+    growth: (range: AdminRange) =>
       queryOptions({
-        queryKey: createKey(...query.all, "growth", { days }),
-        queryFn: () => unwrap(api.admin.growth.$get({ query: { days: String(days) } })),
+        queryKey: createKey(...query.all, "growth", range),
+        queryFn: () => unwrap(api.admin.growth.$get({ query: range })),
       }),
 
-    revenue: (days: number, page: number) =>
+    revenue: (range: AdminRange, page: number) =>
       queryOptions({
-        queryKey: createKey(...query.all, "revenue", { days, page }),
-        queryFn: () => unwrap(api.admin.revenue.$get({ query: { days: String(days), page: String(page) } })),
+        queryKey: createKey(...query.all, "revenue", { ...range, page }),
+        queryFn: () => unwrap(api.admin.revenue.$get({ query: { ...range, page: String(page) } })),
       }),
 
-    builds: (days: number, page: number) =>
+    builds: (range: AdminRange, page: number) =>
       queryOptions({
-        queryKey: createKey(...query.all, "builds", { days, page }),
-        queryFn: () => unwrap(api.admin.builds.$get({ query: { days: String(days), page: String(page) } })),
+        queryKey: createKey(...query.all, "builds", { ...range, page }),
+        queryFn: () => unwrap(api.admin.builds.$get({ query: { ...range, page: String(page) } })),
         refetchInterval: 15 * 1000,
       }),
 
@@ -49,16 +49,16 @@ export const adminQuery = () => {
         queryFn: () => unwrap(api.admin.deployments[":id"].$get({ param: { id } })),
       }),
 
-    ai: (days: number) =>
+    ai: (range: AdminRange) =>
       queryOptions({
-        queryKey: createKey(...query.all, "ai", { days }),
-        queryFn: () => unwrap(api.admin.ai.$get({ query: { days: String(days) } })),
+        queryKey: createKey(...query.all, "ai", range),
+        queryFn: () => unwrap(api.admin.ai.$get({ query: range })),
       }),
 
-    resources: (range: ResourceRange) =>
+    resources: (range: AdminRange) =>
       queryOptions({
-        queryKey: createKey(...query.all, "resources", { range }),
-        queryFn: () => unwrap(api.admin.resources.$get({ query: { range } })),
+        queryKey: createKey(...query.all, "resources", range),
+        queryFn: () => unwrap(api.admin.resources.$get({ query: range })),
         refetchInterval: 60 * 1000,
       }),
 

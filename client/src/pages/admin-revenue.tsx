@@ -52,9 +52,9 @@ const amountText = (amount: number) => {
 };
 
 export const AdminRevenuePage = () => {
-  const { days } = useAdminRange();
+  const { range } = useAdminRange();
   const { page, setPage } = usePageParam();
-  const { data } = useQuery(adminQuery().revenue(days, page));
+  const { data } = useQuery(adminQuery().revenue(range, page));
 
   return (
     <Stack gap={6}>

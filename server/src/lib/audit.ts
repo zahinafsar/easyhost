@@ -10,7 +10,10 @@ export type AuditAction =
   | "user.impersonate"
   | "project.delete"
   | "domain.unblock"
-  | "cleanup.run";
+  | "cleanup.run"
+  | "support.take_over"
+  | "support.return_to_ai"
+  | "support.close";
 
 export const AUDIT_ACTIONS: AuditAction[] = [
   "user.block",
@@ -22,11 +25,14 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   "project.delete",
   "domain.unblock",
   "cleanup.run",
+  "support.take_over",
+  "support.return_to_ai",
+  "support.close",
 ];
 
 type Admin = { id: string; email: string };
 
-type Target = { type: "user" | "project" | "domain" | "system"; id?: string; label?: string };
+type Target = { type: "user" | "project" | "domain" | "system" | "support"; id?: string; label?: string };
 
 export const audit = async (admin: Admin, action: AuditAction, target: Target, meta: Prisma.InputJsonObject = {}) => {
   console.log(`[audit] ${admin.email} ${action} ${target.type} ${target.label ?? target.id ?? ""}`);

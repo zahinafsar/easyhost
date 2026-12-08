@@ -45,6 +45,9 @@ const TargetLink = ({ type, id, label }: { type: string; id: string | null; labe
   if (type === "project") {
     return <Link to={`/admin/projects/${id}`}>{label ?? id}</Link>;
   }
+  if (type === "support") {
+    return <Link to={`/admin/support?chat=${id}`}>{label ?? id}</Link>;
+  }
   return (
     <Text as="span" size="sm">
       {label ?? id}
