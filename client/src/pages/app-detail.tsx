@@ -58,6 +58,7 @@ import { Box } from "@/components/ui/box";
 import { CodeEditor } from "@/components/code-editor";
 import { TemplateGrid, type DockerfileTemplate } from "@/components/dockerfile-templates";
 import { CopyButton } from "@/components/ui/copy-button";
+import { SearchSelect } from "@/components/search-select";
 import { selectedProjectId } from "@/lib/project";
 import { api, unwrap } from "@/lib/api";
 import { appsQuery, githubQuery, projectsQuery, userQuery } from "@/lib/queries";
@@ -401,32 +402,28 @@ const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: bool
           </DialogHeader>
           <Form onSubmit={() => connect.mutate(undefined)}>
             <Field label="Repository" htmlFor="github-repo">
-              <Select value={repo} onValueChange={pickRepo} disabled={!repos.data?.repos.length}>
-                <SelectTrigger id="github-repo">
-                  <SelectValue placeholder={repos.isLoading ? "Loading repositories" : "Select a repository"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {repos.data?.repos.map((item) => (
-                    <SelectItem key={item.id} value={item.fullName}>
-                      {item.fullName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchSelect
+                id="github-repo"
+                value={repo}
+                options={repos.data?.repos.map((item) => item.fullName) ?? []}
+                onChange={pickRepo}
+                placeholder={repos.isLoading ? "Loading repositories" : "Select a repository"}
+                searchPlaceholder="Search repositories"
+                emptyText="No repositories found"
+                disabled={!repos.data?.repos.length}
+              />
             </Field>
             <Field label="Branch" htmlFor="github-branch">
-              <Select value={branch} onValueChange={setBranch} disabled={!branches.data?.branches.length}>
-                <SelectTrigger id="github-branch">
-                  <SelectValue placeholder={branches.isLoading ? "Loading branches" : "Select a branch"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {branches.data?.branches.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchSelect
+                id="github-branch"
+                value={branch}
+                options={branches.data?.branches ?? []}
+                onChange={setBranch}
+                placeholder={branches.isLoading ? "Loading branches" : "Select a branch"}
+                searchPlaceholder="Search branches"
+                emptyText="No branches found"
+                disabled={!branches.data?.branches.length}
+              />
             </Field>
             <HStack gap={3}>
               <Switch id="github-auto-deploy" checked={autoDeploy} onCheckedChange={setAutoDeploy} />
@@ -633,6 +630,28 @@ const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; n
           </Form>
         </CardContent>
       </Card>
+      {app.kind !== "AI" && (
+        <Card>
+          <CardHeader className="border-b">
+            <CardTitle>GitHub</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Stack direction="responsive" gap={4} justify="between" className="md:items-center">
+              {app.githubRepo && (
+                <Text weight="medium">
+                  Connected to{" "}
+                  <Link href={`https://github.com/${app.githubRepo}`} className="font-mono text-[13px]">
+                    {app.githubRepo}
+                  </Link>{" "}
+                  on {app.githubBranch}
+                </Text>
+              )}
+              {!app.githubRepo && <Text weight="medium">Deploy from a GitHub repository on every push</Text>}
+              <GithubButton app={app} />
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
       {current?.role === "owner" && app.parentProjectId && (
         <Card>
           <CardHeader className="border-b">
@@ -665,28 +684,6 @@ const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; n
                 </ConfirmButton>
               </HStack>
             </Field>
-          </CardContent>
-        </Card>
-      )}
-      {app.kind !== "AI" && (
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle>GitHub</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Stack direction="responsive" gap={4} justify="between" className="md:items-center">
-              {app.githubRepo && (
-                <Text weight="medium">
-                  Connected to{" "}
-                  <Link href={`https://github.com/${app.githubRepo}`} className="font-mono text-[13px]">
-                    {app.githubRepo}
-                  </Link>{" "}
-                  on {app.githubBranch}
-                </Text>
-              )}
-              {!app.githubRepo && <Text weight="medium">Deploy from a GitHub repository on every push</Text>}
-              <GithubButton app={app} />
-            </Stack>
           </CardContent>
         </Card>
       )}
@@ -795,7 +792,6 @@ export const AppDetailPage = () => {
         }
         action={
           <>
-            {!isAi && <GithubButton app={app} />}
             {isAi && (
               <Link to={`/builder/${app.id}`} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary" })}>
                 <Sparkles />

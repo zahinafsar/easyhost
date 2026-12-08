@@ -10,6 +10,9 @@ const REGISTRY_SECRET = "registry-password";
 const BUILDER_IMAGE = "docker:27.5.1-cli";
 const BUILD_TIMEOUT = "600s";
 const POLL_MS = 3000;
+const REQUEST_TIMEOUT_MS = 30000;
+const UPLOAD_TIMEOUT_MS = 300000;
+const MAX_WATCH_FAILURES = 20;
 
 const auth = new GoogleAuth({
   credentials: {
@@ -21,11 +24,11 @@ const auth = new GoogleAuth({
 
 const buildsUrl = `https://cloudbuild.googleapis.com/v1/projects/${env.gcp.projectId}/locations/${REGION}/builds`;
 
-const request = async (url: string, init: RequestInit = {}) => {
+const request = async (url: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS) => {
   const token = await auth.getAccessToken();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers });
+  return fetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
 };
 
 const expectOk = async (response: Response, action: string) => {
@@ -46,7 +49,7 @@ const uploadSource = async (name: string, body: Buffer) => {
     method: "POST",
     headers: { "Content-Type": "application/gzip" },
     body: new Uint8Array(body),
-  });
+  }, UPLOAD_TIMEOUT_MS);
   await expectOk(response, "Uploading build source");
 };
 
@@ -183,9 +186,22 @@ export const watchBuild = async (buildId: string, onLine: (line: string) => void
     }
   };
 
+  let failures = 0;
   while (true) {
-    const build = await getBuild(buildId);
-    await drain();
+    let build: BuildStatus;
+    try {
+      build = await getBuild(buildId);
+      await drain();
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      if (failures >= MAX_WATCH_FAILURES) {
+        throw error;
+      }
+      console.error(`[cloud-build] watching ${buildId} failed (${failures}/${MAX_WATCH_FAILURES})`, error);
+      await sleep(POLL_MS);
+      continue;
+    }
     if (!RUNNING.includes(build.status)) {
       await drain();
       if (partial) {
