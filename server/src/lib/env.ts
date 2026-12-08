@@ -1,3 +1,5 @@
+import { createPrivateKey } from "node:crypto";
+
 const REQUIRED = [
   "DATABASE_URL",
   "JWT_SECRET",
@@ -29,6 +31,12 @@ const REQUIRED = [
   "GCP_SERVICE_ACCOUNT_KEY",
   "REGISTRY_URL",
   "REGISTRY_PASSWORD",
+  "GITHUB_APP_ID",
+  "GITHUB_APP_SLUG",
+  "GITHUB_APP_CLIENT_ID",
+  "GITHUB_APP_CLIENT_SECRET",
+  "GITHUB_APP_PRIVATE_KEY",
+  "GITHUB_WEBHOOK_SECRET",
 ] as const;
 
 const NPM_REQUIRED = ["NPM_API_URL", "NPM_API_EMAIL", "NPM_API_PASSWORD"] as const;
@@ -145,6 +153,23 @@ const readPaddle = () => {
   };
 };
 
+const readGithub = () => {
+  const privateKey = Buffer.from(raw("GITHUB_APP_PRIVATE_KEY"), "base64").toString("utf8");
+  try {
+    createPrivateKey(privateKey);
+  } catch {
+    throw new Error("Environment variable GITHUB_APP_PRIVATE_KEY must be the base64 encoded private key (.pem) of the GitHub App");
+  }
+  return {
+    appId: matching("GITHUB_APP_ID", /^\d+$/, "the numeric GitHub App ID"),
+    slug: matching("GITHUB_APP_SLUG", /^[a-z0-9-]+$/, "the GitHub App slug from its public URL"),
+    clientId: raw("GITHUB_APP_CLIENT_ID").trim(),
+    clientSecret: raw("GITHUB_APP_CLIENT_SECRET").trim(),
+    privateKey,
+    webhookSecret: raw("GITHUB_WEBHOOK_SECRET").trim(),
+  };
+};
+
 export const env = {
   isProduction: process.env.NODE_ENV === "production",
   jwtSecret: raw("JWT_SECRET"),
@@ -176,6 +201,7 @@ export const env = {
     bucket: raw("GCB_BUCKET"),
     serviceAccount: readServiceAccount(),
   },
+  github: readGithub(),
   registry: {
     url: registryUrl.origin,
     host: registryUrl.host,

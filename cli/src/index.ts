@@ -3,7 +3,8 @@ import { Command } from "commander";
 import { forgotPassword, login, logout, register, resendVerification, verify, whoami } from "./commands/auth.js";
 import { createApp, deleteApp, listApps, renameApp, transferApp } from "./commands/apps.js";
 import { createProject, deleteProject, link, listProjects, logs, projectInfo, renameProject, start, stop } from "./commands/projects.js";
-import { deploy, deploymentLog, listDeployments, redeploy } from "./commands/deploy.js";
+import { deploy, deployFromGithub, deploymentLog, listDeployments, redeploy } from "./commands/deploy.js";
+import { githubAutoDeploy, githubConnect, githubDisconnect, githubStatus } from "./commands/github.js";
 import { importEnv, listEnv, setEnv, unsetEnv } from "./commands/env.js";
 import { dockerfileTemplate, resetBuild, setBuild, setDockerfile, showBuild, showDockerfile } from "./commands/build.js";
 import { addDomain, listDomains, removeDomain, verifyDomain } from "./commands/domains.js";
@@ -102,7 +103,7 @@ appScoped(program.command("link").description("Link the current folder to a proj
 appScoped(program.command("deploy").description("Upload and deploy the app in this folder").option("--verbose", "Stream the build log")).action(
   deploy,
 );
-appScoped(program.command("redeploy").description("Rebuild the latest upload").option("--verbose", "Stream the build log")).action(redeploy);
+appScoped(program.command("redeploy").description("Rebuild the latest source (upload or GitHub commit)").option("--verbose", "Stream the build log")).action(redeploy);
 appScoped(program.command("start").description("Start a stopped app or wake a sleeping one")).action(start);
 appScoped(program.command("stop").description("Stop the running app")).action(stop);
 appScoped(program.command("logs").description("Show runtime logs").option("--tail <lines>", "Number of lines", "200")).action(logs);
@@ -132,6 +133,21 @@ appScoped(
     .argument("[id]", "node, bun, python, go, ruby, php, rust or zig")
     .option("--apply", "Save the template as the app's Dockerfile"),
 ).action(dockerfileTemplate);
+
+const github = program.command("github").description("Deploy from a GitHub repository on every push");
+appScoped(github.command("status").description("Show the connected repository and branch")).action(githubStatus);
+appScoped(
+  github
+    .command("connect")
+    .description("Connect a repository: deploys now and on every push to the branch")
+    .option("--repo <owner/name>", "Repository")
+    .option("--branch <branch>", "Branch (defaults to the repository's default branch)")
+    .option("--account <login>", "GitHub account or organization (when several are linked)")
+    .option("--no-auto-deploy", "Only deploy with `rever github deploy`, not on push"),
+).action(githubConnect);
+appScoped(github.command("auto-deploy").description("Turn deploy on push on or off").argument("<state>", "on or off")).action(githubAutoDeploy);
+appScoped(github.command("deploy").description("Build and deploy the newest commit of the branch").option("--verbose", "Stream the build log")).action(deployFromGithub);
+appScoped(github.command("disconnect").description("Stop deploying from GitHub").option("--yes", "Confirm")).action(githubDisconnect);
 
 const domains = program.command("domains").description("Custom domains");
 appScoped(domains.command("list").description("List domains and the DNS target")).action(listDomains);

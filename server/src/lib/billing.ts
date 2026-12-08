@@ -67,7 +67,7 @@ export const buildLimitError = async (projectId: string) => {
     return null;
   }
   const used = await prisma.deployment.count({
-    where: { app: { userId: ownerId }, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
+    where: { app: { userId: ownerId }, artifactKey: { not: null }, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
   });
   if (used < plan.buildsPerDay) {
     return null;

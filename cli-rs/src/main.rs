@@ -8,7 +8,7 @@ mod ui;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use commands::{apps, auth, billing, build, db, deploy, domains, env, members, projects, skill, storage, update};
+use commands::{apps, auth, billing, build, db, deploy, domains, env, github, members, projects, skill, storage, update};
 use error::Result;
 use project::Scope;
 
@@ -123,7 +123,7 @@ enum Command {
         #[arg(long, help = "Stream the build log")]
         verbose: bool,
     },
-    #[command(about = "Rebuild the latest upload")]
+    #[command(about = "Rebuild the latest source (upload or GitHub commit)")]
     Redeploy {
         #[command(flatten)]
         scope: AppArgs,
@@ -149,6 +149,8 @@ enum Command {
     Build(BuildCommand),
     #[command(subcommand, about = "Custom domains")]
     Domains(DomainsCommand),
+    #[command(subcommand, about = "Deploy from a GitHub repository on every push")]
+    Github(GithubCommand),
     #[command(subcommand, about = "Manage the apps in a project")]
     Apps(AppsCommand),
     #[command(about = "Plan, usage and your subscription")]
@@ -308,6 +310,52 @@ enum DomainsCommand {
         hostname: String,
         #[command(flatten)]
         scope: AppArgs,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Toggle {
+    On,
+    Off,
+}
+
+#[derive(Subcommand)]
+enum GithubCommand {
+    #[command(about = "Show the connected repository and branch")]
+    Status(AppArgs),
+    #[command(about = "Connect a repository: deploys now and on every push to the branch")]
+    Connect {
+        #[command(flatten)]
+        scope: AppArgs,
+        #[arg(long, value_name = "owner/name", help = "Repository")]
+        repo: Option<String>,
+        #[arg(long, value_name = "branch", help = "Branch (defaults to the repository's default branch)")]
+        branch: Option<String>,
+        #[arg(long, value_name = "login", help = "GitHub account or organization (when several are linked)")]
+        account: Option<String>,
+        #[arg(long, help = "Only deploy with `rever github deploy`, not on push")]
+        no_auto_deploy: bool,
+    },
+    #[command(about = "Turn deploy on push on or off")]
+    AutoDeploy {
+        #[arg(value_enum)]
+        state: Toggle,
+        #[command(flatten)]
+        scope: AppArgs,
+    },
+    #[command(about = "Build and deploy the newest commit of the branch")]
+    Deploy {
+        #[command(flatten)]
+        scope: AppArgs,
+        #[arg(long, help = "Stream the build log")]
+        verbose: bool,
+    },
+    #[command(about = "Stop deploying from GitHub")]
+    Disconnect {
+        #[command(flatten)]
+        scope: AppArgs,
+        #[arg(long, help = "Confirm")]
+        yes: bool,
     },
 }
 
@@ -567,6 +615,15 @@ fn run(command: Command) -> Result<()> {
                     build::dockerfile_template(id, apply, &scope.scope())
                 }
             },
+        },
+        Command::Github(command) => match command {
+            GithubCommand::Status(scope) => github::status(&scope.scope()),
+            GithubCommand::Connect { scope, repo, branch, account, no_auto_deploy } => {
+                github::connect(&scope.scope(), account, repo, branch, no_auto_deploy)
+            }
+            GithubCommand::AutoDeploy { state, scope } => github::auto_deploy(&scope.scope(), matches!(state, Toggle::On)),
+            GithubCommand::Deploy { scope, verbose } => deploy::deploy_from_github(&scope.scope(), verbose),
+            GithubCommand::Disconnect { scope, yes } => github::disconnect(&scope.scope(), yes),
         },
         Command::Domains(command) => match command {
             DomainsCommand::List(scope) => domains::list_domains(&scope.scope()),

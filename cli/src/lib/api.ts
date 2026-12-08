@@ -10,6 +10,10 @@ export type App = {
   env: Record<string, string>;
   rootDir: string | null;
   dockerfile: string | null;
+  githubInstallationId: string | null;
+  githubRepo: string | null;
+  githubBranch: string | null;
+  githubAutoDeploy: boolean;
   createdAt: string;
   updatedAt: string;
 };

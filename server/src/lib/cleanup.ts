@@ -125,7 +125,7 @@ const scanArtifacts = async () => {
       select: { artifactKey: true },
     }),
   ]);
-  const keep = new Set([...active, ...deployed].map((deployment) => deployment.artifactKey));
+  const keep = new Set([...active, ...deployed].map((deployment) => deployment.artifactKey).filter((key): key is string => Boolean(key)));
   const junk = objects.filter((object) => !keep.has(object.name) && isOld(object.lastModified));
   return { keys: junk.map((object) => object.name), bytes: sum(junk.map((object) => object.size)) };
 };

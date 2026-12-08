@@ -58,7 +58,7 @@ const faqs = [
   },
   {
     q: "Do I need to connect GitHub or change my project?",
-    a: "No. <code>rever deploy</code> packages the project folder and uploads it, and there is no Git integration. The only thing an app needs is a Dockerfile, which you or your agent start from a template with <code>rever build dockerfile template</code>.",
+    a: "No. <code>rever deploy</code> packages the project folder and uploads it. If you prefer, connect a GitHub repository instead and every push to the branch you choose deploys the app. Either way the only thing an app needs is a Dockerfile, which you or your agent start from a template with <code>rever build dockerfile template</code>.",
   },
   {
     q: "Can I use my own domain?",
@@ -66,7 +66,7 @@ const faqs = [
   },
   {
     q: "How is Reverhost different from Vercel?",
-    a: 'Vercel runs Next.js on serverless functions behind a global CDN. Reverhost runs each app as one container in a single region and includes Postgres and S3 storage in the same free account, all scriptable by a coding agent through one CLI. Reverhost has no preview deployments, Git integration or edge network. Read the full <a href="/vercel-alternative">comparison</a>.',
+    a: 'Vercel runs Next.js on serverless functions behind a global CDN. Reverhost runs each app as one container in a single region and includes Postgres and S3 storage in the same free account, all scriptable by a coding agent through one CLI. Reverhost deploys from the CLI or from GitHub pushes, but has no preview deployments or edge network. Read the full <a href="/vercel-alternative">comparison</a>.',
   },
   {
     q: "Can I build an app without writing code?",

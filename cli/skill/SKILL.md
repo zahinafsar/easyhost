@@ -70,7 +70,7 @@ Common fixes:
 - App starts but the URL fails: it is not listening on `0.0.0.0:$PORT`.
 - Daily build limit reached: wait or upgrade (`billing` shows the limit); do not loop deploys.
 
-After changing env vars or build settings, run `rever redeploy --json` (rebuilds the last upload). After changing code, run `deploy` again.
+After changing env vars or build settings, run `rever redeploy --json` (rebuilds the last source, upload or GitHub commit). After changing code, run `deploy` again, unless the app deploys from GitHub (`rever github status --json`): then pushing to the connected branch deploys it.
 
 ## Commands
 
@@ -85,6 +85,9 @@ Environment and build:
 - `env list | set KEY=VALUE... | unset KEY... | import <file>`
 - `build show`, `build set --root-dir <dir>` (build context, `""` for the project root), `build reset`
 - `build dockerfile show`, `build dockerfile set -f -` (reads stdin; agents always use this), `build dockerfile template [id] [--apply]`
+
+GitHub (deploy on push, only when the user asks for it):
+- `github status`, `github connect --repo <owner/name> [--branch <branch>] [--account <login>] [--no-auto-deploy]` (deploys the branch head right away; if no GitHub account is linked it fails with an install link: give it to the user, they open it in a browser, then run connect again), `github auto-deploy on|off`, `github deploy [--verbose]` (newest commit), `github disconnect --yes`
 
 Custom domains:
 - `domains list | add <hostname> | verify <hostname> | remove <hostname>`

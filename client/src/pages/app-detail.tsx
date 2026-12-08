@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, FileText, GitBranch, GitCommitHorizontal, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, Unlink, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Alert,
@@ -25,6 +25,7 @@ import {
   Icon,
   IconButton,
   Input,
+  Label,
   Link,
   Pre,
   SegmentedControl,
@@ -35,6 +36,7 @@ import {
   SelectValue,
   Skeleton,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -57,7 +59,7 @@ import { TemplateGrid, type DockerfileTemplate } from "@/components/dockerfile-t
 import { CopyButton } from "@/components/ui/copy-button";
 import { selectedProjectId } from "@/lib/project";
 import { api, unwrap } from "@/lib/api";
-import { appsQuery, projectsQuery, userQuery } from "@/lib/queries";
+import { appsQuery, githubQuery, projectsQuery, userQuery } from "@/lib/queries";
 import { formatDate } from "@/lib/format";
 import { mergeEnv, parseEnv, stringifyEnv, type EnvRow } from "@/lib/dotenv";
 import { useApiMutation } from "@/hooks/use-api-mutation";
@@ -301,6 +303,217 @@ const BuildSettings = ({ appId, initial }: { appId: string; initial: { rootDir: 
   );
 };
 
+type GithubApp = {
+  id: string;
+  githubInstallationId: string | null;
+  githubRepo: string | null;
+  githubBranch: string | null;
+  githubAutoDeploy: boolean;
+};
+
+const GithubSource = ({ app }: { app: GithubApp }) => {
+  const returnTo = `/apps/${app.id}?tab=build`;
+  const account = useQuery(githubQuery().account(returnTo));
+  const [installationId, setInstallationId] = useState("");
+  const [repo, setRepo] = useState("");
+  const [branch, setBranch] = useState("");
+  const [autoDeploy, setAutoDeploy] = useState(true);
+  const installations = account.data?.installations ?? [];
+  let activeInstallation = installationId;
+  if (!activeInstallation && installations.length) {
+    activeInstallation = installations[0].installationId;
+  }
+  const repos = useQuery(githubQuery().repos(activeInstallation));
+  const branches = useQuery(githubQuery().branches(activeInstallation, repo));
+  const invalidate = [appsQuery().all];
+
+  const connect = useApiMutation({
+    mutationFn: () => {
+      return unwrap(api.apps[":id"].github.$put({ param: { id: app.id }, json: { installationId: activeInstallation, repo, branch, autoDeploy } }));
+    },
+    invalidate,
+    onSuccess: (result) => toast.success(result.message),
+  });
+  const toggle = useApiMutation({
+    mutationFn: (value: boolean) => unwrap(api.apps[":id"].github.$patch({ param: { id: app.id }, json: { autoDeploy: value } })),
+    invalidate,
+  });
+  const deploy = useApiMutation({
+    mutationFn: () => unwrap(api.apps[":id"].github.deploy.$post({ param: { id: app.id } })),
+    invalidate,
+    success: "Deploying the latest commit",
+  });
+  const disconnect = useApiMutation({
+    mutationFn: () => unwrap(api.apps[":id"].github.$delete({ param: { id: app.id } })),
+    invalidate,
+    success: "GitHub disconnected",
+  });
+
+  const pickRepo = (value: string) => {
+    setRepo(value);
+    const found = repos.data?.repos.find((item) => item.fullName === value);
+    setBranch(found?.defaultBranch ?? "");
+  };
+
+  const pickInstallation = (value: string) => {
+    setInstallationId(value);
+    setRepo("");
+    setBranch("");
+  };
+
+  if (app.githubRepo) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>GitHub</CardTitle>
+          <CardAction>
+            <HStack gap={2}>
+              <Button size="sm" variant="secondary" loading={deploy.isPending} onClick={() => deploy.mutate(undefined)}>
+                <Rocket />
+                Deploy latest
+              </Button>
+              <ConfirmButton
+                title="Disconnect GitHub?"
+                description="Pushes will no longer deploy this app. Existing deployments stay as they are."
+                onConfirm={() => disconnect.mutate(undefined)}
+              >
+                <Button size="sm" variant="secondary">
+                  <Unlink />
+                  Disconnect
+                </Button>
+              </ConfirmButton>
+            </HStack>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <Stack gap={4}>
+            <Facts
+              items={[
+                {
+                  label: "Repository",
+                  value: (
+                    <Link href={`https://github.com/${app.githubRepo}`} className="font-mono text-[13px]">
+                      {app.githubRepo}
+                    </Link>
+                  ),
+                },
+                {
+                  label: "Branch",
+                  value: (
+                    <Text as="span" size="sm" mono>
+                      {app.githubBranch}
+                    </Text>
+                  ),
+                },
+              ]}
+            />
+            <HStack gap={3}>
+              <Switch id="github-auto-deploy" checked={app.githubAutoDeploy} disabled={toggle.isPending} onCheckedChange={(value) => toggle.mutate(value)} />
+              <Label htmlFor="github-auto-deploy">Deploy on every push to {app.githubBranch}</Label>
+            </HStack>
+          </Stack>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (account.isLoading || !account.data) {
+    return <Skeleton className="h-40 w-full rounded-xl" />;
+  }
+
+  if (!installations.length) {
+    return (
+      <Card className="py-0">
+        <EmptyState
+          icon={GitBranch}
+          title="Deploy from GitHub"
+          description="Install the Reverhost GitHub App on your repositories, then every push to the branch you choose deploys this app."
+          action={
+            <HStack gap={2}>
+              <Link href={account.data.installUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({})}>
+                <GitBranch />
+                Connect GitHub
+              </Link>
+              <Link href={account.data.authorizeUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary" })}>
+                Already installed
+              </Link>
+            </HStack>
+          }
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>GitHub</CardTitle>
+        <CardAction>
+          <HStack gap={2}>
+            <Link href={account.data.installUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Plus />
+              Add repositories
+            </Link>
+            <Button size="sm" disabled={!repo || !branch} loading={connect.isPending} onClick={() => connect.mutate(undefined)}>
+              Connect
+            </Button>
+          </HStack>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <Form onSubmit={() => connect.mutate(undefined)}>
+          <Field label="Account" htmlFor="github-account">
+            <Select value={activeInstallation} onValueChange={pickInstallation}>
+              <SelectTrigger id="github-account">
+                <SelectValue placeholder="Select an account" />
+              </SelectTrigger>
+              <SelectContent>
+                {installations.map((item) => (
+                  <SelectItem key={item.installationId} value={item.installationId}>
+                    {item.accountLogin}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Repository" htmlFor="github-repo">
+            <Select value={repo} onValueChange={pickRepo} disabled={!repos.data?.repos.length}>
+              <SelectTrigger id="github-repo">
+                <SelectValue placeholder={repos.isLoading ? "Loading repositories" : "Select a repository"} />
+              </SelectTrigger>
+              <SelectContent>
+                {repos.data?.repos.map((item) => (
+                  <SelectItem key={item.id} value={item.fullName}>
+                    {item.fullName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Branch" htmlFor="github-branch">
+            <Select value={branch} onValueChange={setBranch} disabled={!branches.data?.branches.length}>
+              <SelectTrigger id="github-branch">
+                <SelectValue placeholder={branches.isLoading ? "Loading branches" : "Select a branch"} />
+              </SelectTrigger>
+              <SelectContent>
+                {branches.data?.branches.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <HStack gap={3}>
+            <Switch id="github-connect-auto" checked={autoDeploy} onCheckedChange={setAutoDeploy} />
+            <Label htmlFor="github-connect-auto">Deploy on every push</Label>
+          </HStack>
+        </Form>
+      </CardContent>
+    </Card>
+  );
+};
+
 type Domain = { id: string; hostname: string; status: string; error: string | null };
 
 const DnsRecords = ({ hostname, dnsTarget }: { hostname: string; dnsTarget: { cname: string; ip: string } }) => {
@@ -522,6 +735,21 @@ export const AppDetailPage = () => {
   const [selected, setSelected] = useState<string | null>(null);
   const logs = useQuery({ ...appsQuery().logs(id), enabled: false });
   const projects = useQuery(projectsQuery().list());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<string | null>(searchParams.get("tab"));
+
+  useEffect(() => {
+    const result = searchParams.get("github");
+    if (!result) {
+      return;
+    }
+    if (result === "connected") {
+      toast.success("GitHub connected");
+    } else {
+      toast.error("Could not connect GitHub. Try again.");
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const invalidate = [appsQuery().all, projectsQuery().all, userQuery().all];
 
@@ -651,7 +879,7 @@ export const AppDetailPage = () => {
           { label: "Updated", value: formatDate(app.updatedAt) },
         ]}
       />
-      <Tabs defaultValue={defaultTab}>
+      <Tabs value={tab ?? defaultTab} onValueChange={setTab}>
         <TabsList variant="line" className="mb-2 w-full justify-start">
           {!isAi && <TabsTrigger value="deployments">Deployments</TabsTrigger>}
           <TabsTrigger value="logs" onClick={() => logs.refetch()}>
@@ -665,13 +893,19 @@ export const AppDetailPage = () => {
         <TabsContent value="deployments">
           {!deployments.length && (
             <Card className="py-0">
-              <EmptyState icon={Rocket} title="No deployments" description="Run this in your app folder to deploy it with the CLI." action={
-                  <HStack gap={2} className="h-10 w-full max-w-lg rounded-md border border-input bg-surface pr-1.5 pl-3.5 dark:bg-surface-2">
-                    <Text as="span" size="sm" mono className="min-w-0 flex-1 truncate text-left">
-                      {deployCommand}
-                    </Text>
-                    <CopyButton value={deployCommand} />
-                  </HStack>
+              <EmptyState icon={Rocket} title="No deployments" description="Run this in your app folder to deploy it with the CLI, or connect a GitHub repository." action={
+                  <Stack gap={3} className="w-full max-w-lg items-center">
+                    <HStack gap={2} className="h-10 w-full rounded-md border border-input bg-surface pr-1.5 pl-3.5 dark:bg-surface-2">
+                      <Text as="span" size="sm" mono className="min-w-0 flex-1 truncate text-left">
+                        {deployCommand}
+                      </Text>
+                      <CopyButton value={deployCommand} />
+                    </HStack>
+                    <Button variant="secondary" onClick={() => setTab("build")}>
+                      <GitBranch />
+                      Connect GitHub
+                    </Button>
+                  </Stack>
                 } />
             </Card>
           )}
@@ -681,6 +915,7 @@ export const AppDetailPage = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Deployment</TableHead>
+                  <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Step</TableHead>
                   <TableHead>Created</TableHead>
@@ -699,6 +934,27 @@ export const AppDetailPage = () => {
                         </Text>
                         {index === 0 && <Badge variant="secondary">Latest</Badge>}
                       </HStack>
+                    </TableCell>
+                    <TableCell className="max-w-64">
+                      {deployment.source === "GITHUB" && (
+                        <HStack gap={2} className="min-w-0">
+                          <Icon icon={GitCommitHorizontal} tone="muted" className="shrink-0" />
+                          <Text as="span" size="xs" mono className="shrink-0">
+                            {deployment.commitSha?.slice(0, 7)}
+                          </Text>
+                          <Text as="span" size="sm" tone="muted" className="truncate">
+                            {deployment.commitMessage}
+                          </Text>
+                        </HStack>
+                      )}
+                      {deployment.source === "UPLOAD" && (
+                        <HStack gap={2}>
+                          <Icon icon={Upload} tone="muted" />
+                          <Text as="span" size="sm" tone="muted">
+                            CLI upload
+                          </Text>
+                        </HStack>
+                      )}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={deployment.status} />
@@ -760,7 +1016,10 @@ export const AppDetailPage = () => {
           <EnvEditor key={app.id} appId={app.id} initial={app.env as Record<string, string>} />
         </TabsContent>
         <TabsContent value="build">
-          <BuildSettings key={app.id} appId={app.id} initial={app} />
+          <Stack gap={4}>
+            <GithubSource app={app} />
+            <BuildSettings key={app.id} appId={app.id} initial={app} />
+          </Stack>
         </TabsContent>
         <TabsContent value="domains">
           <DomainsPanel appId={app.id} domains={data.domains} dnsTarget={data.dnsTarget} />

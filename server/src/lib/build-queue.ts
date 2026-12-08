@@ -1,3 +1,4 @@
+import type { DeploymentSource } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { LIMITS } from "./limits.js";
 import { runDeployment } from "./deploy.js";
@@ -44,7 +45,13 @@ const processQueue = async () => {
   }
 };
 
-export const enqueueDeployment = async (appId: string, artifactKey: string) => {
+export type DeploymentOrigin = {
+  source?: DeploymentSource;
+  commitSha?: string | null;
+  commitMessage?: string | null;
+};
+
+export const enqueueDeployment = async (appId: string, artifactKey: string, origin: DeploymentOrigin = {}) => {
   const deployment = await prisma.$transaction(async (tx) => {
     const current = await tx.app.findUnique({ where: { id: appId } });
     if (!current) {
@@ -64,8 +71,8 @@ export const enqueueDeployment = async (appId: string, artifactKey: string) => {
       data: { status: "SUPERSEDED", finishedAt: new Date(), log: "Replaced by a newer deploy\n" },
     });
     return tx.deployment.create({
-      data: { appId, artifactKey },
-      select: { id: true, status: true, step: true, imageTag: true, createdAt: true, finishedAt: true },
+      data: { appId, artifactKey, ...origin },
+      select: { id: true, status: true, step: true, imageTag: true, source: true, commitSha: true, commitMessage: true, createdAt: true, finishedAt: true },
     });
   });
 

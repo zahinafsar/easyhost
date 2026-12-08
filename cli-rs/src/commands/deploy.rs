@@ -359,6 +359,23 @@ pub fn redeploy(scope: &Scope, verbose: bool) -> Result<()> {
     Ok(())
 }
 
+pub fn deploy_from_github(scope: &Scope, verbose: bool) -> Result<()> {
+    let app = resolve_app(scope, false)?;
+    let app_id = s(&app, "id");
+    ui::info(&format!("\nDeploying {} from GitHub\n", ui::bold(&s(&app, "name"))));
+
+    let data = with_spinner(
+        "Fetching the latest commit",
+        |_| "Queued deploy".to_string(),
+        || api::post(&format!("/apps/{app_id}/github/deploy")),
+    )?;
+
+    let deployment_id = s(&data["deployment"], "id");
+    let result = follow_deployment(&app_id, &deployment_id, verbose)?;
+    finish(&app, &deployment_id, &s(&data, "url"), result, None);
+    Ok(())
+}
+
 pub fn list_deployments(scope: &Scope) -> Result<()> {
     let detail = resolve_app_detail(scope)?;
     let deployments = list(&detail, "deployments");

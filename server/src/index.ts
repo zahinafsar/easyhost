@@ -11,6 +11,7 @@ import { inviteRoutes, memberRoutes } from "./routes/members.js";
 import { aiAppRoutes } from "./routes/ai-apps.js";
 import { resetStuckGenerations } from "./lib/ai-agent.js";
 import { appRoutes } from "./routes/apps.js";
+import { githubRoutes, githubWebhookRoutes } from "./routes/github.js";
 import { wakeRoutes } from "./routes/wake.js";
 import { ensureWakeConfig } from "./lib/npm.js";
 import { adminRoutes } from "./routes/admin.js";
@@ -44,11 +45,13 @@ const routes = app
   .route("/members", memberRoutes)
   .route("/invites", inviteRoutes)
   .route("/apps", appRoutes)
+  .route("/github", githubRoutes)
   .route("/ai-apps", aiAppRoutes)
   .route("/tokens", tokenRoutes)
   .route("/oauth", oauthRoutes)
   .route("/billing", billingRoutes)
   .route("/webhooks/paddle", paymentWebhookRoutes)
+  .route("/webhooks/github", githubWebhookRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminAnalyticsRoutes)
   .route("/wake", wakeRoutes);

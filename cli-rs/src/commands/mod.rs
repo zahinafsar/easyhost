@@ -6,6 +6,7 @@ pub mod db;
 pub mod deploy;
 pub mod domains;
 pub mod env;
+pub mod github;
 pub mod members;
 pub mod projects;
 pub mod skill;

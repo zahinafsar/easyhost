@@ -36,6 +36,7 @@ const toc = [
   { href: "#authentication", label: "Authentication" },
   { href: "#projects", label: "Projects and linking" },
   { href: "#deploying", label: "Deploying" },
+  { href: "#github", label: "Deploy from GitHub" },
   { href: "#env", label: "Environment variables" },
   { href: "#build", label: "Build settings" },
   { href: "#logs", label: "Logs" },
@@ -56,6 +57,10 @@ const projectsCode = `rever projects create my-project
 rever projects list
 rever apps create my-api --project <project-slug>
 rever link --project <project-slug> --app <app-slug>`;
+
+const githubCode = `rever github connect --repo acme/web --branch main
+rever github status
+rever github deploy`;
 
 const envCode = `rever env set NEXT_PUBLIC_SITE_URL=https://my-app.easyhost.fun
 rever env import .env.production
@@ -140,7 +145,7 @@ const limits = readLimits();
             "url": "https://reverhost.com/docs",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-29",
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-12-08",
             "author": { "@type": "Organization", "name": "Reverhost", "url": "https://reverhost.com/" },
             "publisher": { "@type": "Organization", "name": "Reverhost", "url": "https://reverhost.com/", "logo": "https://reverhost.com/icon-512.png" }
           },
@@ -280,6 +285,22 @@ const limits = readLimits();
           <Text size="sm">Environment variables are not read from your <InlineCode>.env</InlineCode> files. Set them with <InlineCode>rever env set</InlineCode> or <InlineCode>rever env import .env</InlineCode> before deploying.</Text>
         </Callout>
         <Text tone="muted">Your app is live at <InlineCode>https://&lt;slug&gt;.easyhost.fun</InlineCode> once the build finishes.</Text>
+      </Stack>
+    </Box>
+
+    <Box as="section" id="github" class="doc-section">
+      <Stack gap="md">
+        <Heading level={2} size="lg">Deploy from GitHub</Heading>
+        <Text tone="muted">Connect a GitHub repository and branch to an app, and every push to that branch builds and deploys it. In the dashboard, open the app's Build tab and choose Connect GitHub: install the Reverhost GitHub App on the repositories you want, then pick the account, repository and branch. Connecting deploys the newest commit right away. The app still builds from the Dockerfile stored on it, and the root directory picks a folder in a monorepo.</Text>
+        <CommandList>
+          <CommandRow command="rever github status">Show the connected repository, branch and whether pushes deploy.</CommandRow>
+          <CommandRow command="rever github connect --repo <owner/name> --branch <branch> [--no-auto-deploy]">Connect a repository. Prints the install link when no GitHub account is linked yet.</CommandRow>
+          <CommandRow command="rever github auto-deploy <on|off>">Turn deploy on push on or off.</CommandRow>
+          <CommandRow command="rever github deploy">Build and deploy the newest commit of the branch.</CommandRow>
+          <CommandRow command="rever github disconnect --yes">Stop deploying from GitHub.</CommandRow>
+        </CommandList>
+        <CodeBlock code={githubCode} />
+        <Text tone="muted"><InlineCode>rever deploy</InlineCode> keeps working on a connected app, and <InlineCode>rever redeploy</InlineCode> rebuilds whichever source came last. A push that cannot deploy (no Dockerfile, daily build limit reached) shows up as a failed deployment with the reason in its log. Removing the app's repository from the GitHub App installation disconnects it.</Text>
       </Stack>
     </Box>
 

@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { prisma } from "../lib/prisma.js";
-import { DEPLOY_BUCKET, minio } from "../lib/minio.js";
 import { containerLogs, containerName, startContainer, stopContainer } from "../lib/docker.js";
 import { appHost, appUrl, isPlatformHostname, markDomainFailed, provisionDomain, releaseDomain, resolvesToServer } from "../lib/domains.js";
 import { env } from "../lib/env.js";
@@ -9,15 +8,15 @@ import { deleteApp } from "../lib/delete-project.js";
 import { findProjectApp, projectAppsWhere, resourceSlug, withAppUrl } from "../lib/project-apps.js";
 import { requireProject } from "../middleware/require-project.js";
 import { validate } from "../lib/validator.js";
-import { addDomainSchema, createAppSchema, logsQuerySchema, transferAppSchema, updateBuildSchema, updateEnvSchema, updateProjectSchema } from "../lib/validations.js";
+import { addDomainSchema, connectGithubSchema, createAppSchema, githubAutoDeploySchema, logsQuerySchema, transferAppSchema, updateBuildSchema, updateEnvSchema, updateProjectSchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
-import { SUSPENDED_ERROR, appLimitMessage, buildLimitError, enforceUser, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
-import { MISSING_DOCKERFILE_ERROR } from "../lib/deploy.js";
+import { SUSPENDED_ERROR, appLimitMessage, enforceUser, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
+import { AI_APP_ERROR } from "../lib/deploy.js";
+import { deployBlocker, deployFromGithub, storeArtifact } from "../lib/github-deploy.js";
+import { branchHead, GithubError, repoInfo } from "../lib/github.js";
 import { DOCKERFILE_TEMPLATES } from "../lib/dockerfile-templates.js";
 import { startAiApp } from "../lib/ai-apps.js";
-
-const AI_APP_ERROR = "AI apps are changed from the Builder, not deployed.";
 
 const MAX_ARTIFACT_BYTES = 500 * 1024 * 1024;
 
@@ -26,6 +25,9 @@ const deploymentSummary = {
   status: true,
   step: true,
   imageTag: true,
+  source: true,
+  commitSha: true,
+  commitMessage: true,
   createdAt: true,
   startedAt: true,
   finishedAt: true,
@@ -201,18 +203,9 @@ export const appRoutes = new Hono<UserEnv>()
     if (!app) {
       return c.json({ error: "App not found" }, 404);
     }
-    if (app.kind === "AI") {
-      return c.json({ error: AI_APP_ERROR }, 400);
-    }
-    if (app.suspended) {
-      return c.json({ error: SUSPENDED_ERROR }, 402);
-    }
-    if (!app.dockerfile) {
-      return c.json({ error: MISSING_DOCKERFILE_ERROR }, 400);
-    }
-    const limitError = await buildLimitError(c.get("projectId"));
-    if (limitError) {
-      return c.json({ error: limitError }, 429);
+    const blocker = await deployBlocker(app);
+    if (blocker) {
+      return c.json({ error: blocker.error }, blocker.status);
     }
 
     const body = await c.req.parseBody();
@@ -224,11 +217,7 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: "Build artifact is larger than 500 MB" }, 400);
     }
 
-    const artifactKey = `${app.id}/${Date.now()}.tgz`;
-    await minio.putObject(DEPLOY_BUCKET, artifactKey, Buffer.from(await file.arrayBuffer()), file.size, {
-      "Content-Type": "application/gzip",
-    });
-
+    const artifactKey = await storeArtifact(app.id, Buffer.from(await file.arrayBuffer()));
     const deployment = await enqueueDeployment(app.id, artifactKey);
     return c.json({ deployment, url: appUrl(app.slug) }, 201);
   })
@@ -237,30 +226,123 @@ export const appRoutes = new Hono<UserEnv>()
     if (!app) {
       return c.json({ error: "App not found" }, 404);
     }
-    if (app.kind === "AI") {
-      return c.json({ error: AI_APP_ERROR }, 400);
-    }
-    if (app.suspended) {
-      return c.json({ error: SUSPENDED_ERROR }, 402);
-    }
-    if (!app.dockerfile) {
-      return c.json({ error: MISSING_DOCKERFILE_ERROR }, 400);
-    }
-    const limitError = await buildLimitError(c.get("projectId"));
-    if (limitError) {
-      return c.json({ error: limitError }, 429);
+    const blocker = await deployBlocker(app);
+    if (blocker) {
+      return c.json({ error: blocker.error }, blocker.status);
     }
 
     const latest = await prisma.deployment.findFirst({
-      where: { appId: app.id },
+      where: { appId: app.id, artifactKey: { not: null } },
       orderBy: { createdAt: "desc" },
     });
-    if (!latest) {
-      return c.json({ error: "Nothing to redeploy yet. Upload the source with rever deploy first." }, 400);
+    if (!latest?.artifactKey) {
+      return c.json({ error: "Nothing to redeploy yet. Upload the source with rever deploy or connect a GitHub repository first." }, 400);
     }
 
-    const deployment = await enqueueDeployment(app.id, latest.artifactKey);
+    const deployment = await enqueueDeployment(app.id, latest.artifactKey, {
+      source: latest.source,
+      commitSha: latest.commitSha,
+      commitMessage: latest.commitMessage,
+    });
     return c.json({ deployment, url: appUrl(app.slug) }, 201);
+  })
+  .put("/:id/github", validate("json", connectGithubSchema), async (c) => {
+    const app = await findProjectApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+    if (app.kind === "AI") {
+      return c.json({ error: AI_APP_ERROR }, 400);
+    }
+
+    const { installationId, repo, branch, autoDeploy } = c.req.valid("json");
+    const installation = await prisma.githubInstallation.findUnique({
+      where: { userId_installationId: { userId: c.get("user").id, installationId } },
+    });
+    if (!installation) {
+      return c.json({ error: "This GitHub account is not linked to you. Connect GitHub first." }, 403);
+    }
+
+    let info: Awaited<ReturnType<typeof repoInfo>>;
+    try {
+      info = await repoInfo(installationId, repo);
+      await branchHead(installationId, info.fullName, branch);
+    } catch (error) {
+      if (error instanceof GithubError && error.status === 404) {
+        return c.json({ error: `${repo}@${branch} was not found or the Reverhost GitHub App has no access to it` }, 404);
+      }
+      throw error;
+    }
+
+    const changed = app.githubRepoId !== info.id || app.githubBranch !== branch;
+    const updated = await prisma.app.update({
+      where: { id: app.id },
+      data: { githubInstallationId: installationId, githubRepo: info.fullName, githubRepoId: info.id, githubBranch: branch, githubAutoDeploy: autoDeploy },
+    });
+    if (!changed) {
+      return c.json({ app: withAppUrl(updated), deployment: null, message: "GitHub settings saved" });
+    }
+
+    const blocker = await deployBlocker(updated);
+    if (blocker) {
+      return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${info.fullName}. Not deployed yet: ${blocker.error}` });
+    }
+    try {
+      const deployment = await deployFromGithub(updated);
+      return c.json({ app: withAppUrl(updated), deployment, message: `Connected to ${info.fullName}. Deploying ${branch}.` });
+    } catch (error) {
+      if (error instanceof GithubError) {
+        return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${info.fullName}. Not deployed yet: ${error.message}` });
+      }
+      throw error;
+    }
+  })
+  .patch("/:id/github", validate("json", githubAutoDeploySchema), async (c) => {
+    const app = await findProjectApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+    if (!app.githubRepo) {
+      return c.json({ error: "This app is not connected to GitHub" }, 400);
+    }
+
+    const updated = await prisma.app.update({ where: { id: app.id }, data: { githubAutoDeploy: c.req.valid("json").autoDeploy } });
+    return c.json({ app: withAppUrl(updated) });
+  })
+  .delete("/:id/github", async (c) => {
+    const app = await findProjectApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+
+    const updated = await prisma.app.update({
+      where: { id: app.id },
+      data: { githubInstallationId: null, githubRepo: null, githubRepoId: null, githubBranch: null, githubAutoDeploy: true },
+    });
+    return c.json({ app: withAppUrl(updated), message: "GitHub disconnected" });
+  })
+  .post("/:id/github/deploy", async (c) => {
+    const app = await findProjectApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+    if (!app.githubRepo) {
+      return c.json({ error: "This app is not connected to GitHub" }, 400);
+    }
+    const blocker = await deployBlocker(app);
+    if (blocker) {
+      return c.json({ error: blocker.error }, blocker.status);
+    }
+
+    try {
+      const deployment = await deployFromGithub(app);
+      return c.json({ deployment, url: appUrl(app.slug) }, 201);
+    } catch (error) {
+      if (error instanceof GithubError) {
+        return c.json({ error: error.message }, 400);
+      }
+      throw error;
+    }
   })
   .get("/:id/deployments/:deploymentId", async (c) => {
     const app = await findProjectApp(c.get("projectId"), c.req.param("id"));

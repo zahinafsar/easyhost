@@ -405,7 +405,7 @@ export const COMPETITORS = [
     differences: [
       ["Idle behaviour", "Free web services spin down after 15 minutes", "Free apps sleep after {{sleepLabel}}, paid plans stay on"],
       ["Free Postgres", "Expires 30 days after creation, 1 GB cap", "No expiry, {{freeDb}} on the free plan"],
-      ["Git integration", "Yes", "No, deploys use the CLI"],
+      ["Git integration", "Yes", "Yes, GitHub push to deploy, or the CLI"],
     ],
   },
   {
@@ -419,7 +419,7 @@ export const COMPETITORS = [
     differences: [
       ["Free allowance", "$1 of credit per month", "Fixed limits with no credit meter"],
       ["Billing model", "Usage-based", "Free within limits"],
-      ["Git integration", "Yes", "No, deploys use the CLI"],
+      ["Git integration", "Yes", "Yes, GitHub push to deploy, or the CLI"],
     ],
   },
   {
@@ -504,7 +504,7 @@ export const PRODUCTS = [
     summary: "Containers with {{appMemoryMb}} MB of RAM and {{appCpus}} CPU, built from a Dockerfile you store on the app. Start from 40+ Dockerfile templates or bring your own.",
     points: ["{{freeApps}} apps on Free, {{proApps}} on {{proName}} and {{enterpriseApps}} on {{enterpriseName}}, each on its own `<app-slug>.easyhost.fun` URL", "Any language: Dockerfile templates for popular frameworks in Node.js, Bun, Python, Ruby, PHP, Go, Rust and Zig, plus static sites such as Vite, Angular, Astro, Docusaurus, Gatsby and Hugo", "Pick a template right after creating an app in the dashboard, change it later from the Build tab, or run `rever build dockerfile template <id> --apply`", "Move an app to another project you own from its Settings tab or with `rever apps transfer`", "HTTPS included, and runtime logs and build logs through the CLI"],
     commands: "rever apps create my-api\nrever build dockerfile template node --apply\nrever deploy\nrever logs --tail 200",
-    limits: "One build at a time per app, {{freeBuilds}} on Free, {{proBuilds}} on {{proName}} and {{enterpriseBuilds}} on {{enterpriseName}}, images up to {{maxImageGb}} GB. One region. No preview deployments or Git integration.",
+    limits: "One build at a time per app, {{freeBuilds}} on Free, {{proBuilds}} on {{proName}} and {{enterpriseBuilds}} on {{enterpriseName}}, images up to {{maxImageGb}} GB. One region. Deploys from the CLI or GitHub pushes, no preview deployments.",
     docs: "/docs#deploying",
   },
   {

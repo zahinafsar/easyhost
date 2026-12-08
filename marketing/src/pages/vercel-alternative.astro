@@ -83,7 +83,7 @@ const limits = readLimits();
             "url": "https://reverhost.com/vercel-alternative",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-30",
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-12-08",
             "author": {
               "@type": "Organization",
               "name": "Reverhost",
@@ -160,12 +160,12 @@ const limits = readLimits();
       <Stack gap="md" align="center">
         <Breadcrumbs items={crumbs} />
         <Heading level={1} size="xl" align="center" maxWidth="820px" reveal={0}>A free <Accent>Vercel alternative</Accent> for Next.js apps</Heading>
-        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost is a free place to run a Next.js app when you want a plain Node server with a database and file storage already attached. Vercel is the better choice when you need a global CDN, preview deployments or Git-based workflows. This page lays out the differences so you can pick.</Text>
+        <Text size="lg" tone="muted" align="center" maxWidth="720px" balance reveal={1}>Reverhost is a free place to run a Next.js app when you want a plain Node server with a database and file storage already attached. Vercel is the better choice when you need a global CDN or preview deployments. This page lays out the differences so you can pick.</Text>
         <Stack direction="row" gap="sm" wrap justify="center" reveal={2}>
           <Button href="#table" size="lg" icon="layers">Compare side by side</Button>
           <Button href="#migrate" variant="secondary" size="lg">Moving from Vercel</Button>
         </Stack>
-        <Text size="sm" tone="subtle" align="center">Last updated November 29, 2026</Text>
+        <Text size="sm" tone="subtle" align="center">Last updated December 8, 2026</Text>
       </Stack>
     </Frame>
   </Section>
@@ -184,7 +184,7 @@ const limits = readLimits();
             <Text size="sm" tone="muted">Reverhost includes Postgres and S3 compatible storage in the free account. On Vercel Hobby, a database comes from another provider.</Text>
           </FeatureCard>
           <FeatureCard title="Workflow" icon="terminal" variant="frosted">
-            <Text size="sm" tone="muted">Vercel deploys from Git and gives every branch a preview URL. Reverhost deploys from a CLI that coding agents can drive end to end.</Text>
+            <Text size="sm" tone="muted">Vercel deploys from Git and gives every branch a preview URL. Reverhost deploys from a GitHub branch on every push, or from a CLI that coding agents can drive end to end.</Text>
           </FeatureCard>
           <FeatureCard title="Reach" icon="globe" variant="frosted">
             <Text size="sm" tone="muted">Vercel serves from a global edge network. Reverhost serves from one region.</Text>
@@ -205,7 +205,8 @@ const limits = readLimits();
           <Row><Cell head>Projects</Cell><Cell>3</Cell><Cell>200</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell status="yes">Included in every project</Cell><Cell status="partial">Through integrations</Cell></Row>
           <Row><Cell head>File storage</Cell><Cell status="yes">S3 compatible buckets in every project</Cell><Cell status="yes">Vercel Blob</Cell></Row>
-          <Row><Cell head>Git deploys and previews</Cell><Cell status="no">No</Cell><Cell status="yes">Yes</Cell></Row>
+          <Row><Cell head>Deploy on Git push</Cell><Cell status="yes">Yes, GitHub</Cell><Cell status="yes">Yes</Cell></Row>
+          <Row><Cell head>Preview deployments</Cell><Cell status="no">No</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Global CDN</Cell><Cell status="no">No</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Frameworks</Cell><Cell>Any language with a Dockerfile, including Next.js</Cell><Cell>Many</Cell></Row>
         </Table>
@@ -239,7 +240,7 @@ const limits = readLimits();
         <Box tone="white" border shadow radius="lg" padding="md">
           <List marker="dot" gap="md" divided>
             <ListItem icon="globe" tone="orange">Visitors all over the world and you need pages served from an edge location near them.</ListItem>
-            <ListItem icon="git-branch" tone="orange">Preview deployments for every pull request, or deploys triggered by a Git push.</ListItem>
+            <ListItem icon="git-branch" tone="orange">Preview deployments for every pull request.</ListItem>
             <ListItem icon="activity" tone="orange">Traffic beyond what one {limits.appMemoryMb} MB container can serve.</ListItem>
             <ListItem icon="users" tone="orange">Team features, analytics, firewall rules and the rest of a mature platform.</ListItem>
             <ListItem icon="code" tone="orange">Applications that cannot run as a single container from a Dockerfile.</ListItem>

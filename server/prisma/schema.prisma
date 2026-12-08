@@ -85,6 +85,11 @@ enum DeploymentStatus {
   SUPERSEDED
 }
 
+enum DeploymentSource {
+  UPLOAD
+  GITHUB
+}
+
 model User {
   id                String    @id @default(cuid())
   email             String    @unique
@@ -108,18 +113,19 @@ model User {
   freeAiBuildUsed   Boolean @default(false)
   billingCustomerId String?
 
-  apps           App[]
-  projectMembers ProjectMember[]
-  sentInvites    ProjectInvite[]
-  subscription   Subscription?
-  tokenUsages    TokenUsage[]
-  tokenPurchases TokenPurchase[]
-  billingEvents  BillingEvent[]
-  domainContact  DomainContact?
-  domains        RegisteredDomain[]
-  domainOrders   DomainOrder[]
-  oauthCodes     OAuthCode[]
-  oauthGrants    OAuthGrant[]
+  apps                App[]
+  projectMembers      ProjectMember[]
+  sentInvites         ProjectInvite[]
+  subscription        Subscription?
+  tokenUsages         TokenUsage[]
+  tokenPurchases      TokenPurchase[]
+  billingEvents       BillingEvent[]
+  domainContact       DomainContact?
+  domains             RegisteredDomain[]
+  domainOrders        DomainOrder[]
+  oauthCodes          OAuthCode[]
+  oauthGrants         OAuthGrant[]
+  githubInstallations GithubInstallation[]
 
   @@map("users")
 }
@@ -192,47 +198,53 @@ model Database {
 }
 
 model App {
-  parentProjectId String?
-  parentProject   App?              @relation("ProjectApps", fields: [parentProjectId], references: [id], onDelete: Cascade)
-  projectApps     App[]             @relation("ProjectApps")
-  appName         String?
-  appEnabled      Boolean           @default(true)
-  suspended       Boolean           @default(false)
-  deleting        Boolean           @default(false)
-  id              String            @id @default(cuid())
-  userId          String
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name            String
-  slug            String            @unique
-  env             Json              @default("{}")
-  rootDir         String?
-  dockerfile      String?           @db.Text
-  status          AppStatus         @default(IDLE)
-  containerId     String?
-  lastTrafficAt   DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  deployments     Deployment[]
-  domains         AppDomain[]
-  buckets         Bucket[]
-  databases       Database[]
-  members         ProjectMember[]
-  invites         ProjectInvite[]
-  kind            AppKind           @default(NODE)
-  aiStatus        AiStatus          @default(IDLE)
-  aiError         String?
-  aiAuthSecret    String?
-  aiSteps         Json              @default("[]")
-  aiDatabaseId    String?
-  aiDatabase      Database?         @relation("AiAppDatabase", fields: [aiDatabaseId], references: [id], onDelete: SetNull)
-  aiBucketId      String?
-  aiTheme         String?
-  aiBucket        Bucket?           @relation("AiAppBucket", fields: [aiBucketId], references: [id], onDelete: SetNull)
-  aiMessages      AiMessage[]
-  tokenUsages     TokenUsage[]
-  metricSamples   AppMetricSample[]
+  parentProjectId      String?
+  parentProject        App?              @relation("ProjectApps", fields: [parentProjectId], references: [id], onDelete: Cascade)
+  projectApps          App[]             @relation("ProjectApps")
+  appName              String?
+  appEnabled           Boolean           @default(true)
+  suspended            Boolean           @default(false)
+  deleting             Boolean           @default(false)
+  id                   String            @id @default(cuid())
+  userId               String
+  user                 User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                 String
+  slug                 String            @unique
+  env                  Json              @default("{}")
+  rootDir              String?
+  dockerfile           String?           @db.Text
+  status               AppStatus         @default(IDLE)
+  containerId          String?
+  lastTrafficAt        DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  deployments          Deployment[]
+  domains              AppDomain[]
+  buckets              Bucket[]
+  databases            Database[]
+  members              ProjectMember[]
+  invites              ProjectInvite[]
+  kind                 AppKind           @default(NODE)
+  aiStatus             AiStatus          @default(IDLE)
+  aiError              String?
+  aiAuthSecret         String?
+  aiSteps              Json              @default("[]")
+  aiDatabaseId         String?
+  aiDatabase           Database?         @relation("AiAppDatabase", fields: [aiDatabaseId], references: [id], onDelete: SetNull)
+  aiBucketId           String?
+  aiTheme              String?
+  aiBucket             Bucket?           @relation("AiAppBucket", fields: [aiBucketId], references: [id], onDelete: SetNull)
+  aiMessages           AiMessage[]
+  tokenUsages          TokenUsage[]
+  metricSamples        AppMetricSample[]
+  githubInstallationId String?
+  githubRepo           String?
+  githubRepoId         String?
+  githubBranch         String?
+  githubAutoDeploy     Boolean           @default(true)
 
   @@index([parentProjectId])
+  @@index([githubRepoId])
   @@map("apps")
 }
 
@@ -292,21 +304,21 @@ model RegisteredDomain {
 }
 
 model DomainOrder {
-  id          String            @id @default(cuid())
-  userId      String
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind        DomainOrderKind
-  status      DomainOrderStatus @default(PENDING)
-  domainName  String
-  domainId    String?
-  domain      RegisteredDomain? @relation(fields: [domainId], references: [id], onDelete: SetNull)
-  priceCents  Int
-  costCents   Int
-  paymentId   String?           @unique
-  error       String?
-  paidAt      DateTime?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id         String            @id @default(cuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       DomainOrderKind
+  status     DomainOrderStatus @default(PENDING)
+  domainName String
+  domainId   String?
+  domain     RegisteredDomain? @relation(fields: [domainId], references: [id], onDelete: SetNull)
+  priceCents Int
+  costCents  Int
+  paymentId  String?           @unique
+  error      String?
+  paidAt     DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
 
   @@index([userId, createdAt])
   @@index([status])
@@ -314,18 +326,21 @@ model DomainOrder {
 }
 
 model Deployment {
-  id           String           @id @default(cuid())
-  appId        String
-  app          App              @relation(fields: [appId], references: [id], onDelete: Cascade)
-  status       DeploymentStatus @default(QUEUED)
-  step         DeploymentStep   @default(QUEUED)
-  artifactKey  String
-  imageTag     String?
-  cloudBuildId String?
-  log          String           @default("")
-  createdAt    DateTime         @default(now())
-  startedAt    DateTime?
-  finishedAt   DateTime?
+  id            String           @id @default(cuid())
+  appId         String
+  app           App              @relation(fields: [appId], references: [id], onDelete: Cascade)
+  status        DeploymentStatus @default(QUEUED)
+  step          DeploymentStep   @default(QUEUED)
+  artifactKey   String?
+  source        DeploymentSource @default(UPLOAD)
+  commitSha     String?
+  commitMessage String?
+  imageTag      String?
+  cloudBuildId  String?
+  log           String           @default("")
+  createdAt     DateTime         @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
 
   @@index([appId, createdAt])
   @@map("deployments")
@@ -523,4 +538,18 @@ model OAuthGrant {
 
   @@index([userId])
   @@map("oauth_grants")
+}
+
+model GithubInstallation {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installationId String
+  accountLogin   String
+  accountType    String
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, installationId])
+  @@index([installationId])
+  @@map("github_installations")
 }

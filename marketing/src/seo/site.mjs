@@ -5,7 +5,7 @@ import { inline, renderMarkdown } from "./markdown.mjs";
 import { buildPages } from "./pages.mjs";
 
 export const SITE = "https://reverhost.com";
-export const UPDATED = "2026-11-29";
+export const UPDATED = "2026-12-08";
 export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const SLACK_URL = "https://join.slack.com/t/reverhost/shared_invite/zt-4jgeipuc2-HyC0v7r5S0XXKTxb69hpaQ";

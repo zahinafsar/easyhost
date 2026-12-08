@@ -98,7 +98,7 @@ ${fence(deploySteps(framework))}
 
 ${framework.caveat}
 
-Apps run in one region, with no edge network, preview deployments or Git integration. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan.
+Apps run in one region, with no edge network or preview deployments. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan.
 
 ## Next steps
 
@@ -592,7 +592,7 @@ Each account gets its first AI app and its first build free. After that, AI requ
 
 ## What it does not include
 
-- Git integration or preview deployments
+- Preview deployments
 - An edge network or multiple regions
 
 ## Compare
@@ -911,7 +911,7 @@ ${language.postgres}
 
 ${stack.caveat}
 
-Apps run in one region, with no edge network, preview deployments or Git integration. See [all frameworks](/frameworks) and [${language.name} hosting](${languagePath(language)}).`,
+Apps run in one region, with no edge network or preview deployments. See [all frameworks](/frameworks) and [${language.name} hosting](${languagePath(language)}).`,
       faq: [
         { q: `Is ${stack.name} hosting on Reverhost really free?`, a: "Yes. It costs $0 per month with no credit card and no trial period, within the published limits." },
         { q: `Does my ${stack.name} app sleep when idle?`, a: `On Free, an app with no traffic for ${limits.sleepLabel} goes to sleep and wakes on the next request, which waits a few seconds while it starts. Apps on paid plans never sleep.` },

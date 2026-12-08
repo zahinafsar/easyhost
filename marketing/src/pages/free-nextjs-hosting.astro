@@ -87,7 +87,7 @@ const limits = readLimits();
             "url": "https://reverhost.com/free-nextjs-hosting",
             "image": "https://reverhost.com/og.png",
             "datePublished": "2026-09-30",
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-12-08",
             "author": {
               "@type": "Organization",
               "name": "Reverhost",
@@ -174,7 +174,7 @@ const limits = readLimits();
           <Button href="https://app.reverhost.com/register" size="lg">Sign up free</Button>
           <Button href="/docs" variant="secondary" size="lg">Read the docs</Button>
         </Stack>
-        <Text size="sm" tone="subtle" align="center">Last updated November 29, 2026</Text>
+        <Text size="sm" tone="subtle" align="center">Last updated December 8, 2026</Text>
       </Stack>
     </Frame>
   </Section>
@@ -246,7 +246,7 @@ const limits = readLimits();
           <Row><Cell head>How Next.js runs</Cell><Cell>One container per app</Cell><Cell>Serverless functions and a global CDN</Cell><Cell>Container that spins down after 15 minutes without traffic and takes about a minute to spin back up</Cell></Row>
           <Row><Cell head>Usage limits</Cell><Cell>{limits.appMemoryMb} MB RAM and {limits.appCpus} CPU per app, {limits.free.apps} apps</Cell><Cell>100 GB data transfer, 1,000,000 function invocations and 4 CPU-hours per month</Cell><Cell>750 instance hours per month</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell status="yes">Included, {limits.free.databases} on {limits.free.name}</Cell><Cell status="no">Not part of the plan (added through integrations)</Cell><Cell status="partial">Free database expires 30 days after creation, 1 GB</Cell></Row>
-          <Row><Cell head>Deploy from Git</Cell><Cell status="no">No, CLI upload</Cell><Cell status="yes">Yes, with preview deployments</Cell><Cell status="yes">Yes</Cell></Row>
+          <Row><Cell head>Deploy from Git</Cell><Cell status="yes">Yes, GitHub push or CLI upload</Cell><Cell status="yes">Yes, with preview deployments</Cell><Cell status="yes">Yes</Cell></Row>
           <Row><Cell head>Regions</Cell><Cell>One</Cell><Cell>Global edge network</Cell><Cell>One per service</Cell></Row>
         </Table>
         <Text tone="muted">The short version: Vercel gives you the most polished Next.js platform and a worldwide CDN. Render gives you a general container host. Reverhost gives you one Next.js container with a database and storage already attached. There is a longer write-up on the <Link href="/vercel-alternative">Vercel alternative</Link> page.</Text>
@@ -261,7 +261,7 @@ const limits = readLimits();
           <List marker="dot" gap="md" divided>
             <ListItem icon="check" tone="green">Apps in any language with a Dockerfile are supported, including Next.js and APIs.</ListItem>
             <ListItem icon="globe" tone="orange">Apps run in one region. There is no edge network or CDN in front of them.</ListItem>
-            <ListItem icon="git-branch" tone="orange">There is no Git integration and there are no preview deployments. You deploy with the CLI.</ListItem>
+            <ListItem icon="git-branch" tone="orange">There are no preview deployments. You deploy with the CLI or by pushing to a connected GitHub branch.</ListItem>
             <ListItem icon="cpu" tone="orange">{limits.appMemoryMb} MB of RAM fits small Next.js apps, but not heavy in-process workloads.</ListItem>
             <ListItem icon="link" tone="orange">Files in a storage bucket are public to anyone who has the URL.</ListItem>
           </List>

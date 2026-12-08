@@ -9,3 +9,4 @@ export { aiAppsQuery } from "./ai-apps";
 export { tokensQuery } from "./tokens";
 export { billingQuery } from "./billing";
 export { oauthQuery } from "./oauth";
+export { githubQuery } from "./github";

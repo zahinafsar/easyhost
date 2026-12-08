@@ -140,8 +140,8 @@ const appEnv = async (api: ApiClient, projectRef: string, appRef: string) => {
 };
 
 export const MCP_INSTRUCTIONS = `Reverhost hosts apps, Postgres databases and S3 storage buckets. These tools manage the account: create, read, update and delete projects, apps, settings, domains, databases, buckets, members and billing. Everything lives in projects: call list_projects first, then pass the project id or slug to project tools.
-Deploying code and moving files is done with the rever CLI in the user's terminal, never through these tools. If you have a shell: check \`rever --version\` (install from https://reverhost.com/install.sh or install.ps1 if missing), make sure the user is signed in (\`rever login\`, which the user runs themselves), then run \`rever deploy --project <slug> --app <slug> --json\` in the project folder. To upload files to storage use an S3 client with the keys from list_files or create_bucket. Without a shell, tell the user the commands to run.
-Apps build from a Dockerfile stored on the app (update_build_settings, starters in list_dockerfile_templates; a Dockerfile in the source is ignored) and must listen on PORT 3000. After changing env vars or build settings, redeploy_app rebuilds the last upload; get_deployment shows status and the build log. Plan limits (apps, databases, buckets, builds per day) are account wide; get_billing shows them.
+Deploying code and moving files is done with the rever CLI in the user's terminal, or from GitHub (connect_github_repo: every push to the chosen branch deploys), never by sending source through these tools. If you have a shell: check \`rever --version\` (install from https://reverhost.com/install.sh or install.ps1 if missing), make sure the user is signed in (\`rever login\`, which the user runs themselves), then run \`rever deploy --project <slug> --app <slug> --json\` in the project folder. To upload files to storage use an S3 client with the keys from list_files or create_bucket. Without a shell, tell the user the commands to run.
+Apps build from a Dockerfile stored on the app (update_build_settings, starters in list_dockerfile_templates; a Dockerfile in the source is ignored) and must listen on PORT 3000. After changing env vars or build settings, redeploy_app rebuilds the last source (upload or GitHub commit), deploy_from_github builds the newest commit; get_deployment shows status and the build log. Plan limits (apps, databases, buckets, builds per day) are account wide; get_billing shows them.
 AI builder apps (kind AI, list_ai_apps) are the one exception to the CLI rule: their files live on Reverhost, so you edit them directly with the *_ai_* tools and changes go live within a second. Call get_ai_app first: it returns the file list and the coding rules for these apps.
 Tools marked destructive delete data or access: only call them when the user clearly asked for it.`;
 
@@ -315,7 +315,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "redeploy_app",
     title: "Redeploy app",
-    description: "Rebuild and restart the app from its latest source uploaded with `rever deploy`, for example after changing env vars or the Dockerfile. To ship code changes, run `rever deploy` in the terminal instead.",
+    description: "Rebuild and restart the app from its latest source (a `rever deploy` upload or a GitHub commit), for example after changing env vars or the Dockerfile. To ship code changes, run `rever deploy` in the terminal instead.",
     input: { project, app },
     annotations: WRITE,
     run: ({ project, app }, api) => api.call("POST", `/apps/${segment(app)}/redeploy`, { project }),
@@ -339,6 +339,72 @@ export const MCP_TOOLS: McpTool[] = [
       return data;
     },
   }),
+  tool({
+    name: "get_github",
+    title: "Get GitHub connection",
+    description: "GitHub accounts the user has linked (installationId, accountLogin) and the links to install the Reverhost GitHub App (installUrl) or link an existing installation (authorizeUrl). Give the user one of the links when no account is linked; they open it in a browser.",
+    input: {},
+    annotations: READ,
+    run: (_args, api) => api.call("GET", "/github", { query: { returnTo: "/apps" } }),
+  }),
+  tool({
+    name: "list_github_repos",
+    title: "List GitHub repositories",
+    description: "Repositories the Reverhost GitHub App can access for one linked account, with default branch. Pass repo to list that repository's branches instead.",
+    input: {
+      installationId: z.string().min(1).describe("installationId from get_github"),
+      repo: z.string().optional().describe("owner/name, to list its branches"),
+    },
+    annotations: READ,
+    run: ({ installationId, repo }, api) => {
+      if (repo) {
+        return api.call("GET", `/github/installations/${segment(installationId)}/branches`, { query: { repo } });
+      }
+      return api.call("GET", `/github/installations/${segment(installationId)}/repos`);
+    },
+  }),
+  tool({
+    name: "connect_github_repo",
+    title: "Connect GitHub repository",
+    description: "Deploy an app from a GitHub repository branch. Connecting (or changing repo or branch) deploys the branch head right away; with autoDeploy every push to the branch deploys. The app still needs a Dockerfile (update_build_settings) and rootDir for monorepos.",
+    input: {
+      project,
+      app,
+      installationId: z.string().min(1).describe("installationId from get_github"),
+      repo: z.string().min(3).describe("owner/name"),
+      branch: z.string().min(1),
+      autoDeploy: z.boolean().default(true),
+    },
+    annotations: WRITE,
+    run: ({ project, app, installationId, repo, branch, autoDeploy }, api) => {
+      return api.call("PUT", `/apps/${segment(app)}/github`, { project, json: { installationId, repo, branch, autoDeploy } });
+    },
+  }),
+  tool({
+    name: "set_github_auto_deploy",
+    title: "Set GitHub auto deploy",
+    description: "Turn deploy on push on or off for an app connected to GitHub.",
+    input: { project, app, autoDeploy: z.boolean() },
+    annotations: WRITE,
+    run: ({ project, app, autoDeploy }, api) => api.call("PATCH", `/apps/${segment(app)}/github`, { project, json: { autoDeploy } }),
+  }),
+  tool({
+    name: "deploy_from_github",
+    title: "Deploy from GitHub",
+    description: "Build and deploy the latest commit of the connected branch.",
+    input: { project, app },
+    annotations: WRITE,
+    run: ({ project, app }, api) => api.call("POST", `/apps/${segment(app)}/github/deploy`, { project }),
+  }),
+  tool({
+    name: "disconnect_github_repo",
+    title: "Disconnect GitHub repository",
+    description: "Stop deploying the app from GitHub. Existing deployments stay.",
+    input: { project, app },
+    annotations: DESTRUCTIVE,
+    run: ({ project, app }, api) => api.call("DELETE", `/apps/${segment(app)}/github`, { project }),
+  }),
+
   tool({
     name: "add_domain",
     title: "Add custom domain",

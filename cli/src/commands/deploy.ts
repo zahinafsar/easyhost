@@ -233,6 +233,18 @@ export const redeploy = async (options: ProjectOption & { verbose?: boolean }) =
   finish(project, deployment.id, url, result);
 };
 
+export const deployFromGithub = async (options: ProjectOption & { verbose?: boolean }) => {
+  const project = await resolveApp(options);
+  log.info(`\nDeploying ${pc.bold(project.name)} from GitHub\n`);
+
+  const { deployment, url } = await withSpinner("Fetching the latest commit", () => "Queued deploy", () =>
+    request<{ deployment: Deployment; url: string }>(`/apps/${project.id}/github/deploy`, { method: "POST" }),
+  );
+
+  const result = await followDeployment(project, deployment.id, !!options.verbose);
+  finish(project, deployment.id, url, result);
+};
+
 export const listDeployments = async (options: ProjectOption) => {
   const { deployments } = await resolveAppDetail(options);
   output({ deployments }, () => {

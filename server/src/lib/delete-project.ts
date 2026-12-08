@@ -24,7 +24,7 @@ const removeAppResources = async (app: Pick<App, "id" | "slug">) => {
     }
   }
   await removeAllAiFiles(app.id);
-  const artifactKeys = [...new Set(deployments.map((deployment) => deployment.artifactKey))];
+  const artifactKeys = [...new Set(deployments.map((deployment) => deployment.artifactKey).filter((key): key is string => Boolean(key)))];
   if (artifactKeys.length) {
     await minio.removeObjects(DEPLOY_BUCKET, artifactKeys);
   }

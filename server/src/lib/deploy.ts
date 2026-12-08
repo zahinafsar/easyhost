@@ -44,6 +44,8 @@ const createLogger = (deploymentId: string) => {
 
 const isBuildLine = (line: string) => /^#\d+ /.test(line);
 
+export const AI_APP_ERROR = "AI apps are changed from the Builder, not deployed.";
+
 export const MISSING_DOCKERFILE_ERROR = "This app has no Dockerfile. Set one in the Build tab or run `rever build dockerfile set -f Dockerfile`.";
 
 export const runDeployment = async (deploymentId: string) => {
@@ -86,6 +88,9 @@ export const runDeployment = async (deploymentId: string) => {
     if (!buildId) {
       if (!app.dockerfile) {
         throw new Error(MISSING_DOCKERFILE_ERROR);
+      }
+      if (!deployment.artifactKey) {
+        throw new Error("This deployment has no source");
       }
       const artifact = await readObject(deployment.artifactKey);
       const rootDir = app.rootDir ?? "";
