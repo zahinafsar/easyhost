@@ -3,7 +3,7 @@ use serde_json::json;
 use crate::error::{CliError, Result};
 use crate::ui;
 
-const SKILL: &str = include_str!("../../../cli/skill/SKILL.md");
+const SKILL: &str = include_str!("../../skill/SKILL.md");
 
 const AGENTS: &[(&str, &str, &str)] =
     &[("claude", "Claude Code", ".claude"), ("codex", "Codex", ".agents"), ("cursor", "Cursor", ".cursor")];

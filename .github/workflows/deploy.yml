@@ -5,10 +5,10 @@ on:
     branches:
       - main
     paths-ignore:
-      - "cli-rs/**"
       - "cli/src/**"
-      - "cli/package.json"
-      - "cli/package-lock.json"
+      - "cli/Cargo.toml"
+      - "cli/Cargo.lock"
+      - "cli/rustfmt.toml"
       - ".github/workflows/cli-release.yml"
   workflow_dispatch:
 

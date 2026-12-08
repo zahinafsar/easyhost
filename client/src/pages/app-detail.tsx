@@ -407,10 +407,11 @@ const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: bool
                 value={repo}
                 options={repos.data?.repos.map((item) => item.fullName) ?? []}
                 onChange={pickRepo}
-                placeholder={repos.isLoading ? "Loading repositories" : "Select a repository"}
+                placeholder="Select a repository"
                 searchPlaceholder="Search repositories"
                 emptyText="No repositories found"
                 disabled={!repos.data?.repos.length}
+                loading={repos.isLoading}
               />
             </Field>
             <Field label="Branch" htmlFor="github-branch">
@@ -419,10 +420,11 @@ const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: bool
                 value={branch}
                 options={branches.data?.branches ?? []}
                 onChange={setBranch}
-                placeholder={branches.isLoading ? "Loading branches" : "Select a branch"}
+                placeholder="Select a branch"
                 searchPlaceholder="Search branches"
                 emptyText="No branches found"
                 disabled={!branches.data?.branches.length}
+                loading={branches.isLoading}
               />
             </Field>
             <HStack gap={3}>
