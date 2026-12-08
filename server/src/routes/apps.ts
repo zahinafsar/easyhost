@@ -13,8 +13,8 @@ import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
 import { SUSPENDED_ERROR, appLimitMessage, enforceUser, ownedAppsWhere, projectEntitlement } from "../lib/billing.js";
 import { AI_APP_ERROR } from "../lib/deploy.js";
-import { deployBlocker, deployFromGithub, storeArtifact } from "../lib/github-deploy.js";
-import { branchHead, GithubError, repoInfo } from "../lib/github.js";
+import { deployBlocker, deployFromGithub, findUserRepo, storeArtifact } from "../lib/github-deploy.js";
+import { branchHead, GithubError } from "../lib/github.js";
 import { DOCKERFILE_TEMPLATES } from "../lib/dockerfile-templates.js";
 import { startAiApp } from "../lib/ai-apps.js";
 
@@ -255,44 +255,34 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: AI_APP_ERROR }, 400);
     }
 
-    const { installationId, repo, branch, autoDeploy } = c.req.valid("json");
-    const installation = await prisma.githubInstallation.findUnique({
-      where: { userId_installationId: { userId: c.get("user").id, installationId } },
-    });
-    if (!installation) {
-      return c.json({ error: "This GitHub account is not linked to you. Connect GitHub first." }, 403);
+    const { branch, autoDeploy } = c.req.valid("json");
+    const repo = await findUserRepo(c.get("user").id, c.req.valid("json").repo);
+    if (!repo) {
+      return c.json({ error: "Repository not found. Add it to the Reverhost GitHub App on GitHub, then try again." }, 404);
     }
-
-    let info: Awaited<ReturnType<typeof repoInfo>>;
     try {
-      info = await repoInfo(installationId, repo);
-      await branchHead(installationId, info.fullName, branch);
+      await branchHead(repo.installationId, repo.fullName, branch);
     } catch (error) {
       if (error instanceof GithubError && error.status === 404) {
-        return c.json({ error: `${repo}@${branch} was not found or the Reverhost GitHub App has no access to it` }, 404);
+        return c.json({ error: `Branch ${branch} was not found in ${repo.fullName}` }, 404);
       }
       throw error;
     }
 
-    const changed = app.githubRepoId !== info.id || app.githubBranch !== branch;
     const updated = await prisma.app.update({
       where: { id: app.id },
-      data: { githubInstallationId: installationId, githubRepo: info.fullName, githubRepoId: info.id, githubBranch: branch, githubAutoDeploy: autoDeploy },
+      data: { githubInstallationId: repo.installationId, githubRepo: repo.fullName, githubRepoId: repo.id, githubBranch: branch, githubAutoDeploy: autoDeploy },
     });
-    if (!changed) {
-      return c.json({ app: withAppUrl(updated), deployment: null, message: "GitHub settings saved" });
-    }
-
     const blocker = await deployBlocker(updated);
     if (blocker) {
-      return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${info.fullName}. Not deployed yet: ${blocker.error}` });
+      return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${repo.fullName}. Not deployed yet: ${blocker.error}` });
     }
     try {
       const deployment = await deployFromGithub(updated);
-      return c.json({ app: withAppUrl(updated), deployment, message: `Connected to ${info.fullName}. Deploying ${branch}.` });
+      return c.json({ app: withAppUrl(updated), deployment, message: `Connected to ${repo.fullName}. Deploying ${branch}.` });
     } catch (error) {
       if (error instanceof GithubError) {
-        return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${info.fullName}. Not deployed yet: ${error.message}` });
+        return c.json({ app: withAppUrl(updated), deployment: null, message: `Connected to ${repo.fullName}. Not deployed yet: ${error.message}` });
       }
       throw error;
     }

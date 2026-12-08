@@ -4,7 +4,7 @@ import { DEPLOY_BUCKET, minio } from "./minio.js";
 import { enqueueDeployment, type DeploymentOrigin } from "./build-queue.js";
 import { SUSPENDED_ERROR, buildLimitError } from "./billing.js";
 import { AI_APP_ERROR, MISSING_DOCKERFILE_ERROR } from "./deploy.js";
-import { branchHead, downloadSource, GithubError, type GithubCommit } from "./github.js";
+import { branchHead, downloadSource, GithubError, installationRepos, type GithubCommit } from "./github.js";
 
 export type DeployBlocker = { error: string; status: 400 | 402 | 429 };
 
@@ -29,6 +29,23 @@ export const storeArtifact = async (appId: string, source: Buffer) => {
   const artifactKey = `${appId}/${Date.now()}.tgz`;
   await minio.putObject(DEPLOY_BUCKET, artifactKey, source, source.length, { "Content-Type": "application/gzip" });
   return artifactKey;
+};
+
+export const userRepos = async (userId: string) => {
+  const installations = await prisma.githubInstallation.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+  const results = await Promise.allSettled(installations.map((item) => installationRepos(item.installationId)));
+  return results.flatMap((result, index) => {
+    if (result.status === "rejected") {
+      console.error(`[github] listing repos of installation ${installations[index].installationId} failed`, result.reason);
+      return [];
+    }
+    return result.value.map((repo) => ({ ...repo, installationId: installations[index].installationId }));
+  });
+};
+
+export const findUserRepo = async (userId: string, fullName: string) => {
+  const repos = await userRepos(userId);
+  return repos.find((repo) => repo.fullName.toLowerCase() === fullName.toLowerCase()) ?? null;
 };
 
 export const githubOrigin = (commit: GithubCommit): DeploymentOrigin => {

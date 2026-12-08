@@ -169,7 +169,6 @@ export const updateBuildSchema = z.object({
 const githubRepoName = z.string().trim().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "Use owner/name, like acme/web");
 
 export const connectGithubSchema = z.object({
-  installationId: z.string().trim().regex(/^\d+$/, "Choose a GitHub account"),
   repo: githubRepoName,
   branch: z.string().trim().min(1, "Choose a branch").max(255).refine((value) => !/[\s~^:?*\[\\]|\.\.|^\/|\/$/.test(value), "Branch name is not valid"),
   autoDeploy: z.boolean().default(true),
@@ -179,12 +178,12 @@ export const githubAutoDeploySchema = z.object({
   autoDeploy: z.boolean(),
 });
 
-export const githubReturnSchema = z.object({
-  returnTo: z.string().regex(/^\/(?!\/)[^\s]*$/, "returnTo must be a dashboard path").max(500).default("/apps"),
-});
-
 export const githubBranchesSchema = z.object({
   repo: githubRepoName,
+});
+
+export const githubReturnSchema = z.object({
+  returnTo: z.string().regex(/^\/(?!\/)[^\s]*$/, "returnTo must be a dashboard path").max(500).default("/apps"),
 });
 
 export const paginationSchema = z.object({

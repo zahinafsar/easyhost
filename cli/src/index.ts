@@ -142,7 +142,6 @@ appScoped(
     .description("Connect a repository: deploys now and on every push to the branch")
     .option("--repo <owner/name>", "Repository")
     .option("--branch <branch>", "Branch (defaults to the repository's default branch)")
-    .option("--account <login>", "GitHub account or organization (when several are linked)")
     .option("--no-auto-deploy", "Only deploy with `rever github deploy`, not on push"),
 ).action(githubConnect);
 appScoped(github.command("auto-deploy").description("Turn deploy on push on or off").argument("<state>", "on or off")).action(githubAutoDeploy);

@@ -342,7 +342,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "get_github",
     title: "Get GitHub connection",
-    description: "GitHub accounts the user has linked (installationId, accountLogin) and the links to install the Reverhost GitHub App (installUrl) or link an existing installation (authorizeUrl). Give the user one of the links when no account is linked; they open it in a browser.",
+    description: "GitHub accounts the user has linked (installationId, accountLogin) connectUrl (GitHub sign in, then the Reverhost GitHub App install page if it is not installed yet) and installUrl (add accounts or repositories). Give the user connectUrl when no account is linked; they open it in a browser.",
     input: {},
     annotations: READ,
     run: (_args, api) => api.call("GET", "/github", { query: { returnTo: "/apps" } }),
@@ -350,34 +350,32 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "list_github_repos",
     title: "List GitHub repositories",
-    description: "Repositories the Reverhost GitHub App can access for one linked account, with default branch. Pass repo to list that repository's branches instead.",
+    description: "Repositories the Reverhost GitHub App can access across the user's linked GitHub accounts, with default branch. Pass repo to list that repository's branches instead.",
     input: {
-      installationId: z.string().min(1).describe("installationId from get_github"),
       repo: z.string().optional().describe("owner/name, to list its branches"),
     },
     annotations: READ,
-    run: ({ installationId, repo }, api) => {
+    run: ({ repo }, api) => {
       if (repo) {
-        return api.call("GET", `/github/installations/${segment(installationId)}/branches`, { query: { repo } });
+        return api.call("GET", "/github/branches", { query: { repo } });
       }
-      return api.call("GET", `/github/installations/${segment(installationId)}/repos`);
+      return api.call("GET", "/github/repos");
     },
   }),
   tool({
     name: "connect_github_repo",
     title: "Connect GitHub repository",
-    description: "Deploy an app from a GitHub repository branch. Connecting (or changing repo or branch) deploys the branch head right away; with autoDeploy every push to the branch deploys. The app still needs a Dockerfile (update_build_settings) and rootDir for monorepos.",
+    description: "Deploy an app from a GitHub repository branch (one repository per app). Connecting deploys the branch head right away; with autoDeploy every push to the branch deploys. The app still needs a Dockerfile (update_build_settings) and rootDir for monorepos.",
     input: {
       project,
       app,
-      installationId: z.string().min(1).describe("installationId from get_github"),
-      repo: z.string().min(3).describe("owner/name"),
-      branch: z.string().min(1),
+      repo: z.string().min(3).describe("owner/name, from list_github_repos"),
+      branch: z.string().min(1).describe("Usually the repository's default branch"),
       autoDeploy: z.boolean().default(true),
     },
     annotations: WRITE,
-    run: ({ project, app, installationId, repo, branch, autoDeploy }, api) => {
-      return api.call("PUT", `/apps/${segment(app)}/github`, { project, json: { installationId, repo, branch, autoDeploy } });
+    run: ({ project, app, repo, branch, autoDeploy }, api) => {
+      return api.call("PUT", `/apps/${segment(app)}/github`, { project, json: { repo, branch, autoDeploy } });
     },
   }),
   tool({

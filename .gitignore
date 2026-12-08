@@ -9,3 +9,4 @@ dist
 *.tsbuildinfo
 backups/
 video
+*.pem

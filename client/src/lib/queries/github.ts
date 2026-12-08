@@ -11,18 +11,17 @@ export const githubQuery = () => {
         queryFn: () => unwrap(api.github.$get({ query: { returnTo } })),
       }),
 
-    repos: (installationId: string) =>
+    repos: () =>
       queryOptions({
-        queryKey: createKey(...query.all, "repos", installationId),
-        queryFn: () => unwrap(api.github.installations[":installationId"].repos.$get({ param: { installationId } })),
-        enabled: Boolean(installationId),
+        queryKey: createKey(...query.all, "repos"),
+        queryFn: () => unwrap(api.github.repos.$get()),
       }),
 
-    branches: (installationId: string, repo: string) =>
+    branches: (repo: string) =>
       queryOptions({
-        queryKey: createKey(...query.all, "branches", installationId, repo),
-        queryFn: () => unwrap(api.github.installations[":installationId"].branches.$get({ param: { installationId }, query: { repo } })),
-        enabled: Boolean(installationId && repo),
+        queryKey: createKey(...query.all, "branches", repo),
+        queryFn: () => unwrap(api.github.branches.$get({ query: { repo } })),
+        enabled: Boolean(repo),
       }),
   };
 

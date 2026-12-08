@@ -31,23 +31,6 @@ export const githubStatus = async (options: ProjectOption) => {
   });
 };
 
-const pickInstallation = async (installations: Installation[], account?: string) => {
-  if (account) {
-    const found = installations.find((item) => item.accountLogin.toLowerCase() === account.toLowerCase() || item.installationId === account);
-    if (!found) {
-      return fail(`GitHub account ${account} is not linked. Linked: ${installations.map((item) => item.accountLogin).join(", ")}`);
-    }
-    return found.installationId;
-  }
-  if (installations.length === 1) {
-    return installations[0].installationId;
-  }
-  if (!isInteractive()) {
-    return fail("Several GitHub accounts are linked. Pass --account <login>.");
-  }
-  return select({ message: "Which GitHub account?", choices: installations.map((item) => ({ name: item.accountLogin, value: item.installationId })) });
-};
-
 const pickRepo = async (repos: Repo[], repo?: string) => {
   if (repo) {
     const found = repos.find((item) => item.fullName.toLowerCase() === repo.toLowerCase());
@@ -57,7 +40,7 @@ const pickRepo = async (repos: Repo[], repo?: string) => {
     return found;
   }
   if (!repos.length) {
-    return fail("The Reverhost GitHub App has no repositories on this account. Add some on GitHub, then try again.");
+    return fail("The Reverhost GitHub App has no repositories yet. Add some on GitHub, then try again.");
   }
   if (!isInteractive()) {
     return fail("Missing --repo <owner/name>.");
@@ -65,40 +48,35 @@ const pickRepo = async (repos: Repo[], repo?: string) => {
   return select({ message: "Which repository?", choices: repos.map((item) => ({ name: item.fullName, value: item })) });
 };
 
-const pickBranch = async (installationId: string, repo: Repo, branch?: string) => {
+const pickBranch = async (repo: Repo, branch?: string) => {
   if (branch) {
     return branch;
   }
   if (!isInteractive()) {
     return repo.defaultBranch;
   }
-  const { branches } = await request<{ branches: string[] }>(
-    `/github/installations/${encodeURIComponent(installationId)}/branches?${new URLSearchParams({ repo: repo.fullName })}`,
-  );
+  const { branches } = await request<{ branches: string[] }>(`/github/branches?${new URLSearchParams({ repo: repo.fullName })}`);
   if (!branches.length) {
     return repo.defaultBranch;
   }
   return select({ message: "Which branch?", choices: branches.map((name) => ({ name, value: name })), default: repo.defaultBranch });
 };
 
-export const githubConnect = async (options: ProjectOption & { repo?: string; branch?: string; account?: string; autoDeploy?: boolean }) => {
+export const githubConnect = async (options: ProjectOption & { repo?: string; branch?: string; autoDeploy?: boolean }) => {
   const app = await resolveApp(options);
-  const returnTo = `/apps/${app.id}?tab=build`;
-  const account = await request<{ installations: Installation[]; installUrl: string; authorizeUrl: string }>(
+  const returnTo = `/apps/${app.id}?tab=deployments`;
+  const account = await request<{ installations: Installation[]; connectUrl: string; installUrl: string }>(
     `/github?${new URLSearchParams({ returnTo })}`,
   );
   if (!account.installations.length) {
-    return fail(
-      `No GitHub account is linked. Install the Reverhost GitHub App: ${account.installUrl}\nAlready installed it? Link it here: ${account.authorizeUrl}\nThen run this command again.`,
-    );
+    return fail(`No GitHub account is linked. Connect GitHub here: ${account.connectUrl}\nThen run this command again.`);
   }
-  const installationId = await pickInstallation(account.installations, options.account);
-  const { repos } = await request<{ repos: Repo[] }>(`/github/installations/${encodeURIComponent(installationId)}/repos`);
+  const { repos } = await request<{ repos: Repo[] }>("/github/repos");
   const repo = await pickRepo(repos, options.repo);
-  const branch = await pickBranch(installationId, repo, options.branch);
+  const branch = await pickBranch(repo, options.branch);
   const data = await request<{ app: App; deployment: Deployment | null; message: string }>(
     `/apps/${app.id}/github`,
-    json("PUT", { installationId, repo: repo.fullName, branch, autoDeploy: options.autoDeploy !== false }),
+    json("PUT", { repo: repo.fullName, branch, autoDeploy: options.autoDeploy !== false }),
   );
   output({ github: githubOf(data.app), deployment: data.deployment, message: data.message }, () => {
     log.success(data.message);

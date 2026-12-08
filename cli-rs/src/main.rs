@@ -331,8 +331,6 @@ enum GithubCommand {
         repo: Option<String>,
         #[arg(long, value_name = "branch", help = "Branch (defaults to the repository's default branch)")]
         branch: Option<String>,
-        #[arg(long, value_name = "login", help = "GitHub account or organization (when several are linked)")]
-        account: Option<String>,
         #[arg(long, help = "Only deploy with `rever github deploy`, not on push")]
         no_auto_deploy: bool,
     },
@@ -618,8 +616,8 @@ fn run(command: Command) -> Result<()> {
         },
         Command::Github(command) => match command {
             GithubCommand::Status(scope) => github::status(&scope.scope()),
-            GithubCommand::Connect { scope, repo, branch, account, no_auto_deploy } => {
-                github::connect(&scope.scope(), account, repo, branch, no_auto_deploy)
+            GithubCommand::Connect { scope, repo, branch, no_auto_deploy } => {
+                github::connect(&scope.scope(), repo, branch, no_auto_deploy)
             }
             GithubCommand::AutoDeploy { state, scope } => github::auto_deploy(&scope.scope(), matches!(state, Toggle::On)),
             GithubCommand::Deploy { scope, verbose } => deploy::deploy_from_github(&scope.scope(), verbose),

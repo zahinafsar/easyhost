@@ -6,8 +6,8 @@ import { validate } from "../lib/validator.js";
 import { githubBranchesSchema, githubReturnSchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
 import type { UserEnv } from "../lib/types.js";
-import { authorizeUrl, createState, GithubError, installUrl, installationRepos, readState, repoBranches, userInstallations, verifyWebhook, type GithubCommit } from "../lib/github.js";
-import { deployBlocker, deployFromGithub, recordFailedPush } from "../lib/github-deploy.js";
+import { authorizeUrl, createState, GithubError, installUrl, readState, repoBranches, userInstallations, verifyWebhook, type GithubCommit } from "../lib/github.js";
+import { deployBlocker, deployFromGithub, findUserRepo, recordFailedPush, userRepos } from "../lib/github-deploy.js";
 
 const dashboardUrl = (path: string) => new URL(path, env.appUrl).toString();
 
@@ -17,13 +17,10 @@ const withQuery = (path: string, key: string, value: string) => {
   return url.toString();
 };
 
-const ownInstallation = (userId: string, installationId: string) => {
-  return prisma.githubInstallation.findUnique({ where: { userId_installationId: { userId, installationId } } });
-};
-
 export const githubRoutes = new Hono<UserEnv>()
   .get("/callback", async (c) => {
-    const state = await readState(c.req.query("state") ?? "");
+    const rawState = c.req.query("state") ?? "";
+    const state = await readState(rawState);
     if (!state) {
       return c.redirect(dashboardUrl("/apps"));
     }
@@ -31,8 +28,10 @@ export const githubRoutes = new Hono<UserEnv>()
     if (!code) {
       return c.redirect(withQuery(state.returnTo, "github", "error"));
     }
+    let found = 0;
     try {
       const installations = await userInstallations(code);
+      found = installations.length;
       await prisma.$transaction([
         prisma.githubInstallation.deleteMany({
           where: { userId: state.userId, installationId: { notIn: installations.map((item) => item.installationId) } },
@@ -49,6 +48,12 @@ export const githubRoutes = new Hono<UserEnv>()
       console.error("[github] callback failed", error);
       return c.redirect(withQuery(state.returnTo, "github", "error"));
     }
+    if (!found && !c.req.query("setup_action")) {
+      return c.redirect(installUrl(rawState));
+    }
+    if (!found) {
+      return c.redirect(withQuery(state.returnTo, "github", "error"));
+    }
     return c.redirect(withQuery(state.returnTo, "github", "connected"));
   })
   .use(requireUser)
@@ -60,29 +65,18 @@ export const githubRoutes = new Hono<UserEnv>()
       orderBy: { createdAt: "asc" },
       select: { installationId: true, accountLogin: true, accountType: true },
     });
-    return c.json({ installations, installUrl: installUrl(state), authorizeUrl: authorizeUrl(state) });
+    return c.json({ installations, connectUrl: authorizeUrl(state), installUrl: installUrl(state) });
   })
-  .get("/installations/:installationId/repos", async (c) => {
-    const installationId = c.req.param("installationId");
-    if (!(await ownInstallation(c.get("user").id, installationId))) {
-      return c.json({ error: "GitHub account not found" }, 404);
+  .get("/repos", async (c) => {
+    return c.json({ repos: await userRepos(c.get("user").id) });
+  })
+  .get("/branches", validate("query", githubBranchesSchema), async (c) => {
+    const repo = await findUserRepo(c.get("user").id, c.req.valid("query").repo);
+    if (!repo) {
+      return c.json({ error: "Repository not found" }, 404);
     }
     try {
-      return c.json({ repos: await installationRepos(installationId) });
-    } catch (error) {
-      if (error instanceof GithubError) {
-        return c.json({ error: error.message }, 400);
-      }
-      throw error;
-    }
-  })
-  .get("/installations/:installationId/branches", validate("query", githubBranchesSchema), async (c) => {
-    const installationId = c.req.param("installationId");
-    if (!(await ownInstallation(c.get("user").id, installationId))) {
-      return c.json({ error: "GitHub account not found" }, 404);
-    }
-    try {
-      return c.json({ branches: await repoBranches(installationId, c.req.valid("query").repo) });
+      return c.json({ branches: await repoBranches(repo.installationId, repo.fullName), defaultBranch: repo.defaultBranch });
     } catch (error) {
       if (error instanceof GithubError) {
         return c.json({ error: error.message }, 400);
@@ -128,14 +122,13 @@ const handlePush = async (event: PushEvent) => {
     return;
   }
   const branch = event.ref.slice("refs/heads/".length);
-  const repoId = String(event.repository.id);
-  const installationId = String(event.installation.id);
+  const where = { githubRepoId: String(event.repository.id), githubInstallationId: String(event.installation.id) };
   await prisma.app.updateMany({
-    where: { githubRepoId: repoId, githubInstallationId: installationId, NOT: { githubRepo: event.repository.full_name } },
+    where: { ...where, NOT: { githubRepo: event.repository.full_name } },
     data: { githubRepo: event.repository.full_name },
   });
   const apps = await prisma.app.findMany({
-    where: { githubRepoId: repoId, githubInstallationId: installationId, githubBranch: branch, githubAutoDeploy: true, appEnabled: true, deleting: false, kind: "NODE" },
+    where: { ...where, githubBranch: branch, githubAutoDeploy: true, appEnabled: true, deleting: false, kind: "NODE" },
   });
   const commit = { sha: event.after, message: event.head_commit.message };
   for (const app of apps) {

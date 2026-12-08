@@ -87,7 +87,7 @@ Environment and build:
 - `build dockerfile show`, `build dockerfile set -f -` (reads stdin; agents always use this), `build dockerfile template [id] [--apply]`
 
 GitHub (deploy on push, only when the user asks for it):
-- `github status`, `github connect --repo <owner/name> [--branch <branch>] [--account <login>] [--no-auto-deploy]` (deploys the branch head right away; if no GitHub account is linked it fails with an install link: give it to the user, they open it in a browser, then run connect again), `github auto-deploy on|off`, `github deploy [--verbose]` (newest commit), `github disconnect --yes`
+- `github status`, `github connect --repo <owner/name> [--branch <branch>] [--no-auto-deploy]` (deploys the branch head right away; if no GitHub account is linked it fails with an install link: give it to the user, they open it in a browser, then run connect again), `github auto-deploy on|off`, `github deploy [--verbose]` (newest commit), `github disconnect --yes`
 
 Custom domains:
 - `domains list | add <hostname> | verify <hostname> | remove <hostname>`
