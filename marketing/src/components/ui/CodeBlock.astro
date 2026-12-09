@@ -1,6 +1,7 @@
 ---
 import InstallTabs from "./InstallTabs.astro";
 import { DEFAULT_INSTALL_METHOD, INSTALL_METHODS, installLines } from "../../lib/install.mjs";
+import { highlight, languageFor } from "../../lib/highlight.mjs";
 
 interface Props {
   code: string;
@@ -9,10 +10,21 @@ interface Props {
   wrap?: boolean;
   copy?: boolean;
   install?: boolean;
+  lang?: string;
   class?: string;
 }
 
-const { code, label, tone = "light", wrap = false, copy = true, install = false, class: className } = Astro.props;
+const { code, label, tone = "light", wrap = false, copy = true, install = false, lang, class: className } = Astro.props;
+let language = languageFor(label);
+if (lang) {
+  language = lang;
+}
+const installLanguage = (method: string) => {
+  if (method === "windows") {
+    return "powershell";
+  }
+  return "bash";
+};
 const blockClass = ["code", tone === "dark" && "code-dark", wrap && "code-wrap", !copy && "code-nocopy"];
 ---
 
@@ -23,14 +35,14 @@ const blockClass = ["code", tone === "dark" && "code-dark", wrap && "code-wrap",
       {INSTALL_METHODS.map((method) => (
         <div class:list={blockClass} data-method-panel={method.id} hidden={method.id !== DEFAULT_INSTALL_METHOD}>
           {label && <div class="code-label">{label}</div>}
-          <pre>{installLines(code, method.id).join("\n")}</pre>
+          <pre set:html={highlight(installLines(code, method.id).join("\n"), installLanguage(method.id))} />
         </div>
       ))}
     </div>
   ) : (
     <div class:list={[...blockClass, className]}>
       {label && <div class="code-label">{label}</div>}
-      <pre>{code}</pre>
+      <pre set:html={highlight(code, language)} />
     </div>
   )
 }

@@ -76,6 +76,7 @@ import {
 import { Embed } from "@/components/ui/embed";
 import { StatusBadge } from "@/components/status-badge";
 import { api, readStream, unwrap, upload } from "@/lib/api";
+import { highlightCode, languageForPath, type HighlightLanguage } from "@/lib/highlight";
 import { aiAppsQuery, appsQuery, tokensQuery } from "@/lib/queries";
 import { selectedProjectId } from "@/lib/project";
 import { cn } from "@/lib/utils";
@@ -269,12 +270,26 @@ const StatusIcon = ({ status }: { status: ToolStep["status"] }) => {
   return <Icon icon={Check} size="sm" tone="success" label="Done" />;
 };
 
+const stepLanguage = (step: ToolStep): HighlightLanguage | undefined => {
+  if (step.tool === "run_sql") {
+    return "sql";
+  }
+  if (step.tool === "install_packages") {
+    return "bash";
+  }
+  if (step.tool === "write_file" || step.tool === "edit_file") {
+    return languageForPath(step.title.split(" ").pop() ?? "");
+  }
+  return undefined;
+};
+
 const ToolStepView = ({ step, mcp = false }: { step: ToolStep; mcp?: boolean }) => {
   const [open, setOpen] = useState<boolean | null>(null);
   const detailRef = useRef<HTMLElement>(null);
   const ToolIcon = TOOL_ICONS[step.tool] ?? FileCode2;
   const hasBody = !!step.detail || !!step.output;
   const expanded = hasBody && (open ?? step.status !== "done");
+  const detailLanguage = stepLanguage(step);
 
   useEffect(() => {
     if (step.status === "running" && detailRef.current) {
@@ -305,9 +320,12 @@ const ToolStepView = ({ step, mcp = false }: { step: ToolStep; mcp?: boolean }) 
         <Stack gap={2} className="border-t border-border p-2">
           {step.detail && (
             <Box ref={detailRef} className="scrollbar-thin max-h-64 overflow-auto rounded-lg">
-              <Pre tone="terminal" className="rounded-lg p-3 text-[11px] leading-5">
-                {step.detail}
-              </Pre>
+              {detailLanguage && <Pre tone="terminal" className="rounded-lg p-3 text-[11px] leading-5" dangerouslySetInnerHTML={{ __html: highlightCode(step.detail, detailLanguage) }} />}
+              {!detailLanguage && (
+                <Pre tone="terminal" className="rounded-lg p-3 text-[11px] leading-5">
+                  {step.detail}
+                </Pre>
+              )}
             </Box>
           )}
           {step.output && (

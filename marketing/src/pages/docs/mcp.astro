@@ -57,18 +57,21 @@ const clients = [
     icon: "code",
     hint: "Add to ~/.cursor/mcp.json, then click Connect next to reverhost in Cursor settings.",
     code: JSON.stringify({ mcpServers: { reverhost: { url: MCP_URL } } }, null, 2),
+    lang: "json",
   },
   {
     name: "VS Code",
     icon: "code",
     hint: "Add to .vscode/mcp.json, start the server and sign in when asked.",
     code: JSON.stringify({ servers: { reverhost: { type: "http", url: MCP_URL } } }, null, 2),
+    lang: "json",
   },
   {
     name: "ChatGPT and Claude apps",
     icon: "message-square",
     hint: "Open Settings, Connectors, add a custom connector with this URL and sign in when asked.",
     code: MCP_URL,
+    lang: "text",
   },
 ];
 
@@ -190,7 +193,7 @@ const description = "Connect Claude, Codex, Cursor, VS Code or ChatGPT to Reverh
                 <IconTile icon={client.icon} tone="dark" size="sm" />
                 <Heading level={3} size="sm">{client.name}</Heading>
                 <Text size="sm" tone="muted">{client.hint}</Text>
-                <CodeBlock code={client.code} />
+                <CodeBlock code={client.code} lang={client.lang} />
               </Stack>
             </Card>
           ))}

@@ -24,6 +24,7 @@ import { billingRoutes, paymentWebhookRoutes } from "./routes/billing.js";
 import { startBillingWorker } from "./lib/billing.js";
 import { startMetricsWorker } from "./lib/metrics.js";
 import { env } from "./lib/env.js";
+import { isNoindexFile, marketingRedirect } from "./lib/marketing-redirects.js";
 import { API_PORT } from "./lib/docker.js";
 import { startBuildQueue } from "./lib/build-queue.js";
 import { startRegistryGc } from "./lib/registry.js";
@@ -81,6 +82,9 @@ const marketing = serveStatic({
     if (path.includes(".md") && !path.includes("skill.md")) {
       c.header("X-Robots-Tag", "noindex");
     }
+    if (isNoindexFile(c.req.path)) {
+      c.header("X-Robots-Tag", "noindex");
+    }
   },
 });
 const dashboard = serveStatic({ root: "/app/public/dashboard" });
@@ -104,6 +108,10 @@ if (process.env.NODE_ENV === "production") {
       }
       if (path.startsWith("/api/")) {
         return next();
+      }
+      const target = marketingRedirect(path);
+      if (target) {
+        return c.redirect(`https://${env.platformDomain}${target}`, 301);
       }
       const found = await marketing(c, async () => {});
       if (found) {

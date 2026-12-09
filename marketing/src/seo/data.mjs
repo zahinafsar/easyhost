@@ -789,3 +789,22 @@ export const STACKS = [
     caveat: "Compilation happens during the build, so even large crates run comfortably in 256 MB of RAM. If your crate has several binaries, the template copies the first one it finds, so set `default-run` or build the one you want with `--bin`.",
   },
 ];
+
+const manualNode = (packages) => {
+  return ["mkdir my-app && cd my-app", "npm init -y", "npm pkg set type=module scripts.dev=\"tsx watch src/index.ts\" scripts.start=\"tsx src/index.ts\"", `npm install ${packages} tsx`].join("\n");
+};
+
+export const QUICKSTARTS = {
+  nextjs: { create: "npx create-next-app@latest my-app\ncd my-app", dev: "npm run dev", port: 3000, manual: false, route: true },
+  nuxt: { create: "npm create nuxt@latest my-app\ncd my-app", dev: "npm run dev", port: 3000, manual: false, route: true },
+  express: { create: manualNode("express"), dev: "PORT=3000 npm run dev", port: 3000, manual: true, route: true },
+  fastify: { create: manualNode("fastify"), dev: "PORT=3000 npm run dev", port: 3000, manual: true, route: true },
+  nestjs: { create: "npx @nestjs/cli new my-app\ncd my-app", dev: "npm run start:dev", port: 3000, manual: false, route: true },
+  hono: { create: manualNode("hono @hono/node-server"), dev: "PORT=3000 npm run dev", port: 3000, manual: true, route: true },
+  koa: { create: manualNode("koa @koa/router"), dev: "PORT=3000 npm run dev", port: 3000, manual: true, route: false, routeCode: { label: "src/index.ts", code: `import Koa from "koa";\nimport Router from "@koa/router";\n\nconst app = new Koa();\nconst router = new Router();\n\nrouter.get("/", async (ctx) => {\n  ctx.body = "Hello from Reverhost";\n});\n\nrouter.get("/api/hello", async (ctx) => {\n  ctx.body = { message: "Hello" };\n});\n\napp.use(router.routes());\napp.use(router.allowedMethods());\n\napp.listen(Number(process.env.PORT), "0.0.0.0");` } },
+  adonisjs: { create: "npm init adonisjs@latest my-app\ncd my-app", dev: "node ace serve --hmr", port: 3333, manual: false, route: true },
+  remix: { create: "npx create-react-router@latest my-app\ncd my-app", dev: "npm run dev", port: 5173, manual: false, route: false, note: "New Remix projects start from React Router, which is where Remix continues. The Reverhost template is the same for both." },
+  sveltekit: { create: "npx sv create my-app\ncd my-app", dev: "npm run dev", port: 5173, manual: false, route: true },
+  astro: { create: "npm create astro@latest my-app\ncd my-app", dev: "npm run dev", port: 4321, manual: false, route: true },
+  strapi: { create: "npx create-strapi@latest my-app\ncd my-app", dev: "npm run develop", port: 1337, manual: false, route: false, note: "Open the admin panel at `http://localhost:1337/admin`, create the first admin user, then build content types in the Content-Type Builder. Strapi generates the REST routes for you." },
+};

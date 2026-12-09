@@ -40,18 +40,18 @@ const CLIENTS: { value: ClientKey; label: string }[] = [
 
 const setupFor = (client: ClientKey, url: string) => {
   if (client === "claude-code") {
-    return { hint: "Run in your terminal, then run /mcp in Claude Code to sign in.", code: `claude mcp add --transport http reverhost ${url}` };
+    return { hint: "Run in your terminal, then run /mcp in Claude Code to sign in.", code: `claude mcp add --transport http reverhost ${url}`, language: "bash" as const };
   }
   if (client === "codex") {
-    return { hint: "Run in your terminal, then run codex mcp login reverhost to sign in.", code: `codex mcp add reverhost --url ${url}` };
+    return { hint: "Run in your terminal, then run codex mcp login reverhost to sign in.", code: `codex mcp add reverhost --url ${url}`, language: "bash" as const };
   }
   if (client === "cursor") {
-    return { hint: "Add to ~/.cursor/mcp.json, then click Connect next to reverhost in Cursor settings.", code: JSON.stringify({ mcpServers: { reverhost: { url } } }, null, 2) };
+    return { hint: "Add to ~/.cursor/mcp.json, then click Connect next to reverhost in Cursor settings.", code: JSON.stringify({ mcpServers: { reverhost: { url } } }, null, 2), language: "json" as const };
   }
   if (client === "vscode") {
-    return { hint: "Add to .vscode/mcp.json, then start the server and sign in when asked.", code: JSON.stringify({ servers: { reverhost: { type: "http", url } } }, null, 2) };
+    return { hint: "Add to .vscode/mcp.json, then start the server and sign in when asked.", code: JSON.stringify({ servers: { reverhost: { type: "http", url } } }, null, 2), language: "json" as const };
   }
-  return { hint: "Open Settings, Connectors, add a custom connector with this URL, then sign in when asked.", code: url };
+  return { hint: "Open Settings, Connectors, add a custom connector with this URL, then sign in when asked.", code: url, language: undefined };
 };
 
 export const McpPage = () => {
@@ -84,7 +84,7 @@ export const McpPage = () => {
               <Text size="sm" tone="muted">
                 {setup.hint}
               </Text>
-              <CodeBlock code={setup.code} />
+              <CodeBlock code={setup.code} language={setup.language} />
             </Stack>
           </CardContent>
         </Card>

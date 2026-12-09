@@ -1,4 +1,4 @@
-import { buildStep, COMPETITORS, DNS_PROVIDERS, FRAMEWORKS, LANGUAGES, ORMS, POSTGRES_SOURCES, PRODUCTS, SERVICE_ORM_PAGES, STACKS, STORAGE_SOURCES } from "./data.mjs";
+import { buildStep, COMPETITORS, DNS_PROVIDERS, FRAMEWORKS, LANGUAGES, ORMS, POSTGRES_SOURCES, PRODUCTS, QUICKSTARTS, SERVICE_ORM_PAGES, STACKS, STORAGE_SOURCES } from "./data.mjs";
 import { CLI_COMMANDS, ERRORS } from "./reference.mjs";
 import { slugify } from "./markdown.mjs";
 
@@ -663,7 +663,7 @@ const errorPages = () => {
       crumbs: [HOME, ERRORS_HUB, { name: error.title, path }],
       body: `## The error
 
-${fence(error.message)}
+${fence(error.message, "[text]")}
 
 ## Why it happens
 
@@ -683,8 +683,42 @@ Read the [build log](/docs/cli/deployments-log) and [runtime logs](/docs/cli/log
   });
 };
 
+const quickstartFor = (framework) => {
+  const quickstart = QUICKSTARTS[framework.id];
+  if (!quickstart) {
+    throw new Error(`No quickstart for framework ${framework.id}`);
+  }
+  return quickstart;
+};
+
+const firstRouteSection = (framework, quickstart) => {
+  const parts = [];
+  if (quickstart.routeCode) {
+    parts.push(`Replace ${q(quickstart.routeCode.label)} with a server that has a page and a JSON endpoint:`, fence(quickstart.routeCode.code, quickstart.routeCode.label));
+  } else if (quickstart.manual) {
+    parts.push(`Create ${q(framework.entry.label)}. It answers on ${q("/")} and listens on the port Reverhost gives it:`, fence(framework.entry.code, framework.entry.label));
+  }
+  if (quickstart.route) {
+    const route = makeRoute(framework, { method: "GET", path: "/api/hello", result: "{ message: \"Hello\" }" });
+    if (quickstart.manual) {
+      parts.push(`Add a JSON endpoint to ${q(route.label)}, above the line that starts the server:`);
+    } else {
+      parts.push(`Add a JSON endpoint in ${q(route.label)}:`);
+    }
+    parts.push(fence(route.code, route.label));
+  }
+  if (quickstart.note) {
+    parts.push(quickstart.note);
+  }
+  if (parts.length === 0) {
+    return "";
+  }
+  return `## Write your first route\n\n${parts.join("\n\n")}\n\n`;
+};
+
 const frameworkHubPages = () => {
   return FRAMEWORKS.map((framework) => {
+    const quickstart = quickstartFor(framework);
     const own = SERVICE_ORM_PAGES[framework.id];
     let databases;
     if (own) {
@@ -693,36 +727,58 @@ const frameworkHubPages = () => {
       databases = ORMS.map((orm) => `- [${orm.name}](/guides/${framework.id}-${orm.id}-postgres)`).join("\n");
     }
     const migrations = COMPETITORS.map((competitor) => `- [From ${competitor.name}](/migrate/${competitor.id})`).join("\n");
+    const local = `http://localhost:${quickstart.port}`;
     return {
       family: "frameworks",
       path: hubPath(framework),
-      title: `${framework.name} on Reverhost: Guides and Hosting`,
-      description: `Everything for running ${framework.name} on Reverhost: free hosting, environment variables, Postgres with Prisma, storage and migration guides.`,
-      h1: `${framework.name} on Reverhost`,
-      lead: `${framework.name} is a ${framework.kind}. These guides cover hosting it for free and connecting it to Postgres and storage.`,
+      title: `${framework.name} Tutorial: Get Started and Deploy Free | Reverhost`,
+      description: `Learn how to use ${framework.name}: create a project, write your first route, run it locally, then deploy it free with Postgres and S3 storage.`,
+      h1: `${framework.name} tutorial: from an empty folder to a live app`,
+      lead: `${framework.name} is a ${framework.kind}. This page takes you from a new project to a running app on your machine, then puts it online for free.`,
       crumbs: [HOME, FRAMEWORKS_HUB, { name: framework.name, path: hubPath(framework) }],
-      body: `## Start here
+      body: `## Create a ${framework.name} project
 
-- [Free ${framework.name} hosting](${hostingPath(framework)})
+You need Node.js 20 or newer. Then run:
+
+${fence(quickstart.create)}
+
+${firstRouteSection(framework, quickstart)}## Run it locally
+
+${fence(quickstart.dev)}
+
+Open ${q(local)} in your browser.
+
+## Get it right in production
+
+- **Port and host:** ${framework.bindingFix}
+- **Environment variables:** ${framework.publicEnv}
+- **Runtime:** ${framework.caveat}
+
+## Deploy it for free
+
+Install the [rever CLI](/docs/cli), sign in, then run these in your project folder:
+
+${fence(deploySteps(framework))}
+
+Your app gets a URL at ${q("<app-slug>.easyhost.fun")}. See [free ${framework.name} hosting](${hostingPath(framework)}) for the Dockerfile and the exact limits, or [fix an unreachable app](/errors/${framework.id}-app-unreachable) if the URL does not load.
+
+## More ${framework.name} guides
+
 - [Environment variables](/guides/${framework.id}-environment-variables)
-- [Fix an unreachable app](/errors/${framework.id}-app-unreachable)
-
-## Deploy with an AI agent
-
 - [Deploy with AI agents](/guides/deploy-nextjs-with-ai-agents)
+- [S3 compatible storage](/products/storage)
 
-## Postgres
+### Postgres
 
 ${databases}
 
-## Storage
-
-- [S3 compatible storage](/products/storage)
-
-## Migrate
+### Migrate
 
 ${migrations}`,
-      faq: [],
+      faq: [
+        { q: `How do I start a new ${framework.name} project?`, a: `Run \`${quickstart.create.split("\n")[0]}\`, move into the folder, then run \`${quickstart.dev}\` and open ${local}.` },
+        { q: `Can I host a ${framework.name} app for free?`, a: `Yes. Reverhost runs ${framework.name} in a container for $0 with no credit card, within the free plan limits. Deploy it with \`rever deploy\`.` },
+      ],
     };
   });
 };

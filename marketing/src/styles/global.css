@@ -1367,6 +1367,18 @@ label.text {
   tab-size: 2;
 }
 
+.code pre span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+
+.code-dark pre span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}
+
 .code-wrap pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

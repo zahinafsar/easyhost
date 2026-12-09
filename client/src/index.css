@@ -190,3 +190,59 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+
+[data-slot="pre"] {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-attr: #0550ae;
+  --hl-tag: #116329;
+  --hl-comment: #6e7781;
+  --hl-variable: #953800;
+}
+
+.dark [data-slot="pre"],
+[data-slot="pre"][data-tone="terminal"] {
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-attr: #79c0ff;
+  --hl-tag: #7ee787;
+  --hl-comment: #8b949e;
+  --hl-variable: #ffa657;
+}
+
+[data-slot="pre"] :is(.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-type, .hljs-selector-tag, .hljs-meta) {
+  color: var(--hl-keyword);
+}
+
+[data-slot="pre"] :is(.hljs-string, .hljs-regexp, .hljs-template-tag, .hljs-symbol) {
+  color: var(--hl-string);
+}
+
+[data-slot="pre"] :is(.hljs-number, .hljs-bullet) {
+  color: var(--hl-number);
+}
+
+[data-slot="pre"] :is(.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class) {
+  color: var(--hl-title);
+}
+
+[data-slot="pre"] :is(.hljs-attr, .hljs-attribute, .hljs-property) {
+  color: var(--hl-attr);
+}
+
+[data-slot="pre"] :is(.hljs-tag, .hljs-name) {
+  color: var(--hl-tag);
+}
+
+[data-slot="pre"] :is(.hljs-variable, .hljs-template-variable, .hljs-params, .hljs-subst) {
+  color: var(--hl-variable);
+}
+
+[data-slot="pre"] :is(.hljs-comment, .hljs-quote) {
+  color: var(--hl-comment);
+  font-style: italic;
+}

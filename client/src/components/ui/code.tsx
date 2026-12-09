@@ -14,7 +14,7 @@ export const Pre = ({ className, tone = "default", wrap = false, ...props }: Rea
   if (wrap) {
     wrapClass = "whitespace-pre-wrap break-all";
   }
-  return <pre data-slot="pre" className={cn("scrollbar-thin rounded-lg border p-4 font-mono text-xs leading-relaxed", toneClass, wrapClass, className)} {...props} />;
+  return <pre data-slot="pre" data-tone={tone} className={cn("scrollbar-thin rounded-lg border p-4 font-mono text-xs leading-relaxed", toneClass, wrapClass, className)} {...props} />;
 };
 
 export const Kbd = ({ className, ...props }: React.HTMLAttributes<HTMLElement>) => {

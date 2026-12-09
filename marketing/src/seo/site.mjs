@@ -5,7 +5,7 @@ import { inline, renderMarkdown } from "./markdown.mjs";
 import { buildPages } from "./pages.mjs";
 
 export const SITE = "https://reverhost.com";
-export const UPDATED = "2026-12-08";
+export const UPDATED = "2026-12-10";
 export const UPDATED_LABEL = new Date(UPDATED).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export const SLACK_URL = "https://join.slack.com/t/reverhost/shared_invite/zt-4jgeipuc2-HyC0v7r5S0XXKTxb69hpaQ";
@@ -462,7 +462,8 @@ export const renderPageMarkdown = (page) => {
   if (faq) {
     faqSection = `\n\n## Frequently asked questions\n\n${faq}`;
   }
-  return `# ${page.h1}\n\n${page.lead}\n\n${page.body}${faqSection}\n`;
+  const body = page.body.replace(/^```\[(\w+)\][ \t]*/gm, "```$1 ");
+  return `# ${page.h1}\n\n${page.lead}\n\n${body}${faqSection}\n`;
 };
 
 export const sitemapXml = () => {

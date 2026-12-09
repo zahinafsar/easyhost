@@ -338,7 +338,7 @@ const limits = readLimits();
           <Row><Cell head>Build-time variables</Cell><Cell>Mount the <InlineCode>appenv</InlineCode> secret in the <InlineCode>RUN</InlineCode> step that needs them. Never pass secrets with <InlineCode>ARG</InlineCode> or <InlineCode>ENV</InlineCode></Cell></Row>
           <Row><Cell head>Image size</Cell><Cell>Up to 1 GB, so prefer slim base images and multi-stage builds</Cell></Row>
         </Table>
-        <CodeBlock code={buildSecretCode} />
+        <CodeBlock code={buildSecretCode} lang="docker" />
         <CodeBlock code={buildCode} />
       </Stack>
     </Box>

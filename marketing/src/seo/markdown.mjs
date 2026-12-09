@@ -1,3 +1,5 @@
+import { highlight, languageFor } from "../lib/highlight.mjs";
+
 const escapeHtml = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 export const slugify = (text) => {
@@ -78,7 +80,16 @@ export const renderMarkdown = (markdown) => {
     if (!line.trim()) {
       index += 1;
     } else if (line.startsWith("```")) {
-      const label = line.slice(3).trim();
+      let label = line.slice(3).trim();
+      let language = "";
+      const forced = label.match(/^\[(\w+)\]\s*(.*)$/);
+      if (forced) {
+        language = forced[1];
+        label = forced[2];
+      }
+      if (!language) {
+        language = languageFor(label);
+      }
       index += 1;
       const code = collect((current) => !current.startsWith("```"));
       index += 1;
@@ -86,7 +97,7 @@ export const renderMarkdown = (markdown) => {
       if (label) {
         labelHtml = `<div class="code-label">${escapeHtml(label)}</div>`;
       }
-      out.push(`<div class="code">${labelHtml}<pre>${escapeHtml(code.join("\n"))}</pre></div>`);
+      out.push(`<div class="code">${labelHtml}<pre>${highlight(code.join("\n"), language)}</pre></div>`);
     } else if (line.startsWith("## ")) {
       closeSection();
       const title = line.slice(3).trim();
