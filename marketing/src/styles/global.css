@@ -3488,30 +3488,13 @@ label.text {
   color: #ffffff;
 }
 
-.footer-wordmark {
-  margin: 56px 0 0;
-  font-size: 21.5cqw;
-  font-weight: 600;
-  line-height: 0.78;
-  letter-spacing: -0.065em;
-  color: #ffffff;
-  white-space: nowrap;
-  text-align: center;
-  user-select: none;
-  background: linear-gradient(180deg, #ffffff 30%, rgba(255, 255, 255, 0.55) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  transform: translateX(-0.02em);
-}
-
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 14px 24px;
-  margin-top: 28px;
+  margin-top: 56px;
   padding-top: 22px;
   border-top: 1px solid var(--dark-line);
   font-size: 12.5px;
@@ -4149,10 +4132,6 @@ label.text {
   .footer-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 28px 16px;
-  }
-
-  .footer-wordmark {
-    margin-top: 40px;
   }
 
   .footer-bottom {
