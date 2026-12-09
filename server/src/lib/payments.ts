@@ -12,9 +12,9 @@ export type ProviderSubscription = {
 };
 
 export type PaymentEvent =
-  | { type: "subscription.created"; userId: string | null; subscription: ProviderSubscription }
+  | { type: "subscription.created"; userId: string | null; subscription: ProviderSubscription; transactionId: string | null }
   | { type: "subscription.updated"; subscription: ProviderSubscription }
-  | { type: "subscription.renewed"; providerSubscriptionId: string; paymentId: string }
+  | { type: "subscription.renewed"; providerSubscriptionId: string; paymentId: string; amountCents: number | null }
   | { type: "tokens.paid"; purchaseId: string; transactionId: string; amountCents: number; customerId: string | null }
   | { type: "ignored" };
 
@@ -28,6 +28,7 @@ export type PaymentProvider = {
   createSubscriptionCheckout: (user: { id: string; email: string }, plan: PaidPlan) => Promise<CheckoutSession | null>;
   changePlan: (providerSubscriptionId: string, plan: PaidPlan) => Promise<ProviderSubscription | null>;
   createTokenCheckout: (user: { id: string; email: string }, purchase: { id: string; tokens: number; amountCents: number }) => Promise<CheckoutSession | null>;
+  transactionAmount: (transactionId: string) => Promise<number | null>;
   fetchSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   cancelSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;
   resumeSubscription: (providerSubscriptionId: string) => Promise<ProviderSubscription | null>;

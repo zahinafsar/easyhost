@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
-import { ENTERPRISE, PRO } from "../lib/plans.js";
 import { validate } from "../lib/validator.js";
 import { adminPagedRangeQuerySchema, adminRangeQuerySchema, adminResourcesQuerySchema } from "../lib/validations.js";
 import { requireAdmin } from "../middleware/require-admin.js";
@@ -70,6 +69,21 @@ const ratio = (part: number, whole: number) => {
 };
 
 const ACTIVE_SUBSCRIPTION = Prisma.sql`(s.status = 'ACTIVE' OR (s.status = 'CANCELLED' AND s."endsAt" > now()))`;
+
+const mrrQuery = async () => {
+  const rows = await prisma.$queryRaw<{ cents: number }[]>`
+    SELECT coalesce(sum(latest."amountCents"), 0)::int AS cents
+    FROM subscriptions s
+    CROSS JOIN LATERAL (
+      SELECT e."amountCents" FROM billing_events e
+      WHERE e."providerSubscriptionId" = s."providerSubscriptionId" AND e.type IN ('CREATED', 'RENEWED')
+      ORDER BY e."createdAt" DESC
+      LIMIT 1
+    ) latest
+    WHERE ${ACTIVE_SUBSCRIPTION}
+  `;
+  return rows[0].cents / 100;
+};
 
 const SUCCEEDED = Prisma.sql`(p.status = 'RUNNING' OR (p.status = 'SUPERSEDED' AND p."imageTag" IS NOT NULL))`;
 
@@ -156,6 +170,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       buckets,
       domains,
       subscribers,
+      mrr,
       signups,
       previousSignups,
       newProjects,
@@ -183,6 +198,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         SELECT count(*) FILTER (WHERE s.plan = 'PRO')::int AS pro, count(*) FILTER (WHERE s.plan = 'ENTERPRISE')::int AS enterprise
         FROM subscriptions s WHERE ${ACTIVE_SUBSCRIPTION}
       `,
+      mrrQuery(),
       prisma.user.count({ where: { createdAt: { gte: start, lt: end } } }),
       prisma.user.count({ where: { createdAt: { gte: previousStart, lt: start } } }),
       prisma.app.count({ where: { parentProjectId: null, createdAt: { gte: start, lt: end } } }),
@@ -225,7 +241,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
         domains,
         proSubscribers,
         enterpriseSubscribers,
-        mrr: proSubscribers * PRO.price + enterpriseSubscribers * ENTERPRISE.price,
+        mrr,
         conversionRate: ratio(proSubscribers + enterpriseSubscribers, verifiedUsers),
       },
       active: { day: active1, week: active7, month: active30 },
@@ -300,7 +316,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
     const now = new Date();
     const next = bucketEnd(range);
 
-    const [statusRows, verifiedUsers, lifetime, inRange, previousInRange, series, events, eventsTotal, pastDue] = await Promise.all([
+    const [statusRows, mrr, verifiedUsers, lifetime, inRange, previousInRange, series, events, eventsTotal, pastDue] = await Promise.all([
       prisma.$queryRaw<{ active: number; activePro: number; activeEnterprise: number; pastDue: number; cancelling: number; ended: number }[]>`
         SELECT
           count(*) FILTER (WHERE ${ACTIVE_SUBSCRIPTION})::int AS active,
@@ -311,6 +327,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
           count(*) FILTER (WHERE s.status = 'EXPIRED' OR (s.status = 'CANCELLED' AND (s."endsAt" IS NULL OR s."endsAt" <= now())))::int AS ended
         FROM subscriptions s
       `,
+      mrrQuery(),
       prisma.user.count({ where: { verified: true } }),
       prisma.billingEvent.aggregate({ _sum: { amountCents: true } }),
       prisma.billingEvent.groupBy({ by: ["type"], where: { createdAt: { gte: start, lt: end } }, _count: { _all: true }, _sum: { amountCents: true } }),
@@ -358,8 +375,8 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
       generatedAt: now,
       totals: {
         ...status,
-        mrr: status.activePro * PRO.price + status.activeEnterprise * ENTERPRISE.price,
-        arr: (status.activePro * PRO.price + status.activeEnterprise * ENTERPRISE.price) * 12,
+        mrr,
+        arr: mrr * 12,
         lifetimeRevenue: (lifetime._sum.amountCents ?? 0) / 100,
         conversionRate: ratio(status.active, verifiedUsers),
       },

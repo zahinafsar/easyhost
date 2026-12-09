@@ -331,3 +331,5 @@
 ## Support chat (2026-12-09, rebuilt as a basic chat)
 - User rejected page scanning, auto navigation and fake cursor: the support chat is a plain chat. Gemini gemini-3.5-flash-lite (cost). No OpenAI
 - Hidden limit 10 AI replies per user per UTC day (never shown in UI); no spam detection (user: the limit is enough). Human handoff emails all ADMIN users; admin page /admin/support
+
+- Billing amounts (2026-12-09): BillingEvent.amountCents is what Paddle actually charged (transaction `details.totals.grand_total`, incl. VAT, after discounts). CREATED fetches the subscription.created `transaction_id` via `payments.transactionAmount` (paymentId = that transaction), RENEWED reads it from the transaction.completed payload. Admin MRR/ARR = sum of each active subscription's latest CREATED/RENEWED amount (`mrrQuery` in admin-analytics.ts), not count x list price. Prod DB is reachable from the dev machine with the URL in `.env.local-db.bak` (db.reverhost.com:5433)

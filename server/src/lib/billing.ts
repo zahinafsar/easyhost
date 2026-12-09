@@ -406,7 +406,20 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
       lastPaymentId: null,
     };
     await prisma.subscription.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
-    await recordBillingEvent({ userId: user.id, providerSubscriptionId: data.providerSubscriptionId, type: "CREATED", amountCents: planById(data.plan).price * 100 });
+    let amountCents: number | null = null;
+    if (event.transactionId) {
+      amountCents = await payments.transactionAmount(event.transactionId);
+    }
+    if (amountCents === null) {
+      console.error("[billing] no paid amount for new subscription", data.providerSubscriptionId);
+    }
+    await recordBillingEvent({
+      userId: user.id,
+      providerSubscriptionId: data.providerSubscriptionId,
+      type: "CREATED",
+      paymentId: event.transactionId ?? undefined,
+      amountCents: amountCents ?? 0,
+    });
     await enforceUser(user.id, { quotas: true });
     return;
   }
@@ -441,12 +454,15 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
     if (!count) {
       return;
     }
+    if (event.amountCents === null) {
+      console.error("[billing] no paid amount for renewal", event.paymentId);
+    }
     await recordBillingEvent({
       userId: existing.userId,
       providerSubscriptionId: existing.providerSubscriptionId,
       type: "RENEWED",
       paymentId: event.paymentId,
-      amountCents: planById(existing.plan).price * 100,
+      amountCents: event.amountCents ?? 0,
     });
     const fresh = await payments.fetchSubscription(existing.providerSubscriptionId);
     if (fresh) {

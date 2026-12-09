@@ -129,6 +129,7 @@ type PaddleSubscription = {
   scheduled_change?: { action?: string; effective_at?: string } | null;
   items?: { price?: { id?: string } }[];
   custom_data?: Record<string, unknown> | null;
+  transaction_id?: string | null;
 };
 
 const mapStatus = (data: PaddleSubscription): SubscriptionStatus => {
@@ -189,6 +190,15 @@ type PaddleTransaction = {
   currency_code?: string;
   custom_data?: Record<string, unknown> | null;
   items?: { price?: { product_id?: string; unit_price?: { amount?: string; currency_code?: string } } }[];
+  details?: { totals?: { grand_total?: string } } | null;
+};
+
+const paidCents = (transaction: PaddleTransaction | null) => {
+  const amount = Number(transaction?.details?.totals?.grand_total);
+  if (!Number.isFinite(amount)) {
+    return null;
+  }
+  return amount;
 };
 
 const parseWebhook = (rawBody: string, headers: Record<string, string | undefined>): PaymentEvent | null => {
@@ -209,7 +219,7 @@ const parseWebhook = (rawBody: string, headers: Record<string, string | undefine
       return { type: "ignored" };
     }
     if (data.subscription_id && data.origin === "subscription_recurring") {
-      return { type: "subscription.renewed", providerSubscriptionId: data.subscription_id, paymentId: data.id };
+      return { type: "subscription.renewed", providerSubscriptionId: data.subscription_id, paymentId: data.id, amountCents: paidCents(data) };
     }
     const purchaseId = data.custom_data?.purchase_id;
     if (data.custom_data?.kind !== "tokens" || typeof purchaseId !== "string") {
@@ -241,7 +251,7 @@ const parseWebhook = (rawBody: string, headers: Record<string, string | undefine
     if (typeof data.custom_data?.user_id === "string") {
       userId = data.custom_data.user_id;
     }
-    return { type: "subscription.created", userId, subscription };
+    return { type: "subscription.created", userId, subscription, transactionId: data.transaction_id ?? null };
   }
   return { type: "subscription.updated", subscription };
 };
@@ -280,6 +290,9 @@ export const paddleProvider: PaymentProvider = {
       },
     });
     return checkoutUrl(transaction);
+  },
+  transactionAmount: async (transactionId) => {
+    return paidCents(await paddleRequest<PaddleTransaction>(`/transactions/${transactionId}`));
   },
   createTokenCheckout: async (user, purchase) => {
     const transaction = await paddleRequest<{ id?: string; checkout?: { url?: string | null } }>("/transactions", {
