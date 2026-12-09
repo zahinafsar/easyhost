@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Client } from "minio";
-import type { Prisma } from "@prisma/client";
+import type { Bucket, Prisma } from "@prisma/client";
 import { env } from "./env.js";
 import { prisma } from "./prisma.js";
 
@@ -29,6 +29,24 @@ export const minio = new Client({
 });
 
 export const S3_REGION = "us-east-1";
+
+const publicUrl = new URL(env.minio.publicUrl);
+const publicUseSSL = publicUrl.protocol === "https:";
+let publicDefaultPort = 80;
+if (publicUseSSL) {
+  publicDefaultPort = 443;
+}
+
+const presignClient = new Client({
+  endPoint: publicUrl.hostname,
+  port: Number(publicUrl.port || publicDefaultPort),
+  useSSL: publicUseSSL,
+  region: S3_REGION,
+  accessKey: MINIO_USER,
+  secretKey: env.minio.password,
+});
+
+export const PRESIGNED_URL_SECONDS = 3600;
 
 export const s3Endpoint = () => env.minio.publicUrl;
 
@@ -108,18 +126,41 @@ const publicReadPolicy = (minioName: string) => {
   });
 };
 
-export const createPublicBucket = async (minioName: string) => {
+export const createBucket = async (minioName: string) => {
   await minio.makeBucket(minioName);
-  await minio.setBucketPolicy(minioName, publicReadPolicy(minioName));
+};
+
+export const setBucketPublic = async (minioName: string, isPublic: boolean) => {
+  if (isPublic) {
+    await minio.setBucketPolicy(minioName, publicReadPolicy(minioName));
+    return;
+  }
+  await minio.setBucketPolicy(minioName, "");
 };
 
 export const publicBaseUrl = (minioName: string) => `${env.minio.publicUrl}/${minioName}`;
 
 export const publicObjectUrl = (minioName: string, key: string) => `${publicBaseUrl(minioName)}/${encodeURI(key)}`;
 
+type BucketAccess = Pick<Bucket, "minioName" | "public">;
+
+export const bucketBaseUrl = (bucket: BucketAccess) => {
+  if (bucket.public) {
+    return publicBaseUrl(bucket.minioName);
+  }
+  return null;
+};
+
+export const objectUrl = async (bucket: BucketAccess, key: string) => {
+  if (bucket.public) {
+    return publicObjectUrl(bucket.minioName, key);
+  }
+  return presignClient.presignedGetObject(bucket.minioName, key, PRESIGNED_URL_SECONDS);
+};
+
 type StorageObject = { key: string; size: number; lastModified: Date | null; isFolder: boolean; url: string | null };
 
-export const listAllObjects = (minioName: string, prefix = "") => {
+const listLevel = (minioName: string, prefix: string) => {
   return new Promise<StorageObject[]>((resolve, reject) => {
     const items: StorageObject[] = [];
     const stream = minio.listObjectsV2(minioName, prefix, false);
@@ -134,13 +175,23 @@ export const listAllObjects = (minioName: string, prefix = "") => {
           size: item.size,
           lastModified: item.lastModified ?? null,
           isFolder: false,
-          url: publicObjectUrl(minioName, item.name),
+          url: null,
         });
       }
     });
     stream.on("error", reject);
     stream.on("end", () => resolve(items));
   });
+};
+
+export const listAllObjects = async (bucket: BucketAccess, prefix = "") => {
+  const items = await listLevel(bucket.minioName, prefix);
+  return Promise.all(items.map(async (item) => {
+    if (item.isFolder) {
+      return item;
+    }
+    return { ...item, url: await objectUrl(bucket, item.key) };
+  }));
 };
 
 export const emptyAndRemoveBucket = async (minioName: string) => {
@@ -180,7 +231,7 @@ export const bucketSize = (minioName: string) => {
 export const createProjectBucket = async (projectId: string, name: string, quotaBytes: number, client: Pick<Prisma.TransactionClient, "bucket"> = prisma) => {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
   const minioName = minioBucketName(id);
-  await createPublicBucket(minioName);
+  await createBucket(minioName);
   try {
     await setBucketQuota(minioName, quotaBytes);
   } catch (error) {
@@ -196,5 +247,5 @@ export const createProjectBucket = async (projectId: string, name: string, quota
     throw error;
   }
 
-  return client.bucket.create({ data: { id, projectId, name, minioName, ...credentials } });
+  return client.bucket.create({ data: { id, projectId, name, minioName, public: false, ...credentials } });
 };

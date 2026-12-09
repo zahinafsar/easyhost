@@ -490,7 +490,7 @@ secret_access_key = <secret>`, "rclone.conf")}
 
 ${source.note}
 
-> Every file on Reverhost is public by URL. Do not copy private files.
+> New buckets are private: files are read with the bucket's keys. Keep them private unless every file may be read by anyone with its URL.
 
 ## Copy
 
@@ -1174,7 +1174,7 @@ Data is sent over encrypted connections (HTTPS, and TLS for Postgres). Once stor
 
 For anything sensitive, we recommend encrypting it in your app before you store it and keeping the keys outside Reverhost. That way it stays private no matter where it is stored.
 
-Files in storage buckets are public to anyone who has the URL, so please keep private files encrypted or somewhere else.
+Storage buckets are private by default. If you make a bucket public, every file in it can be read by anyone who has the URL, so never keep private files in a public bucket.
 
 ## When we access your data
 

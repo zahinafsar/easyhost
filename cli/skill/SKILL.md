@@ -93,10 +93,10 @@ Custom domains:
 - `domains list | add <hostname> | verify <hostname> | remove <hostname>`
 - DNS: CNAME to `<slug>.easyhost.fun`, or an A record to the IP from `domains list` for a root domain. Run `verify` after DNS is set; it issues HTTPS.
 
-Storage (S3 compatible, files are public by URL; a project can have several buckets):
-- `storage list`, `storage create <name>`, and `info | rotate-keys | ls [prefix] | upload <files...> [--prefix dir/] | download <key> [output] | rm <key> | delete --yes` on one bucket
+Storage (S3 compatible, buckets are private by default; a project can have several buckets):
+- `storage list`, `storage create <name>`, and `info | rotate-keys | access public|private | ls [prefix] | upload <files...> [--prefix dir/] | download <key> [output] | rm <key> | delete --yes` on one bucket
 - With one bucket in the project it is used automatically; with several pass `--bucket <name>`.
-- In app code use any S3 client with endpoint `https://storage.reverhost.com`, region `us-east-1`, `forcePathStyle: true`, and the bucket name and keys from `storage info`. Public file URL: `https://storage.reverhost.com/<bucket>/<key>`.
+- In app code use any S3 client with endpoint `https://storage.reverhost.com`, region `us-east-1`, `forcePathStyle: true`, and the bucket name and keys from `storage info`. A private bucket is read only with its keys (serve files through your app or presigned URLs); `ls` shows links that expire in 1 hour. Run `storage access public` only when the user wants every file readable by URL: then the file URL is `https://storage.reverhost.com/<bucket>/<key>`.
 - Typical setup: `storage create files`, then `env set S3_ENDPOINT=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=...` from `storage info --json`.
 
 Database (Postgres; a project can have several databases):

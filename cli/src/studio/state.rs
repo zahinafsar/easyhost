@@ -164,6 +164,7 @@ pub enum Submit {
     Upload,
     DeleteObject(String),
     RotateKeys,
+    SetBucketAccess(bool),
     DeleteBucket,
     CreateDatabase,
     EditCell(Value, String),
@@ -1196,6 +1197,22 @@ impl App {
                         Payload::None,
                         "Keys rotated. The old keys no longer work.",
                         vec![Load::Objects],
+                        After::Nothing,
+                    );
+                }
+            }
+            Submit::SetBucketAccess(public) => {
+                if let Some(id) = self.bucket_id.clone() {
+                    let mut message = "Bucket is now private";
+                    if public {
+                        message = "Bucket is now public";
+                    }
+                    self.mutate(
+                        Method::PATCH,
+                        format!("/storage/buckets/{id}"),
+                        Payload::Json(json!({ "public": public })),
+                        message,
+                        vec![Load::Objects, Load::Buckets],
                         After::Nothing,
                     );
                 }

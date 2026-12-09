@@ -1,6 +1,6 @@
 [package]
 name = "rever"
-version = "1.6.2"
+version = "1.6.3"
 edition = "2024"
 description = "Reverhost CLI: deploy apps in any language with storage and databases"
 publish = false

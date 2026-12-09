@@ -7,10 +7,10 @@ import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { containerLogs, containerName } from "./docker.js";
 import { wakeApp } from "./sleep.js";
-import { aiAssetUrl, connectBucket, connectDatabase, connectedServices, createBucketIn, createDatabaseIn, deleteBucket, deleteDatabase, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, verifyDatabase } from "./ai-apps.js";
+import { aiAssetUrl, connectBucket, connectDatabase, connectedServices, createBucketIn, createDatabaseIn, deleteBucket, deleteDatabase, installAiPackages, isAiAssetPath, listAiFiles, resetDatabasePassword, rotateBucketKeys, setBucketVisibility, verifyDatabase } from "./ai-apps.js";
 import { createWorkspace, type Workspace } from "./ai-workspace.js";
 import { clearTable, databaseSizes, listTables, runQuery } from "./userdb.js";
-import { bucketSize, listAllObjects, minio, publicBaseUrl, publicObjectUrl } from "./minio.js";
+import { bucketBaseUrl, bucketSize, listAllObjects, minio, publicObjectUrl } from "./minio.js";
 import { LIMITS } from "./limits.js";
 import { upsertStep, type AiInteractiveStep, type AiRun, type AiStreamEvent, type AiTextStep, type AiToolStep } from "./ai-steps.js";
 import { findTheme, themeSummary } from "./ai-themes.js";
@@ -30,7 +30,7 @@ export const AI_APP_RULES = `Runtime:
 - server.js must start an HTTP server on process.env.PORT bound to 0.0.0.0. Use Hono with @hono/node-server. Serve the frontend from ./public with serveStatic from "@hono/node-server/serve-static". Put backend routes under /api/*.
 - Preinstalled packages you can import without installing: hono, @hono/node-server, pg, bcryptjs, jose, zod, @aws-sdk/client-s3.
 - For any other npm package, call install_packages before writing code that imports it. Never add dependencies to package.json by hand. Packages that compile native code on install are not supported; prefer pure JavaScript packages. package.json must keep "type": "module".
-- Environment (already set): DATABASE_URL, AUTH_SECRET, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL, plus any variables the user configured.
+- Environment (already set): DATABASE_URL, AUTH_SECRET, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL (only when the connected bucket is public), plus any variables the user configured.
 - Apps without a frontend: replace the welcome page with a minimal JSON response at / and do not add pages, theme.css links or icons.
 - Frontend: plain HTML, CSS and JavaScript in public/. Load libraries from a CDN with pinned versions if needed. Make pages responsive, clean and polished.
 - Pages: every distinct screen (sign in, sign up, dashboard, settings, detail views and so on) is its own HTML file with its own URL, never views toggled inside one index.html. Put each page at public/<page>/index.html so it is served at /<page> (public/index.html stays the home page), navigate with normal links and location.href, and pass ids in the query string (/orders?id=12). Use absolute paths for every asset and link (/style.css, /js/api.js). Shared code goes in small files under public/js/ (for example api.js for fetch helpers and the signed in user check) loaded by each page, and each page keeps its own script for its own logic. Tabs or modals inside one page are fine only for parts of the same screen.
@@ -42,7 +42,7 @@ Starter files: new apps start with server.js, package.json and a welcome page ma
 Helpers (not included at the start; write one only when a requested change needs it, and reuse it when it already exists):
 - lib/db.js: a pg Pool built from DATABASE_URL with the sslmode query parameter removed from the URL, ssl: { rejectUnauthorized: false } and max: 5, plus query(text, params) that returns the rows. Always use parameterized SQL.
 - lib/auth.js: bcryptjs for password hashes, a jose HS256 JWT signed with AUTH_SECRET stored in a cookie set with Hono setCookie options { path: "/", httpOnly: true, secure: true, sameSite: "None", partitioned: true } (the builder preview loads the app in an iframe on another site, so a Lax or Strict cookie is never sent there and sign in silently fails; deleteCookie must pass the same path, secure, sameSite and partitioned options), helpers to start and end the session and read the current user, and a requireUser middleware that answers 401 JSON when signed out and sets c.get("user"). Create the users table with run_sql first and never return password hashes to the client.
-- lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Public file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded. Files are public, so never store secrets there.`;
+- lib/storage.js: an S3Client from S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with forcePathStyle: true, writing to S3_BUCKET. Buckets are private by default. When S3_PUBLIC_URL is set the bucket is public: file URLs are S3_PUBLIC_URL + "/" + the key with each path segment URL encoded, and anyone can read every file, so never store secrets or private user files there. When S3_PUBLIC_URL is not set the bucket is private: serve files through a backend route that streams GetObject (behind requireUser when files belong to users), never link to the S3 endpoint directly.`;
 
 const INSTRUCTIONS = `You build and edit full-stack web apps hosted on Reverhost. You change the app only by calling tools.
 
@@ -79,8 +79,8 @@ Services:
 - Database: if none is connected, connect an existing one with connect_database before run_sql or writing code that uses it. Only call create_database when the project has none, or the user asked for a separate one. Code reads process.env.DATABASE_URL.
 - Storage: if none is connected, connect an existing bucket with connect_storage before writing code that uses it. Only call create_storage when the project has none, or the user asked for a separate one. Code reads the S3_* variables from process.env.
 - You never see passwords or keys and must never write credentials into code. Always read them from process.env.
-- You have full control of the connected database and storage. Database: run_sql for queries and schema changes, database_info for size, limit, blocked state and tables, clear_table to empty or drop a table (it works even when the database is blocked for being over its limit). Storage: storage_info, list_storage_files, read_storage_file, write_storage_file (text content only), delete_storage_files.
-- Databases and buckets can be shared by several apps in the project. Only call delete_database, delete_storage, reset_database_password, rotate_storage_keys, clear_table, delete_storage_files or destructive SQL (DROP, TRUNCATE, DELETE without a narrow WHERE) when the user explicitly asked for that in this request. If unsure, ask with ask_questions first. Afterwards, tell the user what changed and which other apps may need updating.
+- You have full control of the connected database and storage. Database: run_sql for queries and schema changes, database_info for size, limit, blocked state and tables, clear_table to empty or drop a table (it works even when the database is blocked for being over its limit). Storage: storage_info, list_storage_files, read_storage_file, write_storage_file (text content only), delete_storage_files, set_storage_visibility.
+- Databases and buckets can be shared by several apps in the project. Only call delete_database, delete_storage, reset_database_password, rotate_storage_keys, set_storage_visibility, clear_table, delete_storage_files or destructive SQL (DROP, TRUNCATE, DELETE without a narrow WHERE) when the user explicitly asked for that in this request. If unsure, ask with ask_questions first. Afterwards, tell the user what changed and which other apps may need updating.
 - Size limits: each request lists how much each database and bucket can hold. Keep data lean: store files in storage, never as blobs in Postgres, and limit upload sizes.
 - Sending email is not supported. If a request needs to send email, build everything else and tell the user email sending is not available. Never write code that sends email.
 
@@ -213,6 +213,7 @@ const SERVICE_TITLES: Record<string, { running: string; done: string }> = {
   write_storage_file: { running: "Saving a storage file", done: "Saved a storage file" },
   delete_storage_files: { running: "Deleting storage files", done: "Deleted storage files" },
   rotate_storage_keys: { running: "Rotating storage keys", done: "Rotated storage keys" },
+  set_storage_visibility: { running: "Changing storage access", done: "Changed storage access" },
   delete_storage: { running: "Deleting storage", done: "Deleted storage" },
 };
 
@@ -550,7 +551,7 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       },
     }),
     connect_storage: tool({
-      description: "Connect one of the project's storage buckets to this app by name. Replaces any bucket connected before. Restarts the server with S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and S3_PUBLIC_URL set. Never reveals credentials; code reads them from process.env.",
+      description: "Connect one of the project's storage buckets to this app by name. Replaces any bucket connected before. Restarts the server with S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY set, plus S3_PUBLIC_URL when the bucket is public. Never reveals credentials; code reads them from process.env.",
       inputSchema: z.object({ name: z.string().min(1) }),
       execute: async ({ name }) => {
         const current = await prisma.app.findUniqueOrThrow({ where: { id: app.id } });
@@ -637,12 +638,12 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       },
     }),
     storage_info: tool({
-      description: "Show how much the connected storage bucket holds, its size limit and the public base URL of its files.",
+      description: "Show how much the connected storage bucket holds, its size limit, whether it is public and, when public, the base URL of its files.",
       inputSchema: z.object({}),
       execute: async () => {
         const bucket = await linkedBucket();
         const [usedBytes, entitlement] = await Promise.all([bucketSize(bucket.minioName), projectEntitlement(projectId)]);
-        return JSON.stringify({ usedBytes, limitBytes: entitlement.limits.storageBytes, publicBaseUrl: publicBaseUrl(bucket.minioName) });
+        return JSON.stringify({ usedBytes, limitBytes: entitlement.limits.storageBytes, public: bucket.public, publicBaseUrl: bucketBaseUrl(bucket) });
       },
     }),
     list_storage_files: tool({
@@ -650,7 +651,7 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       inputSchema: z.object({ prefix: z.string().optional() }),
       execute: async ({ prefix }) => {
         const bucket = await linkedBucket();
-        const objects = await listAllObjects(bucket.minioName, prefix ?? "");
+        const objects = await listAllObjects(bucket, prefix ?? "");
         if (!objects.length) {
           return "No files.";
         }
@@ -670,7 +671,10 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
         const stat = await minio.statObject(bucket.minioName, key);
         const contentType = String(stat.metaData["content-type"] ?? "application/octet-stream");
         if (!isTextType(contentType) || stat.size > LIMITS.aiFileBytes) {
-          return `${key}: ${contentType}, ${formatSize(stat.size)}. Not readable as text. URL: ${publicObjectUrl(bucket.minioName, key)}`;
+          if (bucket.public) {
+            return `${key}: ${contentType}, ${formatSize(stat.size)}. Not readable as text. URL: ${publicObjectUrl(bucket.minioName, key)}`;
+          }
+          return `${key}: ${contentType}, ${formatSize(stat.size)}. Not readable as text.`;
         }
         const chunks: Buffer[] = [];
         for await (const chunk of await minio.getObject(bucket.minioName, key)) {
@@ -680,7 +684,7 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       },
     }),
     write_storage_file: tool({
-      description: "Create or overwrite a text file in the storage bucket (for example JSON, CSV, SVG or HTML). Returns its public URL.",
+      description: "Create or overwrite a text file in the storage bucket (for example JSON, CSV, SVG or HTML). Returns its URL when the bucket is public.",
       inputSchema: z.object({
         key: z.string().min(1).describe("Path inside the bucket, for example data/products.json"),
         content: z.string(),
@@ -693,7 +697,10 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
           throw new Error(`Storage files written by the AI can be at most ${LIMITS.aiFileBytes / 1024} KB`);
         }
         await minio.putObject(bucket.minioName, key, body, body.length, { "Content-Type": content_type });
-        return `Saved ${key}: ${publicObjectUrl(bucket.minioName, key)}`;
+        if (bucket.public) {
+          return `Saved ${key}: ${publicObjectUrl(bucket.minioName, key)}`;
+        }
+        return `Saved ${key}. The bucket is private, so serve it through a backend route.`;
       },
     }),
     delete_storage_files: tool({
@@ -711,6 +718,17 @@ const buildTools = (app: App, billing: RunBilling, workspace: Workspace) => {
       execute: async () => {
         await rotateBucketKeys(await linkedBucket());
         return "Keys rotated. AI apps using this bucket were restarted with the new keys. Other apps using it need their S3 keys updated.";
+      },
+    }),
+    set_storage_visibility: tool({
+      description: "Make the connected storage bucket public (anyone can read every file by URL) or private (only the S3 keys can read). AI apps using it restart with S3_PUBLIC_URL set or removed.",
+      inputSchema: z.object({ public: z.boolean() }),
+      execute: async (input) => {
+        await setBucketVisibility(await linkedBucket(), input.public);
+        if (input.public) {
+          return "Bucket is now public. AI apps using it were restarted with S3_PUBLIC_URL set.";
+        }
+        return "Bucket is now private. AI apps using it were restarted without S3_PUBLIC_URL; serve its files through a backend route.";
       },
     }),
     delete_storage: tool({

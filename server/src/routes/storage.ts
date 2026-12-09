@@ -4,15 +4,15 @@ import {
   S3_REGION,
   bucketSize,
   listAllObjects,
+  bucketBaseUrl,
   minio,
-  publicBaseUrl,
-  publicObjectUrl,
+  objectUrl,
   s3Endpoint,
 } from "../lib/minio.js";
 import { enforceProject, ownedBucketsWhere, projectEntitlement } from "../lib/billing.js";
-import { createBucketIn, deleteBucket, rotateBucketKeys } from "../lib/ai-apps.js";
+import { createBucketIn, deleteBucket, rotateBucketKeys, setBucketVisibility } from "../lib/ai-apps.js";
 import { validate } from "../lib/validator.js";
-import { createBucketSchema, listObjectsSchema, objectKeySchema } from "../lib/validations.js";
+import { bucketVisibilitySchema, createBucketSchema, listObjectsSchema, objectKeySchema } from "../lib/validations.js";
 import { requireUser } from "../middleware/require-user.js";
 import { requireProject } from "../middleware/require-project.js";
 import type { Bucket } from "@prisma/client";
@@ -24,7 +24,8 @@ const summary = (bucket: Bucket) => ({
   id: bucket.id,
   name: bucket.name,
   minioName: bucket.minioName,
-  baseUrl: publicBaseUrl(bucket.minioName),
+  public: bucket.public,
+  baseUrl: bucketBaseUrl(bucket),
   createdAt: bucket.createdAt,
 });
 
@@ -72,6 +73,15 @@ export const storageRoutes = new Hono<UserEnv>()
     await enforceProject(c.get("projectId"), { quotas: true }).catch((error) => console.error("[storage] enforce after delete failed", error));
     return c.json({ message: "Bucket deleted" });
   })
+  .patch("/buckets/:id", validate("json", bucketVisibilitySchema), async (c) => {
+    const bucket = await findBucket(c.get("projectId"), c.req.param("id"));
+    if (!bucket) {
+      return c.json({ error: "Bucket not found" }, 404);
+    }
+
+    const updated = await setBucketVisibility(bucket, c.req.valid("json").public);
+    return c.json({ bucket: withCredentials(updated) });
+  })
   .post("/buckets/:id/rotate-keys", async (c) => {
     const bucket = await findBucket(c.get("projectId"), c.req.param("id"));
     if (!bucket) {
@@ -87,7 +97,7 @@ export const storageRoutes = new Hono<UserEnv>()
       return c.json({ error: "Bucket not found" }, 404);
     }
 
-    const objects = await listAllObjects(bucket.minioName, c.req.valid("query").prefix);
+    const objects = await listAllObjects(bucket, c.req.valid("query").prefix);
     return c.json({ bucket: withCredentials(bucket), objects });
   })
   .post("/buckets/:id/objects", async (c) => {
@@ -110,7 +120,7 @@ export const storageRoutes = new Hono<UserEnv>()
     await minio.putObject(bucket.minioName, key, Buffer.from(await file.arrayBuffer()), file.size, {
       "Content-Type": file.type || "application/octet-stream",
     });
-    return c.json({ key, url: publicObjectUrl(bucket.minioName, key) }, 201);
+    return c.json({ key, url: await objectUrl(bucket, key) }, 201);
   })
   .delete("/buckets/:id/objects", validate("query", objectKeySchema), async (c) => {
     const bucket = await findBucket(c.get("projectId"), c.req.param("id"));

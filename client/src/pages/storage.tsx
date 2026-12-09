@@ -66,6 +66,7 @@ export const StoragePage = () => {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Size</TableHead>
+              <TableHead>Access</TableHead>
               <TableHead className="text-right">Created</TableHead>
             </TableRow>
           </TableHeader>
@@ -80,6 +81,11 @@ export const StoragePage = () => {
                 <TableCell>
                   <Text as="span" size="sm" tone="muted" tabular>
                     {formatBytes(bucket.sizeBytes)} / {formatBytes(data.limitBytes)}
+                  </Text>
+                </TableCell>
+                <TableCell>
+                  <Text as="span" size="sm" tone="muted">
+                    {bucket.public ? "Public" : "Private"}
                   </Text>
                 </TableCell>
                 <TableCell className="text-right">

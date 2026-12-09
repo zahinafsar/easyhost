@@ -4,7 +4,7 @@ use reqwest::Method;
 use reqwest::blocking::multipart::{Form, Part};
 use serde_json::{Value, json};
 
-use crate::api::{self, Body, encode_uri, list, num, query, s};
+use crate::api::{self, Body, list, num, query, s};
 use crate::commands::db::pick_named;
 use crate::error::{CliError, Result};
 use crate::project::{Scope, resolve_project};
@@ -40,7 +40,7 @@ pub fn list_buckets(scope: &Scope) -> Result<()> {
                 ui::pad_end(&s(bucket, "name"), 32),
                 ui::format_bytes(num(bucket, "sizeBytes")),
                 ui::format_bytes(num(&data, "limitBytes")),
-                ui::faint(&s(bucket, "baseUrl"))
+                ui::faint(access_label(bucket))
             ));
         }
     });
@@ -51,10 +51,20 @@ fn list_objects(project_id: &str, bucket_id: &str, prefix: &str) -> Result<Value
     api::get_in(&format!("/storage/buckets/{bucket_id}/objects?{}", query(&[("prefix", prefix)])), project_id)
 }
 
+fn access_label(bucket: &Value) -> &'static str {
+    if bucket["public"].as_bool().unwrap_or(false) {
+        return "Public";
+    }
+    "Private"
+}
+
 fn print_credentials(bucket: &Value) {
     let s3 = &bucket["s3"];
     ui::info(&format!("{} {}", ui::bold(&s(bucket, "name")), ui::faint(&format!("({})", s(bucket, "minioName")))));
-    ui::info(&format!("Public URL:        {}/<key>", s(bucket, "baseUrl")));
+    ui::info(&format!("Access:            {}", access_label(bucket)));
+    if bucket["public"].as_bool().unwrap_or(false) {
+        ui::info(&format!("Public URL:        {}/<key>", s(bucket, "baseUrl")));
+    }
     ui::info(&format!("S3 endpoint:       {}", s(s3, "endpoint")));
     ui::info(&format!("Region:            {}", s(s3, "region")));
     ui::info(&format!("Bucket:            {}", s(s3, "bucket")));
@@ -102,6 +112,24 @@ pub fn rotate_storage_keys(scope: &Scope, name: Option<String>) -> Result<()> {
     ui::output(&result, || {
         ui::success("Keys rotated. The old keys no longer work.");
         print_credentials(&result["bucket"]);
+    });
+    Ok(())
+}
+
+pub fn set_storage_access(public: bool, scope: &Scope, name: Option<String>) -> Result<()> {
+    let found = find_bucket(scope, name)?;
+    let result = api::call(
+        Method::PATCH,
+        &format!("/storage/buckets/{}", s(&found.bucket, "id")),
+        Body::Json(json!({ "public": public })),
+        Some(&found.project_id),
+    )?;
+    ui::output(&result, || {
+        if public {
+            ui::success("Bucket is now public. Anyone with a file URL can read it.");
+            return;
+        }
+        ui::success("Bucket is now private. Use the S3 keys or expiring links from `rever storage ls`.");
     });
     Ok(())
 }
@@ -159,7 +187,16 @@ pub fn upload_storage(files: Vec<String>, prefix: Option<String>, scope: &Scope,
 
 pub fn download_storage(key: String, destination: Option<String>, scope: &Scope, name: Option<String>) -> Result<()> {
     let found = find_bucket(scope, name)?;
-    let url = format!("{}/{}", s(&found.bucket, "baseUrl"), encode_uri(&key));
+    let parent = match key.rfind('/') {
+        Some(index) => &key[..=index],
+        None => "",
+    };
+    let data = list_objects(&found.project_id, &s(&found.bucket, "id"), parent)?;
+    let object = list(&data, "objects")
+        .into_iter()
+        .find(|object| s(object, "key") == key && !object["isFolder"].as_bool().unwrap_or(false))
+        .ok_or_else(|| CliError::new(format!("No file named {key}.")))?;
+    let url = s(&object, "url");
     let response = api::client().get(url).send().map_err(|_| CliError::new(format!("Could not download {key}.")))?;
     if !response.status().is_success() {
         ui::fail(&format!("Could not download {key} (status {}).", response.status().as_u16()));

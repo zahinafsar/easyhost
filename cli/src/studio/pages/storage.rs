@@ -4,6 +4,8 @@ use ratatui::layout::{Constraint, Rect};
 use ratatui::text::{Line, Span};
 
 use super::{is_move, pending, step};
+use serde_json::Value;
+
 use crate::api::{list, num, s};
 use crate::studio::state::{App, Focus, Hits, Load, Rotate, Submit, open_url};
 use crate::studio::theme;
@@ -48,7 +50,7 @@ fn list_view(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
             body,
             hits,
             "No buckets yet",
-            "Create an S3 compatible bucket. Files are public by URL.",
+            "Create an S3 compatible bucket. Files are private until you make the bucket public.",
             Some(Btn::new('n', "New bucket", Kind::Primary).enabled(can_create)),
         );
         return;
@@ -60,6 +62,7 @@ fn list_view(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
             vec![
                 Line::from(Span::styled(s(item, "name"), theme::bold())),
                 Line::from(Span::styled(App::usage_line(num(item, "sizeBytes"), limit_bytes), theme::muted())),
+                Line::from(Span::styled(access_label(item), theme::muted())),
                 Line::from(Span::styled(ago(&s(item, "createdAt")), theme::muted())),
             ]
         })
@@ -69,13 +72,31 @@ fn list_view(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         inner,
         hits,
         ListTable {
-            header: vec!["Name", "Size", "Created"],
-            widths: vec![Constraint::Fill(1), Constraint::Length(24), Constraint::Length(12)],
+            header: vec!["Name", "Size", "Access", "Created"],
+            widths: vec![Constraint::Fill(1), Constraint::Length(24), Constraint::Length(10), Constraint::Length(12)],
             rows,
             selected: Some(app.bucket_index),
             list: 0,
         },
     );
+}
+
+fn is_public(bucket: &Value) -> bool {
+    bucket["public"].as_bool().unwrap_or(false)
+}
+
+fn access_label(bucket: &Value) -> &'static str {
+    if is_public(bucket) {
+        return "Public";
+    }
+    "Private"
+}
+
+fn access_button(bucket: &Value) -> &'static str {
+    if is_public(bucket) {
+        return "Make private";
+    }
+    "Make public"
 }
 
 fn bucket_name(app: &App) -> String {
@@ -92,6 +113,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let bucket = app.current_bucket();
     let name = bucket_name(app);
     let buttons = vec![
+        Btn::new('p', access_button(&bucket), Kind::Secondary),
         Btn::new('c', "Connect", Kind::Secondary),
         Btn::new('u', "Upload", Kind::Primary),
         Btn::new('D', "Delete", Kind::Danger),
@@ -108,16 +130,16 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         .map(|item| num(item, "sizeBytes"))
         .unwrap_or(0.0);
     let limit = data.map(|data| num(data, "limitBytes")).unwrap_or(0.0);
-    widgets::fact_grid(
-        frame,
-        body,
-        &[
-            ("Used", App::usage_line(used, limit)),
-            ("Region", s(s3, "region")),
-            ("Endpoint", s(s3, "endpoint")),
-            ("Public URL", s(&bucket, "baseUrl")),
-        ],
-    );
+    let mut facts = vec![
+        ("Used", App::usage_line(used, limit)),
+        ("Access", access_label(&bucket).to_string()),
+        ("Region", s(s3, "region")),
+        ("Endpoint", s(s3, "endpoint")),
+    ];
+    if is_public(&bucket) {
+        facts.push(("Public URL", s(&bucket, "baseUrl")));
+    }
+    widgets::fact_grid(frame, body, &facts);
     let files = widgets::shrink_top(body, widgets::FACT_GRID_HEIGHT + 2);
     if pending(frame, app, files, Load::Objects) {
         return;
@@ -271,6 +293,24 @@ pub fn key(app: &mut App, key: KeyEvent) {
                 &format!("Deleting bucket {name} removes every file in it."),
                 Some(name),
                 Submit::DeleteBucket,
+            );
+        }
+        KeyCode::Char('p') => {
+            let bucket = app.current_bucket();
+            if is_public(&bucket) {
+                app.confirm(
+                    "Make bucket private",
+                    "Public file URLs stop working immediately. Files stay readable with the S3 keys and through expiring links.",
+                    None,
+                    Submit::SetBucketAccess(false),
+                );
+                return;
+            }
+            app.confirm(
+                "Make bucket public",
+                "Anyone with a file's URL will be able to read every file in this bucket. Never keep secrets or private user files in a public bucket.",
+                None,
+                Submit::SetBucketAccess(true),
             );
         }
         KeyCode::Char('c') => {

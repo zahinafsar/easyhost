@@ -376,11 +376,12 @@ const limits = readLimits();
     <Box as="section" id="storage" class="doc-section">
       <Stack gap="md">
         <Heading level={2} size="lg">Storage <Badge tone="green">S3 compatible</Badge></Heading>
-        <Text tone="muted">A project can hold several buckets, up to your plan's account total. Files are public by URL. With more than one bucket, pick it with <InlineCode>--bucket &lt;name&gt;</InlineCode>; <InlineCode>rever storage list</InlineCode> shows them.</Text>
+        <Text tone="muted">A project can hold several buckets, up to your plan's account total. Buckets are private: files are read with the bucket's S3 keys. Make a bucket public only when every file in it may be read by anyone with its URL. With more than one bucket, pick it with <InlineCode>--bucket &lt;name&gt;</InlineCode>; <InlineCode>rever storage list</InlineCode> shows them.</Text>
         <CommandList>
-          <CommandRow command="rever storage info">Bucket, public base URL and S3 credentials.</CommandRow>
+          <CommandRow command="rever storage info">Bucket, access, public base URL (public buckets) and S3 credentials.</CommandRow>
           <CommandRow command={"rever storage create <name>"}>Create the bucket.</CommandRow>
           <CommandRow command="rever storage rotate-keys">Issue new S3 credentials.</CommandRow>
+          <CommandRow command="rever storage access public|private">Make every file readable by URL, or private again.</CommandRow>
           <CommandRow command="rever storage ls [prefix]">List files.</CommandRow>
           <CommandRow command={"rever storage upload <files...> [--prefix <path/>]"}>Upload files.</CommandRow>
           <CommandRow command={"rever storage download <key> [output]"}>Download a file.</CommandRow>
@@ -390,7 +391,7 @@ const limits = readLimits();
         <Heading level={3} size="sm">Using it from your app</Heading>
         <Text tone="muted">Run <InlineCode>rever storage info</InlineCode>, store the credentials with <InlineCode>rever env set</InlineCode>, then use any S3 client. The endpoint is <InlineCode>https://storage.reverhost.com</InlineCode>, the region is <InlineCode>us-east-1</InlineCode> and requests must use path-style URLs.</Text>
         <CodeBlock code={storageCode} label="lib/storage.ts" />
-        <Text tone="muted">The file is then served at the public base URL from <InlineCode>storage info</InlineCode> followed by its key.</Text>
+        <Text tone="muted">In a private bucket, serve files through your app or hand out presigned URLs from your S3 client. In a public bucket, each file is also served at the public base URL from <InlineCode>storage info</InlineCode> followed by its key.</Text>
       </Stack>
     </Box>
 

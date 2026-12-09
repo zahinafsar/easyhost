@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ExternalLink, Eye, EyeOff, File, Folder, KeyRound, Link2, Plug, Trash2, Upload } from "lucide-react";
+import { ChevronLeft, ExternalLink, Eye, EyeOff, File, Folder, Globe, KeyRound, Link2, Lock, Plug, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
   Button,
@@ -73,6 +73,12 @@ export const BucketPage = () => {
     success: "Keys rotated. Update the credentials in your apps.",
   });
 
+  const setVisibility = useApiMutation({
+    mutationFn: (isPublic: boolean) => unwrap(api.storage.buckets[":id"].$patch({ param: { id }, json: { public: isPublic } })),
+    invalidate,
+    success: "Access updated",
+  });
+
   const removeBucket = useApiMutation({
     mutationFn: () => unwrap(api.storage.buckets[":id"].$delete({ param: { id } })),
     invalidate: [storageQuery().all, userQuery().all],
@@ -117,6 +123,31 @@ export const BucketPage = () => {
   const current = usage.data?.buckets.find((bucket) => bucket.id === id);
   if (usage.data && current) {
     usedLabel = `${formatBytes(current.sizeBytes)} / ${formatBytes(usage.data.limitBytes)}`;
+  }
+
+  let accessLabel = "Private";
+  let visibilityTitle = "Make bucket public?";
+  let visibilityDescription = "Anyone with a file's URL will be able to read every file in this bucket. Never keep secrets or private user files in a public bucket.";
+  let visibilityLabel = "Make public";
+  let VisibilityIcon = Globe;
+  let linkMessage = "Link copied. It expires in 1 hour.";
+  if (bucket.public) {
+    accessLabel = "Public";
+    visibilityTitle = "Make bucket private?";
+    visibilityDescription = "Public file URLs stop working immediately. Files stay readable with the S3 keys and through expiring links.";
+    visibilityLabel = "Make private";
+    VisibilityIcon = Lock;
+    linkMessage = "Link copied";
+  }
+
+  const facts = [
+    { label: "Used", value: usedLabel },
+    { label: "Access", value: accessLabel },
+    { label: "Region", value: s3.region },
+    { label: "Endpoint", value: <span className="font-mono text-[13px]">{s3.endpoint}</span> },
+  ];
+  if (bucket.baseUrl) {
+    facts.push({ label: "Public URL", value: <span className="font-mono text-[13px]">{bucket.baseUrl}</span> });
   }
 
   let revealLabel = "Show";
@@ -184,6 +215,12 @@ export const BucketPage = () => {
               {!uploadFiles.isPending && <Upload />}
               {uploadFiles.isPending ? "Uploading..." : "Upload"}
             </Button>
+            <ConfirmButton title={visibilityTitle} description={visibilityDescription} confirmLabel={visibilityLabel} onConfirm={() => setVisibility.mutate(!bucket.public)}>
+              <Button variant="secondary" disabled={setVisibility.isPending}>
+                <VisibilityIcon />
+                {visibilityLabel}
+              </Button>
+            </ConfirmButton>
             <ConfirmButton
               title={`Delete ${bucket.name}?`}
               description="All files in this bucket will be permanently deleted."
@@ -197,15 +234,7 @@ export const BucketPage = () => {
           </>
         }
       />
-      <Facts
-        className="mb-6"
-        items={[
-          { label: "Used", value: usedLabel },
-          { label: "Region", value: s3.region },
-          { label: "Endpoint", value: <span className="font-mono text-[13px]">{s3.endpoint}</span> },
-          { label: "Public URL", value: <span className="font-mono text-[13px]">{bucket.baseUrl}</span> },
-        ]}
-      />
+      <Facts className="mb-6" items={facts} />
       <Stack gap={3} className="min-w-0">
         <HStack gap={1} className="min-h-6">
           <Text as="span" size="sm" mono tone="muted">
@@ -276,7 +305,7 @@ export const BucketPage = () => {
                           <Link href={object.url} variant="plain" inline={false} aria-label="Open file" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
                             <ExternalLink />
                           </Link>
-                          <IconButton icon={Link2} label="Copy link" onClick={() => copy(object.url as string, "Link copied")} />
+                          <IconButton icon={Link2} label="Copy link" onClick={() => copy(object.url as string, linkMessage)} />
                         </>
                       )}
                       <ConfirmButton title="Delete file?" description={object.key} onConfirm={() => removeObject.mutate(object.key)}>

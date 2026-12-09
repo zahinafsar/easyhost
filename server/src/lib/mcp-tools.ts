@@ -615,7 +615,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "list_buckets",
     title: "List storage buckets",
-    description: "S3 buckets in a project with size and public base URL, plus the account limit.",
+    description: "S3 buckets in a project with size, whether each is public and, for public ones, the base URL, plus the account limit.",
     input: { project },
     annotations: READ,
     run: ({ project }, api) => api.call("GET", "/storage/buckets", { project }),
@@ -623,7 +623,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "create_bucket",
     title: "Create storage bucket",
-    description: "Create a public-read S3 bucket. Returns its S3 endpoint and access keys. Name: lowercase letters, numbers and dashes.",
+    description: "Create a private S3 bucket (files readable only with its keys; set_bucket_visibility makes it public). Returns its S3 endpoint and access keys. Name: lowercase letters, numbers and dashes.",
     input: { project, name: z.string().min(3).max(40) },
     annotations: WRITE,
     run: ({ project, name }, api) => api.call("POST", "/storage/buckets", { project, json: { name } }),
@@ -631,7 +631,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "list_files",
     title: "List bucket files",
-    description: "Files in a bucket, optionally under a prefix, plus the bucket's S3 credentials.",
+    description: "Files in a bucket, optionally under a prefix, plus the bucket's S3 credentials. Each file has a url: permanent for public buckets, a link that expires in 1 hour for private ones.",
     input: { project, bucket, prefix: z.string().optional() },
     annotations: READ,
     run: ({ project, bucket, prefix }, api) => api.call("GET", `/storage/buckets/${segment(bucket)}/objects`, { project, query: { prefix } }),
@@ -651,6 +651,14 @@ export const MCP_TOOLS: McpTool[] = [
     input: { project, bucket },
     annotations: DESTRUCTIVE,
     run: ({ project, bucket }, api) => api.call("POST", `/storage/buckets/${segment(bucket)}/rotate-keys`, { project }),
+  }),
+  tool({
+    name: "set_bucket_visibility",
+    title: "Set bucket visibility",
+    description: "Make a bucket public (anyone with a file URL can read every file) or private (only its S3 keys can read). Only when the user asked for it. AI apps using it restart.",
+    input: { project, bucket, public: z.boolean() },
+    annotations: DESTRUCTIVE,
+    run: (input, api) => api.call("PATCH", `/storage/buckets/${segment(input.bucket)}`, { project: input.project, json: { public: input.public } }),
   }),
   tool({
     name: "delete_bucket",

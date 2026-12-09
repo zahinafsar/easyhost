@@ -392,6 +392,12 @@ enum AppsCommand {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
+enum Access {
+    Public,
+    Private,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
 enum PaidPlan {
     Pro,
     Enterprise,
@@ -447,6 +453,13 @@ enum StorageCommand {
     },
     #[command(about = "Replace the S3 access keys")]
     RotateKeys(BucketArgs),
+    #[command(about = "Make the bucket public (files readable by URL) or private")]
+    Access {
+        #[arg(value_enum)]
+        access: Access,
+        #[command(flatten)]
+        scope: BucketArgs,
+    },
     #[command(about = "List files")]
     Ls {
         prefix: Option<String>,
@@ -650,6 +663,9 @@ fn run(command: Command) -> Result<()> {
             StorageCommand::List(scope) => storage::list_buckets(&scope.scope()),
             StorageCommand::Create { name, scope } => storage::create_storage(name, &scope.scope()),
             StorageCommand::RotateKeys(scope) => storage::rotate_storage_keys(&scope.scope(), scope.bucket),
+            StorageCommand::Access { access, scope } => {
+                storage::set_storage_access(matches!(access, Access::Public), &scope.scope(), scope.bucket)
+            }
             StorageCommand::Ls { prefix, scope } => storage::list_storage(prefix, &scope.scope(), scope.bucket),
             StorageCommand::Upload { files, prefix, scope } => {
                 storage::upload_storage(files, prefix, &scope.scope(), scope.bucket)

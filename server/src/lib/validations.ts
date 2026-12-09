@@ -44,6 +44,10 @@ export const createBucketSchema = z.object({
   name: resourceName,
 });
 
+export const bucketVisibilitySchema = z.object({
+  public: z.boolean(),
+});
+
 export const listObjectsSchema = z.object({
   prefix: z.string().optional(),
 });

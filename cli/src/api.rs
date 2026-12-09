@@ -1,6 +1,6 @@
 use std::sync::{Mutex, OnceLock};
 
-use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, utf8_percent_encode};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::Method;
 use reqwest::blocking::Client;
 use reqwest::blocking::multipart::Form;
@@ -22,21 +22,6 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'\'')
     .remove(b'(')
     .remove(b')');
-
-const URI: &AsciiSet = &CONTROLS
-    .add(b' ')
-    .add(b'"')
-    .add(b'%')
-    .add(b'<')
-    .add(b'>')
-    .add(b'[')
-    .add(b'\\')
-    .add(b']')
-    .add(b'^')
-    .add(b'`')
-    .add(b'{')
-    .add(b'|')
-    .add(b'}');
 
 pub enum Body {
     Empty,
@@ -66,10 +51,6 @@ pub fn client() -> &'static Client {
 
 pub fn encode_component(value: &str) -> String {
     utf8_percent_encode(value, COMPONENT).to_string()
-}
-
-pub fn encode_uri(value: &str) -> String {
-    utf8_percent_encode(value, URI).to_string()
 }
 
 pub fn query(pairs: &[(&str, &str)]) -> String {

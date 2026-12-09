@@ -232,6 +232,7 @@ const TOOL_ICONS: Record<string, typeof FileCode2> = {
   write_storage_file: FilePen,
   delete_storage_files: Trash2,
   rotate_storage_keys: KeyRound,
+  set_storage_visibility: HardDrive,
   delete_storage: Trash2,
 };
 

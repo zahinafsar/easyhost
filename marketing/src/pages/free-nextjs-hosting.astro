@@ -191,7 +191,7 @@ const limits = readLimits();
           <Row><Cell head>App container</Cell><Cell>{limits.appMemoryMb} MB RAM, {limits.appCpus} CPU</Cell></Row>
           <Row><Cell head>URL and HTTPS</Cell><Cell><InlineCode>https://&lt;name&gt;.easyhost.fun</InlineCode> plus custom domains with automatic certificates</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell>{limits.free.databases} databases of {limits.free.db} each (Postgres 16), with a shadow database for Prisma</Cell></Row>
-          <Row><Cell head>Object storage</Cell><Cell>{limits.free.buckets} S3 compatible buckets of {limits.free.storage} each, files public by URL</Cell></Row>
+          <Row><Cell head>Object storage</Cell><Cell>{limits.free.buckets} S3 compatible buckets of {limits.free.storage} each, private by default</Cell></Row>
           <Row><Cell head>Builds</Cell><Cell>1 at a time per app, {limits.free.buildsPerDay} per day ({limits.pro.buildsPerDay} on {limits.pro.name}, unlimited on {limits.enterprise.name}), images up to {limits.maxImageGb} GB</Cell></Row>
           <Row tone="highlight"><Cell head>Price</Cell><Cell status="yes">$0 per month, no credit card</Cell></Row>
         </Table>
@@ -263,7 +263,7 @@ const limits = readLimits();
             <ListItem icon="globe" tone="orange">Apps run in one region. There is no edge network or CDN in front of them.</ListItem>
             <ListItem icon="git-branch" tone="orange">There are no preview deployments. You deploy with the CLI or by pushing to a connected GitHub branch.</ListItem>
             <ListItem icon="cpu" tone="orange">{limits.appMemoryMb} MB of RAM fits small Next.js apps, but not heavy in-process workloads.</ListItem>
-            <ListItem icon="link" tone="orange">Files in a storage bucket are public to anyone who has the URL.</ListItem>
+            <ListItem icon="link" tone="orange">Files in a public storage bucket can be read by anyone who has the URL. Buckets start private.</ListItem>
           </List>
         </Box>
       </Stack>

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { App, Bucket, Database } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { bucketLimitMessage, databaseLimitMessage, ownedBucketsWhere, ownedDatabasesWhere, projectEntitlement } from "./billing.js";
-import { S3_REGION, createBucketCredentials, createProjectBucket, emptyAndRemoveBucket, minio, publicBaseUrl, removeBucketCredentials, s3Endpoint } from "./minio.js";
+import { S3_REGION, createBucketCredentials, createProjectBucket, emptyAndRemoveBucket, minio, publicBaseUrl, removeBucketCredentials, s3Endpoint, setBucketPublic } from "./minio.js";
 import { env } from "./env.js";
 import { appUrl } from "./domains.js";
 import { APP_PORT, containerExists, containerName, execInContainer, publishedPort, putContainerFiles, reloadAiContainer, removeContainerFiles, restartContainer, runAiContainer } from "./docker.js";
@@ -306,7 +306,9 @@ export const aiAppEnv = async (app: AiEnvApp) => {
     values.S3_BUCKET = bucket.minioName;
     values.S3_ACCESS_KEY_ID = bucket.accessKey;
     values.S3_SECRET_ACCESS_KEY = bucket.secretKey;
-    values.S3_PUBLIC_URL = publicBaseUrl(bucket.minioName);
+    if (bucket.public) {
+      values.S3_PUBLIC_URL = publicBaseUrl(bucket.minioName);
+    }
   }
   return values;
 };
@@ -502,6 +504,13 @@ export const rotateBucketKeys = async (bucket: Bucket) => {
   const credentials = await createBucketCredentials(bucket.minioName);
   await removeBucketCredentials(bucket.accessKey);
   const updated = await prisma.bucket.update({ where: { id: bucket.id }, data: credentials });
+  await restartAiApps({ aiBucketId: bucket.id });
+  return updated;
+};
+
+export const setBucketVisibility = async (bucket: Bucket, isPublic: boolean) => {
+  await setBucketPublic(bucket.minioName, isPublic);
+  const updated = await prisma.bucket.update({ where: { id: bucket.id }, data: { public: isPublic } });
   await restartAiApps({ aiBucketId: bucket.id });
   return updated;
 };

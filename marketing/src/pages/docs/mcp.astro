@@ -81,7 +81,7 @@ const toolGroups = [
   ["Environment", "set_env_vars, unset_env_vars"],
   ["Domains", "add_domain, verify_domain, remove_domain"],
   ["Databases", "list_databases, create_database, get_database, run_sql, read_table_rows, update_table_cell, clear_table, reset_database_password, delete_database"],
-  ["Storage", "list_buckets, create_bucket, list_files, delete_file, rotate_bucket_keys, delete_bucket"],
+  ["Storage", "list_buckets, create_bucket, list_files, delete_file, rotate_bucket_keys, set_bucket_visibility, delete_bucket"],
   ["Team members", "list_members, invite_member, revoke_invite, remove_member, leave_project, accept_invite"],
   ["Billing", "get_billing, subscribe, change_plan, cancel_subscription, resume_subscription, billing_portal, get_ai_tokens, buy_ai_tokens"],
   ["AI Builder apps", "list_ai_apps, get_ai_app, read_ai_file, search_ai_files, edit_ai_file, write_ai_file, delete_ai_file, install_ai_packages, connect_ai_service"],
@@ -260,7 +260,7 @@ const description = "Connect Claude, Codex, Cursor, VS Code or ChatGPT to Reverh
         <Table columns={["Kind", "Examples"]}>
           <Row><Cell head>Read only</Cell><Cell>list_projects, get_app, get_app_logs, read_table_rows, get_billing</Cell></Row>
           <Row><Cell head>Write</Cell><Cell>create_app, set_env_vars, redeploy_app, add_domain, run_sql, invite_member</Cell></Row>
-          <Row><Cell head>Destructive</Cell><Cell>delete_project, delete_app, disconnect_github_repo, delete_database, clear_table, delete_bucket, rotate_bucket_keys, remove_member</Cell></Row>
+          <Row><Cell head>Destructive</Cell><Cell>delete_project, delete_app, disconnect_github_repo, delete_database, clear_table, delete_bucket, rotate_bucket_keys, set_bucket_visibility, remove_member</Cell></Row>
         </Table>
         <Callout tone="warning">
           <Text size="sm"><InlineCode>run_sql</InlineCode> runs any statement you or your assistant send, including ones that change or drop data. Review SQL before you approve it.</Text>
