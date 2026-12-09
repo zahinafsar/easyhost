@@ -524,7 +524,7 @@ export const PRODUCTS = [
     summary: "S3 compatible buckets for your projects. Use any S3 client. Buckets are private by default and can be made public.",
     points: ["Endpoint `https://storage.reverhost.com`, region `us-east-1`, path-style URLs", "Credentials scoped to your bucket, which you can rotate", "Upload, list, download and delete through the CLI", "Works with the AWS SDK, the MinIO client and rclone"],
     commands: "rever storage create files\nrever storage info --json\nrever storage upload logo.png --prefix images/",
-    limits: "{{freeBuckets}} buckets of {{freeStorage}} on Free, {{proBuckets}} of {{proStorage}} on {{proName}} and {{enterpriseBuckets}} of {{enterpriseStorage}} on {{enterpriseName}}, counted across your account. Buckets are private by default; a public bucket lets anyone with a file URL read it, so keep private data in private buckets.
+    limits: "{{freeBuckets}} buckets of {{freeStorage}} on Free, {{proBuckets}} of {{proStorage}} on {{proName}} and {{enterpriseBuckets}} of {{enterpriseStorage}} on {{enterpriseName}}, counted across your account. Buckets are private by default; a public bucket lets anyone with a file URL read it, so keep private data in private buckets.",
     docs: "/docs#storage",
   },
   {
