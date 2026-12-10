@@ -2,11 +2,13 @@ import { Hono, type Context } from "hono";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../lib/env.js";
 import { wakeApp } from "../lib/sleep.js";
+import { containerName, containerState, startContainer } from "../lib/docker.js";
 
-type WakeState = "starting" | "unavailable";
+type WakeState = "starting" | "not_responding" | "unavailable";
 
 const RETRY_SECONDS = 2;
 const GIVE_UP_MS = 60_000;
+const BOOT_GRACE_MS = 60_000;
 
 const appForHost = async (host: string) => {
   const select = { id: true, slug: true, status: true, suspended: true, deleting: true } as const;
@@ -21,6 +23,25 @@ const appForHost = async (host: string) => {
   return domain.app;
 };
 
+const runningAppState = async (slug: string): Promise<WakeState> => {
+  const name = containerName(slug);
+  const container = await containerState(name);
+  if (!container.exists) {
+    return "unavailable";
+  }
+  if (container.restarting) {
+    return "not_responding";
+  }
+  if (!container.running) {
+    await startContainer(name);
+    return "starting";
+  }
+  if (Date.now() - container.startedAt < BOOT_GRACE_MS) {
+    return "starting";
+  }
+  return "not_responding";
+};
+
 const wakeState = async (host: string): Promise<WakeState> => {
   const app = await appForHost(host);
   if (!app || app.suspended || app.deleting) {
@@ -30,14 +51,18 @@ const wakeState = async (host: string): Promise<WakeState> => {
     await wakeApp(app).catch(() => undefined);
     return "starting";
   }
-  if (app.status === "RUNNING" || app.status === "DEPLOYING") {
+  if (app.status === "DEPLOYING") {
     return "starting";
   }
-  return "unavailable";
+  if (app.status !== "RUNNING") {
+    return "unavailable";
+  }
+  return runningAppState(app.slug).catch((): WakeState => "not_responding");
 };
 
 const COPY: Record<WakeState, { title: string; text: string }> = {
   starting: { title: "Starting up", text: "This app was asleep and is starting now. The page will load in a few seconds." },
+  not_responding: { title: "App not responding", text: "This app is running but not answering requests. It may have crashed or is not listening on port 3000." },
   unavailable: { title: "App unavailable", text: "This app is not running right now. Please try again later." },
 };
 
@@ -118,6 +143,9 @@ export const wakeRoutes = new Hono().all("/", async (c) => {
   }
   if (state === "starting") {
     return c.json({ error: "This app is starting. Try again in a few seconds." }, 503);
+  }
+  if (state === "not_responding") {
+    return c.json({ error: "This app is not responding." }, 502);
   }
   return c.json({ error: "This app is not running." }, 503);
 });

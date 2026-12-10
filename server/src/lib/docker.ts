@@ -286,6 +286,18 @@ export const isContainerRunning = async (name: string) => {
   }
 };
 
+export const containerState = async (name: string) => {
+  try {
+    const info = await docker.getContainer(name).inspect();
+    return { exists: true, running: info.State.Running, restarting: info.State.Restarting, startedAt: Date.parse(info.State.StartedAt) };
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      return { exists: false, running: false, restarting: false, startedAt: 0 };
+    }
+    throw error;
+  }
+};
+
 export const stopContainer = async (name: string) => {
   try {
     await docker.getContainer(name).stop();
