@@ -32,7 +32,7 @@ export const EmptyState = ({
       )}
       <span className="text-[15px] font-medium tracking-[-0.01em] text-foreground">{title}</span>
       {description && <span className="max-w-sm text-sm leading-relaxed text-muted-foreground">{description}</span>}
-      {action && <div className="mt-2 flex flex-wrap items-center justify-center gap-2">{action}</div>}
+      {action && <div className="mt-2 flex w-full min-w-0 flex-wrap items-center justify-center gap-2">{action}</div>}
     </div>
   );
 };

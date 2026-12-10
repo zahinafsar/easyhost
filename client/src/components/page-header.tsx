@@ -31,7 +31,7 @@ export const PageHeader = ({
           )}
         </Stack>
         {action && (
-          <Stack direction="row" align="center" wrap gap={2} className="shrink-0 [&_[data-slot=button]]:min-w-32">
+          <Stack direction="row" align="center" wrap gap={2} className="min-w-0 max-w-full [&_[data-slot=button]]:min-w-32">
             {action}
           </Stack>
         )}
