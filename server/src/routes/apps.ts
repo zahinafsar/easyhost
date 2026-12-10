@@ -1,7 +1,18 @@
 import { Hono } from "hono";
 import { prisma } from "../lib/prisma.js";
 import { containerLogs, containerName, startContainer, stopContainer } from "../lib/docker.js";
-import { appHost, appUrl, isPlatformHostname, markDomainFailed, provisionDomain, releaseDomain, resolvesToServer } from "../lib/domains.js";
+import {
+  appHost,
+  appUrl,
+  isPlatformHostname,
+  isRootDomain,
+  markDomainFailed,
+  provisionDomain,
+  releaseDomain,
+  resolvesToServer,
+  startVerifying,
+  stopVerifying,
+} from "../lib/domains.js";
 import { env } from "../lib/env.js";
 import { enqueueDeployment, queuePosition } from "../lib/build-queue.js";
 import { deleteApp } from "../lib/delete-project.js";
@@ -97,7 +108,7 @@ export const appRoutes = new Hono<UserEnv>()
     return c.json({
       app: withAppUrl(app),
       deployments,
-      domains,
+      domains: domains.map((domain) => ({ ...domain, root: isRootDomain(domain.hostname) })),
       dnsTarget: { cname: appHost(app.slug), ip: env.publicIp },
     });
   })
@@ -124,39 +135,47 @@ export const appRoutes = new Hono<UserEnv>()
     if (!app) {
       return c.json({ error: "App not found" }, 404);
     }
-    const domain = await prisma.appDomain.findFirst({ where: { id: c.req.param("domainId"), appId: app.id } });
-    if (!domain) {
-      return c.json({ error: "Domain not found" }, 404);
+    const domainId = c.req.param("domainId");
+    if (!startVerifying(domainId)) {
+      return c.json({ error: "This domain is already being verified. Wait for it to finish." }, 409);
     }
-    if (domain.status === "ACTIVE") {
-      return c.json({ domain });
-    }
-
-    const dns = await resolvesToServer(domain.hostname);
-    if (!dns.ok) {
-      let found = "no address";
-      if (dns.ips.length) {
-        found = dns.ips.join(", ");
-      }
-      const error = `${domain.hostname} resolves to ${found}, expected ${env.publicIp}. DNS changes can take a few minutes.`;
-      await markDomainFailed(domain.id, error);
-      return c.json({ error }, 400);
-    }
-
     try {
-      const ids = await provisionDomain(domain, app.slug);
-      const updated = await prisma.appDomain.update({
-        where: { id: domain.id },
-        data: { ...ids, status: "ACTIVE", error: null },
-      });
-      return c.json({ domain: updated });
-    } catch (error) {
-      let message = "Could not set up HTTPS for this domain";
-      if (error instanceof Error) {
-        message = `Could not set up HTTPS: ${error.message}`;
+      const domain = await prisma.appDomain.findFirst({ where: { id: domainId, appId: app.id } });
+      if (!domain) {
+        return c.json({ error: "Domain not found" }, 404);
       }
-      await markDomainFailed(domain.id, message);
-      return c.json({ error: message }, 400);
+      if (domain.status === "ACTIVE") {
+        return c.json({ domain });
+      }
+
+      const dns = await resolvesToServer(domain.hostname);
+      if (!dns.ok) {
+        let found = "no address";
+        if (dns.ips.length) {
+          found = dns.ips.join(", ");
+        }
+        const error = `${domain.hostname} resolves to ${found}, expected ${env.publicIp}. DNS changes can take a few minutes.`;
+        await markDomainFailed(domain.id, error);
+        return c.json({ error }, 400);
+      }
+
+      try {
+        const ids = await provisionDomain(domain, app.slug);
+        const updated = await prisma.appDomain.update({
+          where: { id: domain.id },
+          data: { ...ids, status: "ACTIVE", error: null },
+        });
+        return c.json({ domain: updated });
+      } catch (error) {
+        let message = "Could not set up HTTPS for this domain";
+        if (error instanceof Error) {
+          message = `Could not set up HTTPS: ${error.message}`;
+        }
+        await markDomainFailed(domain.id, message);
+        return c.json({ error: message }, 400);
+      }
+    } finally {
+      stopVerifying(domainId);
     }
   })
   .delete("/:id/domains/:domainId", async (c) => {

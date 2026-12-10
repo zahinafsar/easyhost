@@ -447,9 +447,15 @@ const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: bool
   );
 };
 
-type Domain = { id: string; hostname: string; status: string; error: string | null };
+type Domain = { id: string; hostname: string; status: string; error: string | null; root: boolean };
 
-const DnsRecords = ({ hostname, dnsTarget }: { hostname: string; dnsTarget: { cname: string; ip: string } }) => {
+const DnsRecords = ({ domain, dnsTarget }: { domain: Domain; dnsTarget: { cname: string; ip: string } }) => {
+  let type = "CNAME";
+  let value = dnsTarget.cname;
+  if (domain.root) {
+    type = "A";
+    value = dnsTarget.ip;
+  }
   return (
     <Table framed>
       <TableHeader>
@@ -461,14 +467,9 @@ const DnsRecords = ({ hostname, dnsTarget }: { hostname: string; dnsTarget: { cn
       </TableHeader>
       <TableBody>
         <TableRow>
-          <TableCell className="font-mono text-xs">CNAME</TableCell>
-          <TableCell className="font-mono text-xs">{hostname}</TableCell>
-          <TableCell className="font-mono text-xs">{dnsTarget.cname}</TableCell>
-        </TableRow>
-        <TableRow>
-          <TableCell className="font-mono text-xs">A</TableCell>
-          <TableCell className="font-mono text-xs">{hostname}</TableCell>
-          <TableCell className="font-mono text-xs">{dnsTarget.ip}</TableCell>
+          <TableCell className="font-mono text-xs">{type}</TableCell>
+          <TableCell className="font-mono text-xs">{domain.hostname}</TableCell>
+          <TableCell className="font-mono text-xs">{value}</TableCell>
         </TableRow>
       </TableBody>
     </Table>
@@ -559,7 +560,7 @@ const DomainsPanel = ({
                     </HStack>
                   </Stack>
                   {domain.error && <Alert variant="danger">{domain.error}</Alert>}
-                  {domain.status !== "ACTIVE" && <DnsRecords hostname={domain.hostname} dnsTarget={dnsTarget} />}
+                  {domain.status !== "ACTIVE" && <DnsRecords domain={domain} dnsTarget={dnsTarget} />}
                 </Stack>
               </CardContent>
             </Card>

@@ -21,6 +21,8 @@ const withWakeConfig = (config: string) => {
   return `${kept}\n${WAKE_CONFIG}`;
 };
 
+type NpmProxyHost = { id: number; domain_names: string[]; forward_host: string; advanced_config: string | null };
+
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
 const readError = async (res: Response) => {
@@ -87,13 +89,10 @@ export const createNpmCertificate = async (config: NpmConfig, hostname: string) 
   return certificate.id;
 };
 
-export const createNpmProxyHost = async (
-  config: NpmConfig,
-  hostname: string,
-  certificateId: number,
-  upstream: { host: string; port: number },
-) => {
-  const host = await request<{ id: number }>(config, "POST", "/nginx/proxy-hosts", {
+type Upstream = { host: string; port: number };
+
+const proxyHostBody = (hostname: string, certificateId: number, upstream: Upstream) => {
+  return {
     domain_names: [hostname],
     forward_scheme: "http",
     forward_host: upstream.host,
@@ -110,18 +109,55 @@ export const createNpmProxyHost = async (
     advanced_config: withWakeConfig("client_max_body_size 100m;"),
     meta: {},
     locations: [],
-  });
+  };
+};
+
+export const createNpmProxyHost = async (config: NpmConfig, hostname: string, certificateId: number, upstream: Upstream) => {
+  const host = await request<{ id: number }>(config, "POST", "/nginx/proxy-hosts", proxyHostBody(hostname, certificateId, upstream));
   if (!host) {
     throw new Error("Nginx Proxy Manager returned no proxy host");
   }
   return host.id;
 };
 
+export const updateNpmProxyHost = async (config: NpmConfig, id: number, hostname: string, certificateId: number, upstream: Upstream) => {
+  await request(config, "PUT", `/nginx/proxy-hosts/${id}`, proxyHostBody(hostname, certificateId, upstream));
+};
+
+type NpmCertificate = { id: number; provider: string; domain_names: string[]; expires_on: string | null };
+
+const CERTIFICATE_REUSE_MS = 14 * 24 * 60 * 60 * 1000;
+
+export const findNpmCertificate = async (config: NpmConfig, hostname: string) => {
+  const certificates = (await request<NpmCertificate[]>(config, "GET", "/nginx/certificates")) ?? [];
+  const usable = certificates.find((certificate) => {
+    if (certificate.provider !== "letsencrypt" || certificate.domain_names.length !== 1 || certificate.domain_names[0] !== hostname) {
+      return false;
+    }
+    if (!certificate.expires_on) {
+      return false;
+    }
+    return new Date(certificate.expires_on).getTime() > Date.now() + CERTIFICATE_REUSE_MS;
+  });
+  if (!usable) {
+    return null;
+  }
+  return usable.id;
+};
+
+export const findNpmProxyHost = async (config: NpmConfig, hostname: string) => {
+  const hosts = (await request<NpmProxyHost[]>(config, "GET", "/nginx/proxy-hosts")) ?? [];
+  const host = hosts.find((item) => item.domain_names.includes(hostname));
+  if (!host) {
+    return null;
+  }
+  return { id: host.id, ours: host.forward_host.startsWith(APP_CONTAINER_PREFIX) };
+};
+
 export const deleteNpmProxyHost = (config: NpmConfig, id: number) => request(config, "DELETE", `/nginx/proxy-hosts/${id}`);
 
 export const deleteNpmCertificate = (config: NpmConfig, id: number) => request(config, "DELETE", `/nginx/certificates/${id}`);
 
-type NpmProxyHost = { id: number; domain_names: string[]; forward_host: string; advanced_config: string | null };
 
 export const ensureWakeConfig = async (config: NpmConfig, appsDomain: string) => {
   const hosts = (await request<NpmProxyHost[]>(config, "GET", "/nginx/proxy-hosts")) ?? [];
