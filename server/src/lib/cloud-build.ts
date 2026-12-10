@@ -8,7 +8,7 @@ import { SOURCE_DIR } from "./docker.js";
 const REGION = "europe-west3";
 const REGISTRY_SECRET = "registry-password";
 const BUILDER_IMAGE = "docker:27.5.1-cli";
-const BUILD_TIMEOUT = "600s";
+const BUILD_TIMEOUT = "1200s";
 const POLL_MS = 3000;
 const REQUEST_TIMEOUT_MS = 30000;
 const UPLOAD_TIMEOUT_MS = 300000;
