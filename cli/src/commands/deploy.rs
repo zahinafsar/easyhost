@@ -1,5 +1,3 @@
-use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -7,6 +5,7 @@ use std::time::{Duration, Instant};
 use console::style;
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use ignore::WalkBuilder;
 use indicatif::{ProgressBar, ProgressStyle};
 use reqwest::Method;
 use reqwest::blocking::multipart::{Form, Part};
@@ -62,32 +61,36 @@ pub fn is_ignored(name: &str) -> bool {
     name.starts_with(".env") && name != ".env.example"
 }
 
-fn add_dir<W: Write>(builder: &mut tar::Builder<W>, root: &Path, relative: &Path) -> Result<()> {
-    let mut entries = fs::read_dir(root.join(relative))?.collect::<std::io::Result<Vec<_>>>()?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let name = entry.file_name();
-        if is_ignored(&name.to_string_lossy()) {
-            continue;
-        }
-        let path = relative.join(&name);
-        let full = root.join(&path);
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            builder.append_dir(&path, &full)?;
-            add_dir(builder, root, &path)?;
-        } else if kind.is_file() || kind.is_symlink() {
-            builder.append_path_with_name(&full, &path)?;
-        }
-    }
-    Ok(())
-}
-
 pub fn pack_source(cwd: &Path) -> Result<Vec<u8>> {
     let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
     builder.mode(tar::HeaderMode::Deterministic);
     builder.follow_symlinks(false);
-    add_dir(&mut builder, cwd, Path::new(""))?;
+    let walker = WalkBuilder::new(cwd)
+        .standard_filters(false)
+        .git_ignore(true)
+        .git_exclude(true)
+        .parents(true)
+        .require_git(false)
+        .follow_links(false)
+        .sort_by_file_name(|a, b| a.cmp(b))
+        .filter_entry(|entry| !is_ignored(&entry.file_name().to_string_lossy()))
+        .build();
+    for entry in walker {
+        let entry = entry?;
+        if entry.depth() == 0 {
+            continue;
+        }
+        let full = entry.path();
+        let path = full.strip_prefix(cwd)?;
+        let Some(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            builder.append_dir(path, full)?;
+        } else if kind.is_file() || kind.is_symlink() {
+            builder.append_path_with_name(full, path)?;
+        }
+    }
     Ok(builder.into_inner()?.finish()?)
 }
 

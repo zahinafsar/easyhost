@@ -280,7 +280,7 @@ const limits = readLimits();
           <CommandRow command="rever deployments list">List deployments.</CommandRow>
         </CommandList>
         <Heading level={3} size="sm">What gets uploaded</Heading>
-        <Text tone="muted"><InlineCode>deploy</InlineCode> uploads your project source. It skips <InlineCode>node_modules</InlineCode>, <InlineCode>.next</InlineCode>, <InlineCode>.git</InlineCode>, every <InlineCode>.env*</InlineCode> file, Python virtual environments, Rust <InlineCode>target</InlineCode> and Zig output. Reverhost then builds the Dockerfile stored on the app and runs the image.</Text>
+        <Text tone="muted"><InlineCode>deploy</InlineCode> uploads your project source. It skips <InlineCode>node_modules</InlineCode>, <InlineCode>.next</InlineCode>, <InlineCode>.git</InlineCode>, every <InlineCode>.env*</InlineCode> file, Python virtual environments, Rust <InlineCode>target</InlineCode>, Zig output and anything your <InlineCode>.gitignore</InlineCode> files exclude. Reverhost then builds the Dockerfile stored on the app and runs the image.</Text>
         <Callout tone="warning">
           <Text size="sm">Environment variables are not read from your <InlineCode>.env</InlineCode> files. Set them with <InlineCode>rever env set</InlineCode> or <InlineCode>rever env import .env</InlineCode> before deploying.</Text>
         </Callout>
