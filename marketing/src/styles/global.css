@@ -2274,6 +2274,13 @@ label.text {
   padding-block: 20px;
 }
 
+.launch-label {
+  font-size: 14px;
+  color: var(--subtle);
+  flex-basis: 100%;
+  text-align: center;
+}
+
 .launch-badges img {
   height: 50px;
   width: auto;
