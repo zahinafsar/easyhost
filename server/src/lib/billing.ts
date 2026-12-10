@@ -348,7 +348,7 @@ const subscriptionData = (subscription: ProviderSubscription) => {
   };
 };
 
-const recordBillingEvent = async (data: { userId: string; providerSubscriptionId: string; type: BillingEventType; paymentId?: string; amountCents?: number }) => {
+const recordBillingEvent = async (data: { userId: string | null; providerSubscriptionId: string; type: BillingEventType; paymentId?: string; amountCents?: number }) => {
   try {
     await prisma.billingEvent.create({
       data: { userId: data.userId, providerSubscriptionId: data.providerSubscriptionId, type: data.type, paymentId: data.paymentId ?? null, amountCents: data.amountCents ?? 0 },
@@ -381,6 +381,25 @@ export const handlePaymentEvent = async (event: PaymentEvent) => {
 
   if (event.type === "tokens.paid") {
     await creditTokenPurchase(event);
+    return;
+  }
+
+  if (event.type === "payment.refunded") {
+    const payment = await prisma.billingEvent.findUnique({ where: { paymentId: event.transactionId } });
+    if (!payment || payment.amountCents <= 0) {
+      return;
+    }
+    const existing = await prisma.billingEvent.findUnique({ where: { paymentId: event.refundId } });
+    if (existing) {
+      return;
+    }
+    await recordBillingEvent({
+      userId: payment.userId,
+      providerSubscriptionId: payment.providerSubscriptionId,
+      type: "REFUNDED",
+      paymentId: event.refundId,
+      amountCents: -Math.min(event.amountCents, payment.amountCents),
+    });
     return;
   }
 

@@ -15,6 +15,7 @@ export type PaymentEvent =
   | { type: "subscription.created"; userId: string | null; subscription: ProviderSubscription; transactionId: string | null }
   | { type: "subscription.updated"; subscription: ProviderSubscription }
   | { type: "subscription.renewed"; providerSubscriptionId: string; paymentId: string; amountCents: number | null }
+  | { type: "payment.refunded"; refundId: string; transactionId: string; amountCents: number }
   | { type: "tokens.paid"; purchaseId: string; transactionId: string; amountCents: number; customerId: string | null }
   | { type: "ignored" };
 

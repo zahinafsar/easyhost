@@ -33,6 +33,7 @@ const EVENT_VARIANTS: Record<string, EventVariant> = {
   PAYMENT_FAILED: "destructive",
   CANCELLED: "warning",
   EXPIRED: "muted",
+  REFUNDED: "destructive",
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -42,11 +43,15 @@ const EVENT_LABELS: Record<string, string> = {
   PAYMENT_FAILED: "Payment failed",
   CANCELLED: "Cancelled",
   EXPIRED: "Expired",
+  REFUNDED: "Refund",
 };
 
 const amountText = (amount: number) => {
   if (amount > 0) {
     return formatMoney(amount);
+  }
+  if (amount < 0) {
+    return `-${formatMoney(-amount)}`;
   }
   return "-";
 };

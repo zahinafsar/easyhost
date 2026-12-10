@@ -193,6 +193,14 @@ type PaddleTransaction = {
   details?: { totals?: { grand_total?: string } } | null;
 };
 
+type PaddleAdjustment = {
+  id?: string;
+  action?: string;
+  status?: string;
+  transaction_id?: string | null;
+  totals?: { total?: string } | null;
+};
+
 const paidCents = (transaction: PaddleTransaction | null) => {
   const amount = Number(transaction?.details?.totals?.grand_total);
   if (!Number.isFinite(amount)) {
@@ -236,6 +244,15 @@ const parseWebhook = (rawBody: string, headers: Record<string, string | undefine
       amountCents: Number(data.items?.[0]?.price?.unit_price?.amount ?? 0),
       customerId: data.customer_id ?? null,
     };
+  }
+
+  if (eventType === "adjustment.created" || eventType === "adjustment.updated") {
+    const data = (body.data ?? {}) as PaddleAdjustment;
+    const amount = Number(data.totals?.total);
+    if (!data.id || !data.transaction_id || data.action !== "refund" || data.status !== "approved" || !Number.isFinite(amount) || amount <= 0) {
+      return { type: "ignored" };
+    }
+    return { type: "payment.refunded", refundId: data.id, transactionId: data.transaction_id, amountCents: amount };
   }
 
   if (!eventType.startsWith("subscription.")) {

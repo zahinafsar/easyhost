@@ -429,6 +429,7 @@ enum BillingEventType {
   EXPIRED
   REACTIVATED
   PLAN_CHANGED
+  REFUNDED
 }
 
 model BillingEvent {
