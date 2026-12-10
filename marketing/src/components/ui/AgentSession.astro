@@ -1,4 +1,6 @@
 ---
+import Icon from "./Icon.astro";
+
 interface Step {
   kind: "prompt" | "say" | "tool" | "done";
   text: string;
@@ -6,122 +8,388 @@ interface Step {
   running?: string;
 }
 
-interface Props {
-  title: string;
+interface Session {
+  app: "claude" | "codex" | "opencode";
   agent: string;
-  cwd: string;
+  title: string;
   steps: Step[];
+}
+
+interface Props {
+  sessions: Session[];
   class?: string;
 }
 
-const { title, agent, cwd, steps, class: className } = Astro.props;
+const { sessions, class: className } = Astro.props;
+const POSITIONS = ["front", "left", "right"];
+const RECENTS = ["Add Postgres migrations", "Fix CORS on the API", "Upload avatars to S3", "Set up a custom domain", "Rate limit the login route"];
+
+const toolLabel = (app: Session["app"]) => {
+  if (app === "codex") {
+    return "Ran";
+  }
+  if (app === "opencode") {
+    return "$";
+  }
+  return "Bash";
+};
+
+const placeholder = (app: Session["app"]) => {
+  if (app === "codex") {
+    return "Work with Codex";
+  }
+  if (app === "opencode") {
+    return "Ask anything...";
+  }
+  return "Reply";
+};
 ---
 
-<figure class:list={["session", className]} data-session aria-label={`${agent} deploying an app with the rever CLI`}>
-  <div class="session-bar">
-    <span class="session-dots" aria-hidden="true"><i /><i /><i /></span>
-    <span class="session-title">{title}</span>
-    <span class="session-spacer" />
-  </div>
-  <div class="session-body">
-    <div class="session-head">
-      <span class="session-mark" aria-hidden="true" />
-      <span class="session-head-text">
-        <span class="session-agent">{agent}</span>
-        <span class="session-cwd">cwd: {cwd}</span>
-      </span>
-    </div>
-    <ol class="session-log">
-      {
-        steps.map((step, index) => (
-          <li class:list={["session-step", `session-${step.kind}`]} data-step={index} data-kind={step.kind} data-text={step.text} data-running={step.running}>
-            {step.kind === "prompt" && (
-              <p class="session-line">
-                <span class="session-caret">&gt;</span>
-                <span class="session-typed">{step.text}</span>
-              </p>
+<div class:list={["session-fan", className]} data-session-fan>
+  {
+    sessions.map((session, sessionIndex) => (
+      <div class="fan-card" data-fan-card data-pos={POSITIONS[sessionIndex]}>
+        <figure class:list={["session", `app-${session.app}`]} data-session aria-label={`${session.agent} deploying an app with the rever CLI`}>
+          <div class="app-titlebar">
+            <span class="app-lights" aria-hidden="true"><i /><i /><i /></span>
+            {session.app === "claude" && (
+              <span class="app-titlebar-tools" aria-hidden="true">
+                <Icon name="panel-left" size={15} />
+                <Icon name="chevron-left" size={15} />
+                <Icon name="chevron-right" size={15} />
+                <span class="app-tabs">
+                  <span class="app-tab app-tab-on"><Icon name="message-square" size={14} /></span>
+                  <span class="app-tab"><Icon name="code" size={14} /></span>
+                </span>
+              </span>
             )}
-            {step.kind !== "prompt" && (
-              <p class="session-line">
-                <span class="session-dot" aria-hidden="true" />
-                {step.kind === "tool" && (
-                  <span class="session-text"><span class="session-tool">Bash</span><span class="session-args">({step.text})</span></span>
-                )}
-                {step.kind !== "tool" && <span class="session-text" set:html={step.text} />}
-              </p>
+            {session.app === "codex" && (
+              <span class="app-titlebar-tools" aria-hidden="true">
+                <Icon name="arrow-right" size={15} class="app-flip" />
+                <Icon name="arrow-right" size={15} />
+                <Icon name="panel-left" size={15} />
+              </span>
             )}
-            {step.output && (
-              <div class="session-output">
-                {step.output.map((line) => (
-                  <p class="session-output-line">{line}</p>
+            {session.app === "opencode" && (
+              <span class="app-titlebar-tools" aria-hidden="true">
+                <Icon name="menu" size={15} />
+              </span>
+            )}
+            {session.app === "claude" && (
+              <span class="app-titlebar-main">
+                <span class="app-title">{session.title}</span>
+                <Icon name="ellipsis" size={15} />
+                <span class="app-grow" />
+                <span class="app-titlebar-action"><Icon name="share" size={14} />Share</span>
+                <Icon name="panel-right" size={15} />
+              </span>
+            )}
+            {session.app === "codex" && (
+              <span class="app-titlebar-main">
+                <Icon name="folder" size={14} />
+                <span class="app-title">{session.title}</span>
+                <span class="app-grow" />
+                <Icon name="ellipsis" size={15} />
+                <Icon name="panel-right" size={15} />
+              </span>
+            )}
+            {session.app === "opencode" && (
+              <span class="app-titlebar-main">
+                <span class="app-grow" />
+                <span class="app-search"><Icon name="search" size={13} />Search my-app<span class="app-kbd">&#8984;P</span></span>
+                <span class="app-grow" />
+                <span class="app-pill"><i class="app-status-dot" />Status</span>
+                <span class="app-pill">Share</span>
+                <Icon name="panel-right" size={15} />
+              </span>
+            )}
+          </div>
+          <div class="app-shell">
+            {session.app === "codex" && (
+              <nav class="app-rail" aria-hidden="true">
+                <span class="app-rail-on"><Icon name="house" size={16} /></span>
+                <Icon name="message-square" size={16} />
+                <Icon name="clock" size={16} />
+                <Icon name="library" size={16} />
+                <Icon name="ellipsis" size={16} />
+                <Icon name="git-branch" size={16} />
+              </nav>
+            )}
+            {session.app === "claude" && (
+              <aside class="app-sidebar" aria-hidden="true">
+                <span class="app-nav"><Icon name="plus" size={15} />New</span>
+                <span class="app-nav"><Icon name="search" size={15} />Search</span>
+                <span class="app-nav"><Icon name="folder" size={15} />Projects</span>
+                <span class="app-nav"><Icon name="library" size={15} />Your library</span>
+                <span class="app-label">Recents<Icon name="chevron-down" size={12} /></span>
+                <span class="app-recent app-recent-on">{session.title}</span>
+                {RECENTS.map((recent) => <span class="app-recent">{recent}</span>)}
+                <span class="app-grow" />
+                <span class="app-user"><i class="app-avatar">A</i>Ada<span class="app-muted">&middot; Free</span></span>
+              </aside>
+            )}
+            {session.app === "codex" && (
+              <aside class="app-sidebar" aria-hidden="true">
+                <span class="app-brand">Codex<Icon name="chevron-down" size={13} /><span class="app-grow" /><Icon name="bell" size={14} /><Icon name="search" size={14} /></span>
+                <span class="app-nav app-nav-box"><Icon name="square-pen" size={15} />New chat</span>
+                <span class="app-label">Projects</span>
+                <span class="app-nav"><Icon name="folder" size={15} />my-app</span>
+                <span class="app-label">Recents</span>
+                <span class="app-recent app-recent-on">{session.title}</span>
+                {RECENTS.map((recent) => <span class="app-recent">{recent}</span>)}
+              </aside>
+            )}
+            <div class="app-main">
+              {session.app === "opencode" && (
+                <div class="app-thread-head">
+                  <span class="app-title">{session.title}</span>
+                  <span class="app-grow" />
+                  <span class="app-ring" aria-hidden="true" />
+                  <Icon name="ellipsis" size={15} />
+                </div>
+              )}
+              <ol class="app-chat">
+                {session.app === "codex" && <li class="app-activity">Activity</li>}
+                {session.steps.map((step, index) => (
+                  <li class:list={["session-step", `session-${step.kind}`]} data-step={index} data-kind={step.kind} data-text={step.text} data-running={step.running}>
+                    {step.kind === "prompt" && (
+                      <p class="app-user-msg">
+                        <span class="session-typed">{step.text}</span>
+                      </p>
+                    )}
+                    {step.kind === "tool" && (
+                      <div class="app-tool">
+                        <p class="app-tool-row">
+                          <span class="session-dot" aria-hidden="true" />
+                          <span class="app-tool-name">{toolLabel(session.app)}</span>
+                          <code class="app-tool-cmd">{step.text}</code>
+                        </p>
+                        {step.output && (
+                          <div class="session-output">
+                            {step.output.map((line) => (
+                              <p class="session-output-line">{line}</p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {(step.kind === "say" || step.kind === "done") && <p class="app-say" set:html={step.text} />}
+                  </li>
                 ))}
+              </ol>
+              <div class="app-composer">
+                <div class="app-input">
+                  <span class="app-placeholder">
+                    <span class="app-draft" data-draft />
+                    <span class="session-cursor" aria-hidden="true" />
+                    <span class="app-placeholder-text">{placeholder(session.app)}</span>
+                  </span>
+                  {session.app === "claude" && <Icon name="corner-down-left" size={15} />}
+                  {session.app === "opencode" && (
+                    <span class="app-input-actions" aria-hidden="true">
+                      <Icon name="plus" size={15} />
+                      <span class="app-send app-send-square"><Icon name="arrow-up" size={14} /></span>
+                    </span>
+                  )}
+                  {session.app === "codex" && (
+                    <span class="app-input-row" aria-hidden="true">
+                      <Icon name="plus" size={15} />
+                      <span class="app-access"><Icon name="info" size={13} />Full access</span>
+                      <span class="app-grow" />
+                      <Icon name="mic" size={15} />
+                      <span class="app-send app-send-round"><Icon name="arrow-up" size={14} /></span>
+                    </span>
+                  )}
+                </div>
+                {session.app === "claude" && (
+                  <div class="app-composer-foot" aria-hidden="true">
+                    <Icon name="plus" size={15} />
+                    <Icon name="mic" size={15} />
+                    <span class="app-grow" />
+                    <span class="app-muted">Claude is AI and can make mistakes.</span>
+                    <span class="app-grow" />
+                    <span>Manual</span>
+                  </div>
+                )}
+                {session.app === "opencode" && (
+                  <div class="app-composer-foot" aria-hidden="true">
+                    <span>Build<Icon name="chevron-down" size={12} /></span>
+                    <span>Default<Icon name="chevron-down" size={12} /></span>
+                    <span class="app-grow" />
+                    <span class="app-seg"><Icon name="terminal" size={14} /><Icon name="message-square" size={14} /></span>
+                  </div>
+                )}
               </div>
+            </div>
+            {session.app === "opencode" && (
+              <aside class="app-panel" aria-hidden="true">
+                <span class="app-panel-tabs"><span>0 Changes</span><span class="app-panel-on">All files</span></span>
+              </aside>
             )}
-          </li>
-        ))
-      }
-    </ol>
-    <div class="session-input">
-      <span class="session-caret">&gt;</span>
-      <span class="session-cursor" aria-hidden="true" />
-    </div>
-  </div>
-</figure>
+          </div>
+        </figure>
+      </div>
+    ))
+  }
+</div>
 
 <script>
+  const NEXT_POSITION: Record<string, string> = { left: "front", front: "right", right: "left" };
+
   const wait = (ms: number) => {
     return new Promise((resolve) => {
       window.setTimeout(resolve, ms);
     });
   };
 
-  const run = async (root: HTMLElement) => {
-    const steps = Array.from(root.querySelectorAll<HTMLElement>("[data-step]"));
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      return;
+  const sessionOf = (card: HTMLElement) => {
+    const session = card.querySelector<HTMLElement>("[data-session]");
+    if (!session) {
+      throw new Error("A fan card has no session");
     }
-    root.classList.add("session-animated");
-    while (root.isConnected) {
-      steps.forEach((step) => {
-        step.classList.remove("session-shown", "session-running");
-        const typed = step.querySelector<HTMLElement>(".session-typed");
+    return session;
+  };
+
+  const setShown = (session: HTMLElement, shown: boolean) => {
+    session.querySelectorAll<HTMLElement>("[data-step]").forEach((step) => {
+      step.classList.remove("session-running");
+      const typed = step.querySelector<HTMLElement>(".session-typed");
+      if (shown) {
+        step.classList.add("session-shown");
+        if (typed) {
+          typed.textContent = step.dataset.text ?? "";
+        }
+      } else {
+        step.classList.remove("session-shown");
         if (typed) {
           typed.textContent = "";
         }
-      });
-      await wait(600);
-      for (const step of steps) {
-        const kind = step.dataset.kind;
-        step.classList.add("session-shown");
-        if (kind === "prompt") {
-          const typed = step.querySelector<HTMLElement>(".session-typed");
-          const text = step.dataset.text ?? "";
-          for (let i = 1; i <= text.length; i++) {
-            if (typed) {
-              typed.textContent = text.slice(0, i);
-            }
-            await wait(45);
-          }
-          await wait(500);
-        } else if (kind === "tool") {
-          step.classList.add("session-running");
-          let delay = 700;
-          if (step.dataset.running) {
-            delay = 1800;
-          }
-          await wait(delay);
-          step.classList.remove("session-running");
-          await wait(350);
-        } else {
-          await wait(700);
-        }
       }
-      await wait(5000);
+    });
+  };
+
+  const play = async (session: HTMLElement) => {
+    const steps = Array.from(session.querySelectorAll<HTMLElement>("[data-step]"));
+    const draft = session.querySelector<HTMLElement>("[data-draft]");
+    for (const step of steps) {
+      const kind = step.dataset.kind;
+      if (kind === "prompt") {
+        const typed = step.querySelector<HTMLElement>(".session-typed");
+        const text = step.dataset.text ?? "";
+        session.classList.add("session-typing");
+        for (let i = 1; i <= text.length; i++) {
+          if (draft) {
+            draft.textContent = text.slice(0, i);
+          }
+          await wait(55);
+        }
+        await wait(400);
+        if (draft) {
+          draft.textContent = "";
+        }
+        session.classList.remove("session-typing");
+        if (typed) {
+          typed.textContent = text;
+        }
+        step.classList.add("session-shown");
+        await wait(700);
+      } else if (kind === "tool") {
+        step.classList.add("session-shown");
+        step.classList.add("session-running");
+        let delay = 700;
+        if (step.dataset.running) {
+          delay = 1800;
+        }
+        await wait(delay);
+        step.classList.remove("session-running");
+        await wait(350);
+      } else {
+        step.classList.add("session-shown");
+        await wait(700);
+      }
     }
   };
 
-  document.querySelectorAll<HTMLElement>("[data-session]").forEach((root) => {
-    run(root);
+  const runFan = async (fan: HTMLElement) => {
+    const cards = Array.from(fan.querySelectorAll<HTMLElement>("[data-fan-card]"));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      fan.classList.add("session-fan-open");
+      return;
+    }
+    cards.forEach((card) => {
+      const session = sessionOf(card);
+      session.classList.add("session-animated");
+      if (card.dataset.pos === "front") {
+        setShown(session, false);
+      } else {
+        setShown(session, true);
+      }
+    });
+    await wait(300);
+    fan.classList.add("session-fan-open");
+    while (fan.isConnected) {
+      const front = cards.find((card) => card.dataset.pos === "front");
+      if (!front) {
+        return;
+      }
+      const session = sessionOf(front);
+      await wait(700);
+      await play(session);
+      await wait(4000);
+      if (cards.length < 3) {
+        setShown(session, false);
+        continue;
+      }
+      cards.forEach((card) => {
+        card.dataset.pos = NEXT_POSITION[card.dataset.pos ?? "front"];
+      });
+      const next = cards.find((card) => card.dataset.pos === "front");
+      await wait(900);
+      if (next) {
+        setShown(sessionOf(next), false);
+      }
+    }
+  };
+
+  const clamp = (value: number) => {
+    return Math.min(Math.max(value, 0), 1);
+  };
+
+  const followScroll = (fan: HTMLElement) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let pending = false;
+    let idle = 0;
+    const update = () => {
+      pending = false;
+      const distance = window.innerHeight * 0.08;
+      const passed = window.innerHeight * 0.15 - fan.getBoundingClientRect().top;
+      const collapse = clamp(passed / distance);
+      fan.style.setProperty("--fan-spread", String(1 - collapse));
+      fan.style.setProperty("--fan-sink", String(collapse));
+    };
+    window.addEventListener(
+      "scroll",
+      () => {
+        fan.classList.add("session-fan-scrolling");
+        window.clearTimeout(idle);
+        idle = window.setTimeout(() => {
+          fan.classList.remove("session-fan-scrolling");
+        }, 200);
+        if (!pending) {
+          pending = true;
+          window.requestAnimationFrame(update);
+        }
+      },
+      { passive: true },
+    );
+    update();
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-session-fan]").forEach((fan) => {
+    followScroll(fan);
+    runFan(fan);
   });
 </script>

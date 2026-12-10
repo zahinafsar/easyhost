@@ -135,6 +135,24 @@ const sessionSteps = [
   { kind: "done" as const, text: "Deployed. Your app is live at <strong>https://my-app.easyhost.fun</strong>" },
 ];
 
+const floatingAgents = [
+  { name: "Claude", src: "/agents/claude.svg", x: "8%", y: "2%", path: 1 },
+  { name: "Cursor", src: "/agents/cursor.svg", x: "17%", y: "22%", path: 2 },
+  { name: "Kimi", src: "/agents/kimi.svg", x: "5%", y: "44%", path: 3 },
+  { name: "Kiro", src: "/agents/kiro.svg", x: "15%", y: "70%", path: 1 },
+  { name: "VS Code", src: "/agents/vscode.svg", x: "7%", y: "96%", path: 2 },
+  { name: "Codex", src: "/agents/codex.svg", x: "92%", y: "0%", path: 3 },
+  { name: "OpenCode", src: "/agents/opencode.svg", x: "83%", y: "24%", path: 1 },
+  { name: "T3 Code", src: "/agents/t3-code.png", x: "95%", y: "46%", path: 2 },
+  { name: "Grok", src: "/agents/grok.svg", x: "85%", y: "72%", path: 3 },
+  { name: "Kilo Code", src: "/agents/kilo-code.svg", x: "93%", y: "98%", path: 1 },
+];
+const agentSessions = [
+  { app: "claude" as const, agent: "Claude Code", title: "Deploy my-app to Reverhost", steps: sessionSteps },
+  { app: "codex" as const, agent: "Codex", title: "Deploy my-app to Reverhost", steps: sessionSteps },
+  { app: "opencode" as const, agent: "OpenCode", title: "Deploy my-app to Reverhost", steps: sessionSteps },
+];
+
 const languages = [
   { id: "nodejs", name: "Node.js" },
   { id: "bun", name: "Bun" },
@@ -186,7 +204,16 @@ if (!goTemplate) {
 
   <Box as="main">
     <Section size="full" space="none">
-      <Frame tone="tint">
+      <Frame tone="tint" class="hero-desktop">
+        <ul class="agent-floats" aria-label="Works with your coding agent">
+          {
+            floatingAgents.map((agent, index) => (
+              <li class={`agent-float agent-float-${agent.path}`} style={`left: ${agent.x}; top: ${agent.y}; animation-delay: ${index * -1.3}s;`}>
+                <img src={agent.src} alt={agent.name} title={agent.name} width="28" height="28" />
+              </li>
+            ))
+          }
+        </ul>
         <Stack gap="lg" align="center" maxWidth="860px">
           <Heading level={1} align="center">Free app hosting your AI agent can <Accent>deploy&nbsp;to</Accent>.</Heading>
           <Text size="lg" tone="muted" align="center" maxWidth="760px" balance>
@@ -198,7 +225,7 @@ if (!goTemplate) {
           </Stack>
         </Stack>
 
-        <AgentSession slot="media" title="claude ~/my-app" agent="Claude Code" cwd="~/my-app" steps={sessionSteps} />
+        <AgentSession slot="media" sessions={agentSessions} />
       </Frame>
     </Section>
 
