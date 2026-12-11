@@ -28,6 +28,7 @@ sysctl -q -w net.bridge.bridge-nf-call-iptables=1
 iptables -N "$FORWARD_CHAIN" 2>/dev/null || iptables -F "$FORWARD_CHAIN"
 iptables -A "$FORWARD_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 iptables -A "$FORWARD_CHAIN" -s "$PROXY_IP" -d "$SUBNET" -p tcp --dport 3000 -j RETURN
+iptables -A "$FORWARD_CHAIN" -s "$SUBNET" -d "$PROXY_IP" -p tcp -m multiport --dports 80,443 -j RETURN
 iptables -A "$FORWARD_CHAIN" -s "$SUBNET" -d "$SUBNET" -j DROP
 iptables -A "$FORWARD_CHAIN" -s "$SUBNET" -d 169.254.169.254 -j DROP
 iptables -A "$FORWARD_CHAIN" -s "$SUBNET" -p tcp --dport 25 -j DROP

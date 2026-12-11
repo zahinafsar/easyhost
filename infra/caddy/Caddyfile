@@ -35,6 +35,11 @@
 	reverse_proxy easyhost-api:48710
 }
 
+{$APPS_DOMAIN}, www.{$APPS_DOMAIN}, app.{$APPS_DOMAIN} {
+	respond /api/caddy/* 404
+	reverse_proxy easyhost-api:48710
+}
+
 storage.{$PLATFORM_DOMAIN} {
 	reverse_proxy easyhost-minio:9000
 }
