@@ -53,7 +53,6 @@ import {
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { ConfirmButton } from "@/components/confirm-button";
-import { Facts } from "@/components/facts";
 import { Box } from "@/components/ui/box";
 import { CodeEditor } from "@/components/code-editor";
 import { TemplateGrid, type DockerfileTemplate } from "@/components/dockerfile-templates";
@@ -318,36 +317,27 @@ type GithubApp = {
   id: string;
   githubRepo: string | null;
   githubBranch: string | null;
+  githubAutoDeploy: boolean;
 };
 
-const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: boolean }) => {
-  let variant: "default" | "secondary" = "secondary";
-  let label = "Connect GitHub";
-  if (primary) {
-    variant = "default";
-    label = "Connect with GitHub repository";
-  }
-  const [open, setOpen] = useState(false);
+const useGithubAccount = (app: GithubApp) => {
+  return useQuery({ ...githubQuery().account(`/apps/${app.id}?tab=settings`), enabled: !app.githubRepo });
+};
+
+const GithubConnectForm = ({ app, installUrl, onConnected }: { app: GithubApp; installUrl: string; onConnected?: () => void }) => {
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
   const [autoDeploy, setAutoDeploy] = useState(true);
-  const account = useQuery({ ...githubQuery().account(`/apps/${app.id}?tab=deployments`), enabled: !app.githubRepo });
-  const repos = useQuery({ ...githubQuery().repos(), enabled: open });
-  const branches = useQuery({ ...githubQuery().branches(repo), enabled: open && Boolean(repo) });
-  const invalidate = [appsQuery().all];
+  const repos = useQuery(githubQuery().repos());
+  const branches = useQuery({ ...githubQuery().branches(repo), enabled: Boolean(repo) });
 
   const connect = useApiMutation({
     mutationFn: () => unwrap(api.apps[":id"].github.$put({ param: { id: app.id }, json: { repo, branch, autoDeploy } })),
-    invalidate,
+    invalidate: [appsQuery().all],
     onSuccess: (result) => {
       toast.success(result.message);
-      setOpen(false);
+      onConnected?.();
     },
-  });
-  const disconnect = useApiMutation({
-    mutationFn: () => unwrap(api.apps[":id"].github.$delete({ param: { id: app.id } })),
-    invalidate,
-    success: "GitHub disconnected",
   });
 
   const pickRepo = (value: string) => {
@@ -356,91 +346,160 @@ const GithubButton = ({ app, primary = false }: { app: GithubApp; primary?: bool
     setBranch(found?.defaultBranch ?? "");
   };
 
+  return (
+    <Form onSubmit={() => connect.mutate(undefined)}>
+      <Field label="Repository" htmlFor="github-repo">
+        <SearchSelect
+          id="github-repo"
+          value={repo}
+          options={repos.data?.repos.map((item) => item.fullName) ?? []}
+          onChange={pickRepo}
+          placeholder="Select a repository"
+          searchPlaceholder="Search repositories"
+          emptyText="No repositories found"
+          disabled={!repos.data?.repos.length}
+          loading={repos.isLoading}
+        />
+      </Field>
+      <Field label="Branch" htmlFor="github-branch">
+        <SearchSelect
+          id="github-branch"
+          value={branch}
+          options={branches.data?.branches ?? []}
+          onChange={setBranch}
+          placeholder="Select a branch"
+          searchPlaceholder="Search branches"
+          emptyText="No branches found"
+          disabled={!branches.data?.branches.length}
+          loading={branches.isLoading}
+        />
+      </Field>
+      <FormActions align="between">
+        <HStack gap={3}>
+          <Switch id="github-auto-deploy" checked={autoDeploy} onCheckedChange={setAutoDeploy} />
+          <Label htmlFor="github-auto-deploy">Deploy on every push</Label>
+        </HStack>
+        <HStack gap={2}>
+          <Link href={installUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary" })}>
+            <Plus />
+            Add repositories
+          </Link>
+          <Button type="submit" disabled={!repo || !branch} loading={connect.isPending}>
+            <GithubIcon />
+            Connect repository
+          </Button>
+        </HStack>
+      </FormActions>
+    </Form>
+  );
+};
+
+const GithubSettings = ({ app }: { app: GithubApp }) => {
+  const account = useGithubAccount(app);
+  const disconnect = useApiMutation({
+    mutationFn: () => unwrap(api.apps[":id"].github.$delete({ param: { id: app.id } })),
+    invalidate: [appsQuery().all],
+    success: "GitHub disconnected",
+  });
+  const autoDeploy = useApiMutation({
+    mutationFn: (value: boolean) => unwrap(api.apps[":id"].github.$patch({ param: { id: app.id }, json: { autoDeploy: value } })),
+    invalidate: [appsQuery().all],
+    onSuccess: (result) => {
+      if (result.app.githubAutoDeploy) {
+        toast.success("Pushes will deploy this app");
+      } else {
+        toast.success("Pushes will no longer deploy this app");
+      }
+    },
+  });
+
   if (app.githubRepo) {
     return (
-      <ConfirmButton
-        title={`Disconnect ${app.githubRepo}?`}
-        description="Pushes will no longer deploy this app. Existing deployments stay as they are."
-        onConfirm={() => disconnect.mutate(undefined)}
-      >
-        <Button variant="secondary" loading={disconnect.isPending}>
-          <GithubIcon />
-          Disconnect GitHub
-        </Button>
-      </ConfirmButton>
+      <Stack direction="responsive" gap={4} justify="between" className="md:items-center">
+        <Stack gap={3} className="min-w-0">
+          <Text weight="medium">
+            Connected to{" "}
+            <Link href={`https://github.com/${app.githubRepo}`} className="font-mono text-[13px]">
+              {app.githubRepo}
+            </Link>{" "}
+            on {app.githubBranch}
+          </Text>
+          <HStack gap={3}>
+            <Switch id="github-auto-deploy-saved" checked={app.githubAutoDeploy} onCheckedChange={(value) => autoDeploy.mutate(value)} disabled={autoDeploy.isPending} />
+            <Label htmlFor="github-auto-deploy-saved">Deploy on every push</Label>
+          </HStack>
+        </Stack>
+        <ConfirmButton
+          title={`Disconnect ${app.githubRepo}?`}
+          description="Pushes will no longer deploy this app. Existing deployments stay as they are."
+          onConfirm={() => disconnect.mutate(undefined)}
+        >
+          <Button variant="secondary" loading={disconnect.isPending}>
+            <GithubIcon />
+            Disconnect GitHub
+          </Button>
+        </ConfirmButton>
+      </Stack>
     );
   }
 
+  if (account.data?.installations.length) {
+    return <GithubConnectForm app={app} installUrl={account.data.installUrl} />;
+  }
+
+  return (
+    <Stack direction="responsive" gap={4} justify="between" className="md:items-center">
+      <Text weight="medium">Deploy from a GitHub repository on every push</Text>
+      {!account.data && (
+        <Button variant="secondary" disabled>
+          <GithubIcon />
+          Connect GitHub
+        </Button>
+      )}
+      {account.data && (
+        <Link href={account.data.connectUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary" })}>
+          <GithubIcon />
+          Connect GitHub
+        </Link>
+      )}
+    </Stack>
+  );
+};
+
+const GithubStart = ({ app }: { app: GithubApp }) => {
+  const account = useGithubAccount(app);
+  const [open, setOpen] = useState(false);
+
   if (!account.data) {
     return (
-      <Button variant={variant} disabled>
+      <Button disabled>
         <GithubIcon />
-        {label}
+        Connect GitHub
       </Button>
     );
   }
 
   if (!account.data.installations.length) {
     return (
-      <Link href={account.data.connectUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant })}>
+      <Link href={account.data.connectUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants()}>
         <GithubIcon />
-        {label}
+        Connect GitHub
       </Link>
     );
   }
 
   return (
     <>
-      <Button variant={variant} onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)}>
         <GithubIcon />
-        {label}
+        Connect repository
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Connect GitHub</DialogTitle>
+            <DialogTitle>Connect repository</DialogTitle>
           </DialogHeader>
-          <Form onSubmit={() => connect.mutate(undefined)}>
-            <Field label="Repository" htmlFor="github-repo">
-              <SearchSelect
-                id="github-repo"
-                value={repo}
-                options={repos.data?.repos.map((item) => item.fullName) ?? []}
-                onChange={pickRepo}
-                placeholder="Select a repository"
-                searchPlaceholder="Search repositories"
-                emptyText="No repositories found"
-                disabled={!repos.data?.repos.length}
-                loading={repos.isLoading}
-              />
-            </Field>
-            <Field label="Branch" htmlFor="github-branch">
-              <SearchSelect
-                id="github-branch"
-                value={branch}
-                options={branches.data?.branches ?? []}
-                onChange={setBranch}
-                placeholder="Select a branch"
-                searchPlaceholder="Search branches"
-                emptyText="No branches found"
-                disabled={!branches.data?.branches.length}
-                loading={branches.isLoading}
-              />
-            </Field>
-            <HStack gap={3}>
-              <Switch id="github-auto-deploy" checked={autoDeploy} onCheckedChange={setAutoDeploy} />
-              <Label htmlFor="github-auto-deploy">Deploy on every push</Label>
-            </HStack>
-            <FormActions align="between">
-              <Link href={account.data.installUrl} variant="plain" inline={false} data-slot="button" className={buttonVariants({ variant: "secondary" })}>
-                <Plus />
-                Add repositories
-              </Link>
-              <Button type="submit" disabled={!repo || !branch} loading={connect.isPending}>
-                Connect
-              </Button>
-            </FormActions>
-          </Form>
+          <GithubConnectForm app={app} installUrl={account.data.installUrl} onConnected={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </>
@@ -573,7 +632,7 @@ const DomainsPanel = ({
 
 type ProjectOption = { id: string; name: string; role: string };
 
-const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; name: string; kind: string; parentProjectId: string | null; githubRepo: string | null; githubBranch: string | null }; projects: ProjectOption[]; currentProjectId: string | null }) => {
+const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; name: string; kind: string; parentProjectId: string | null; githubRepo: string | null; githubBranch: string | null; githubAutoDeploy: boolean }; projects: ProjectOption[]; currentProjectId: string | null }) => {
   const navigate = useNavigate();
   const [name, setName] = useState(app.name);
   const [target, setTarget] = useState("");
@@ -639,19 +698,7 @@ const AppSettings = ({ app, projects, currentProjectId }: { app: { id: string; n
             <CardTitle>GitHub</CardTitle>
           </CardHeader>
           <CardContent>
-            <Stack direction="responsive" gap={4} justify="between" className="md:items-center">
-              {app.githubRepo && (
-                <Text weight="medium">
-                  Connected to{" "}
-                  <Link href={`https://github.com/${app.githubRepo}`} className="font-mono text-[13px]">
-                    {app.githubRepo}
-                  </Link>{" "}
-                  on {app.githubBranch}
-                </Text>
-              )}
-              {!app.githubRepo && <Text weight="medium">Deploy from a GitHub repository on every push</Text>}
-              <GithubButton app={app} />
-            </Stack>
+            <GithubSettings app={app} />
           </CardContent>
         </Card>
       )}
@@ -774,14 +821,8 @@ export const AppDetailPage = () => {
   const deployCommand = `rever deploy${project ? ` --project ${project.slug}` : ""} --app ${app.slug}`;
   const isAi = app.kind === "AI";
   let defaultTab = "deployments";
-  let appType = "Docker";
   if (isAi) {
     defaultTab = "logs";
-    appType = "AI app";
-  }
-  let lastDeploy = "Never";
-  if (deployments[0]) {
-    lastDeploy = formatDate(deployments[0].createdAt);
   }
 
   return (
@@ -792,6 +833,11 @@ export const AppDetailPage = () => {
             {app.name}
             <StatusBadge status={app.status} />
           </HStack>
+        }
+        description={
+          <Link href={app.url} className="font-mono text-[13px]">
+            {app.url.replace(/^https?:\/\//, "")}
+          </Link>
         }
         action={
           <>
@@ -828,23 +874,6 @@ export const AppDetailPage = () => {
           </>
         }
       />
-      <Facts
-        className="mb-6"
-        items={[
-          {
-            label: "Domain",
-            value: (
-              <Link href={app.url} className="font-mono text-[13px]">
-                {app.url.replace(/^https?:\/\//, "")}
-              </Link>
-            ),
-          },
-          { label: "Type", value: appType },
-          { label: "Last deploy", value: lastDeploy },
-          { label: "Custom domains", value: data.domains.length },
-          { label: "Updated", value: formatDate(app.updatedAt) },
-        ]}
-      />
       <Tabs value={tab ?? defaultTab} onValueChange={setTab}>
         <TabsList variant="line" className="mb-2 w-full justify-start">
           {!isAi && <TabsTrigger value="deployments">Deployments</TabsTrigger>}
@@ -877,7 +906,7 @@ export const AppDetailPage = () => {
                             </Text>
                             <Separator className="flex-1" />
                           </HStack>
-                          <GithubButton app={app} primary />
+                          <GithubStart app={app} />
                         </>
                       )}
                     </Stack>
