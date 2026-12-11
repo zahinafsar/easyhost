@@ -4,10 +4,10 @@ import { containerLogs, containerName, startContainer, stopContainer } from "../
 import {
   appHost,
   appUrl,
+  forgetCustomDomain,
   isPlatformHostname,
   isRootDomain,
   markDomainFailed,
-  provisionDomain,
   releaseDomain,
   resolvesToServer,
   startVerifying,
@@ -159,21 +159,12 @@ export const appRoutes = new Hono<UserEnv>()
         return c.json({ error }, 400);
       }
 
-      try {
-        const ids = await provisionDomain(domain, app.slug);
-        const updated = await prisma.appDomain.update({
-          where: { id: domain.id },
-          data: { ...ids, status: "ACTIVE", error: null },
-        });
-        return c.json({ domain: updated });
-      } catch (error) {
-        let message = "Could not set up HTTPS for this domain";
-        if (error instanceof Error) {
-          message = `Could not set up HTTPS: ${error.message}`;
-        }
-        await markDomainFailed(domain.id, message);
-        return c.json({ error: message }, 400);
-      }
+      const updated = await prisma.appDomain.update({
+        where: { id: domain.id },
+        data: { status: "ACTIVE", error: null },
+      });
+      forgetCustomDomain(domain.hostname);
+      return c.json({ domain: updated });
     } finally {
       stopVerifying(domainId);
     }
@@ -188,8 +179,8 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: "Domain not found" }, 404);
     }
 
-    await releaseDomain(domain);
     await prisma.appDomain.delete({ where: { id: domain.id } });
+    releaseDomain(domain);
     return c.json({ message: "Domain removed" });
   })
   .put("/:id/env", validate("json", updateEnvSchema), async (c) => {

@@ -2,16 +2,16 @@ import { open, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "@prisma/client";
 import { prisma } from "./prisma.js";
-import { APP_CONTAINER_PREFIX, containerName, isContainerRunning, startContainer, stopContainer } from "./docker.js";
+import { containerName, isContainerRunning, startContainer, stopContainer } from "./docker.js";
 import { env } from "./env.js";
+import { normalizeHost } from "./domains.js";
 import { userPlan } from "./billing.js";
 import { PLANS } from "./plans.js";
 
 const MINUTE_MS = 60 * 1000;
-const NPM_LOG_DIR = "/var/log/npm";
-const ACCESS_LOG = /^proxy-host-\d+_access\.log$/;
+const ACCESS_LOG_DIR = "/var/log/caddy";
+const ACCESS_LOG = /\.log$/;
 const TAIL_BYTES = 2 * 1024 * 1024;
-const REQUEST_LINE = new RegExp(`^\\[([^\\]]+)\\].*\\[Sent-to ${APP_CONTAINER_PREFIX}([a-z0-9-]+)\\]`);
 
 let lastCheck = Date.now();
 
@@ -28,20 +28,50 @@ const readTail = async (file: string) => {
   }
 };
 
-const logTime = (value: string) => Date.parse(value.replace(":", " ").replaceAll("/", " "));
+const requestHost = (line: string, since: number) => {
+  try {
+    const entry = JSON.parse(line) as { ts?: number; request?: { host?: string } };
+    if (typeof entry.ts !== "number" || entry.ts * 1000 < since || !entry.request?.host) {
+      return null;
+    }
+    return normalizeHost(entry.request.host);
+  } catch {
+    return null;
+  }
+};
 
-const requestedSlugs = async (since: number) => {
-  const slugs = new Set<string>();
-  for (const name of await readdir(NPM_LOG_DIR)) {
-    const file = path.join(NPM_LOG_DIR, name);
+const requestedHosts = async (since: number) => {
+  const hosts = new Set<string>();
+  for (const name of await readdir(ACCESS_LOG_DIR)) {
+    const file = path.join(ACCESS_LOG_DIR, name);
     if (!ACCESS_LOG.test(name) || (await stat(file)).mtimeMs < since) {
       continue;
     }
     for (const line of (await readTail(file)).split("\n")) {
-      const match = REQUEST_LINE.exec(line);
-      if (match && logTime(match[1]) >= since) {
-        slugs.add(match[2]);
+      const host = requestHost(line, since);
+      if (host) {
+        hosts.add(host);
       }
+    }
+  }
+  return hosts;
+};
+
+const requestedSlugs = async (since: number) => {
+  const suffix = `.${env.appsDomain}`;
+  const slugs = new Set<string>();
+  const customHosts: string[] = [];
+  for (const host of await requestedHosts(since)) {
+    if (host.endsWith(suffix)) {
+      slugs.add(host.slice(0, -suffix.length));
+    } else {
+      customHosts.push(host);
+    }
+  }
+  if (customHosts.length) {
+    const domains = await prisma.appDomain.findMany({ where: { hostname: { in: customHosts } }, select: { app: { select: { slug: true } } } });
+    for (const domain of domains) {
+      slugs.add(domain.app.slug);
     }
   }
   return [...slugs];

@@ -257,8 +257,6 @@ model AppDomain {
   hostname         String       @unique
   status           DomainStatus @default(PENDING)
   error            String?
-  npmProxyHostId   Int?
-  npmCertificateId Int?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 

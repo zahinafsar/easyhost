@@ -15,7 +15,7 @@ const removeAppResources = async (app: Pick<App, "id" | "slug">) => {
     prisma.appDomain.findMany({ where: { appId: app.id } }),
   ]);
   for (const domain of domains) {
-    await releaseDomain(domain);
+    releaseDomain(domain);
   }
   await removeContainer(containerName(app.slug));
   for (const deployment of deployments) {

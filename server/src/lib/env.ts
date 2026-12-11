@@ -39,8 +39,6 @@ const REQUIRED = [
   "GITHUB_WEBHOOK_SECRET",
 ] as const;
 
-const NPM_REQUIRED = ["NPM_API_URL", "NPM_API_EMAIL", "NPM_API_PASSWORD"] as const;
-
 type EnvName = (typeof REQUIRED)[number];
 
 const missing = REQUIRED.filter((name) => !process.env[name]?.trim());
@@ -113,21 +111,6 @@ if (registryUrl.protocol !== "https:" || registryUrl.pathname !== "/") {
   throw new Error("Environment variable REGISTRY_URL must be an https origin like https://registry.reverhost.com");
 }
 
-const readNpm = () => {
-  if (process.env.NODE_ENV !== "production") {
-    return null;
-  }
-  const missingNpm = NPM_REQUIRED.filter((name) => !process.env[name]?.trim());
-  if (missingNpm.length) {
-    throw new Error(`Missing required production environment variables: ${missingNpm.join(", ")}`);
-  }
-  return {
-    apiUrl: process.env.NPM_API_URL as string,
-    email: process.env.NPM_API_EMAIL as string,
-    password: process.env.NPM_API_PASSWORD as string,
-  };
-};
-
 const matching = (name: EnvName, pattern: RegExp, hint: string) => {
   const value = raw(name).trim();
   if (!pattern.test(value)) {
@@ -195,7 +178,6 @@ export const env = {
   publicIp: raw("PUBLIC_IP"),
   googleAiApiKey: raw("GOOGLE_GENERATIVE_AI_API_KEY"),
   paddle: readPaddle(),
-  npm: readNpm(),
   gcp: {
     projectId: raw("GCP_PROJECT_ID"),
     bucket: raw("GCB_BUCKET"),

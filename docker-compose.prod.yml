@@ -1,6 +1,37 @@
 name: easyhost
 
 services:
+  caddy:
+    build: ./infra/caddy
+    image: easyhost/caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env}
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:?Set PLATFORM_DOMAIN in .env}
+      APPS_DOMAIN: ${APPS_DOMAIN:?Set APPS_DOMAIN in .env}
+      USERDB_PUBLIC_HOST: ${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/sites:/etc/caddy/sites:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.crt"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+    networks:
+      proxy: {}
+      apps:
+        ipv4_address: 172.30.255.254
+
   postgres:
     build: ./infra/postgres
     restart: unless-stopped
@@ -9,8 +40,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: easyhost
       POSTGRES_TLS_MODE: files
-      POSTGRES_TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
-      POSTGRES_TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
+      POSTGRES_TLS_CERT_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.crt
+      POSTGRES_TLS_KEY_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.key
     command:
       - -c
       - max_connections=300
@@ -28,11 +59,14 @@ services:
       - random_page_cost=1.1
       - -c
       - shared_preload_libraries=pg_stat_statements
+    depends_on:
+      caddy:
+        condition: service_healthy
     shm_size: 1gb
     cpu_shares: 2048
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
+      - caddy_data:/caddy:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U easyhost"]
       interval: 5s
@@ -49,13 +83,13 @@ services:
     environment:
       POOL_MODE: transaction
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
-      TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
+      TLS_CERT_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.crt
+      TLS_KEY_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.key
     ports:
       - "5432:6432"
     cpu_shares: 2048
     volumes:
-      - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
+      - caddy_data:/caddy:ro
 
   pgbouncer-direct:
     build: ./infra/pgbouncer
@@ -67,13 +101,13 @@ services:
     environment:
       POOL_MODE: session
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      TLS_CERT_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/fullchain.pem
-      TLS_KEY_FILE: /etc/npm-letsencrypt/live/${POSTGRES_CERT_NAME:?Set POSTGRES_CERT_NAME in .env}/privkey.pem
+      TLS_CERT_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.crt
+      TLS_KEY_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}/${USERDB_PUBLIC_HOST:?Set USERDB_PUBLIC_HOST in .env}.key
     ports:
       - "5433:6432"
     cpu_shares: 2048
     volumes:
-      - ${NPM_LETSENCRYPT_DIR:?Set NPM_LETSENCRYPT_DIR in .env}:/etc/npm-letsencrypt:ro
+      - caddy_data:/caddy:ro
 
   minio:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
@@ -161,7 +195,7 @@ services:
       - .env
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${NPM_LOGS_DIR:?Set NPM_LOGS_DIR in .env}:/var/log/npm:ro
+      - caddy_logs:/var/log/caddy:ro
     networks:
       default: {}
       proxy:
@@ -169,6 +203,9 @@ services:
           - easyhost-api
 
 volumes:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
   postgres_data:
   minio_data:
   registry_data:
@@ -177,4 +214,7 @@ volumes:
 networks:
   proxy:
     name: ${PROXY_NETWORK:?Set PROXY_NETWORK in .env}
+    external: true
+  apps:
+    name: easyhost
     external: true

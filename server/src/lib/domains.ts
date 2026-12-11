@@ -3,16 +3,6 @@ import { parse } from "tldts";
 import type { AppDomain } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { env } from "./env.js";
-import { APP_PORT, containerName } from "./docker.js";
-import {
-  createNpmCertificate,
-  createNpmProxyHost,
-  deleteNpmCertificate,
-  deleteNpmProxyHost,
-  findNpmCertificate,
-  findNpmProxyHost,
-  updateNpmProxyHost,
-} from "./npm.js";
 
 export const appHost = (slug: string) => `${slug}.${env.appsDomain}`;
 
@@ -47,42 +37,6 @@ export const isRootDomain = (hostname: string) => {
   return Boolean(parsed.domain) && parsed.domain === hostname;
 };
 
-export const provisionDomain = async (domain: AppDomain, slug: string) => {
-  if (!env.npm) {
-    return { npmCertificateId: null, npmProxyHostId: null };
-  }
-  const existingHost = await findNpmProxyHost(env.npm, domain.hostname);
-  if (existingHost && !existingHost.ours) {
-    throw new Error(`${domain.hostname} is already in use on this server`);
-  }
-  let npmCertificateId = await findNpmCertificate(env.npm, domain.hostname);
-  if (!npmCertificateId) {
-    npmCertificateId = await createNpmCertificate(env.npm, domain.hostname);
-  }
-  if (npmCertificateId !== domain.npmCertificateId) {
-    await prisma.appDomain.update({ where: { id: domain.id }, data: { npmCertificateId } });
-  }
-  const upstream = { host: containerName(slug), port: APP_PORT };
-  if (existingHost) {
-    await updateNpmProxyHost(env.npm, existingHost.id, domain.hostname, npmCertificateId, upstream);
-    return { npmCertificateId, npmProxyHostId: existingHost.id };
-  }
-  const npmProxyHostId = await createNpmProxyHost(env.npm, domain.hostname, npmCertificateId, upstream);
-  return { npmCertificateId, npmProxyHostId };
-};
-
-export const releaseDomain = async (domain: AppDomain) => {
-  if (!env.npm) {
-    return;
-  }
-  if (domain.npmProxyHostId) {
-    await deleteNpmProxyHost(env.npm, domain.npmProxyHostId);
-  }
-  if (domain.npmCertificateId) {
-    await deleteNpmCertificate(env.npm, domain.npmCertificateId);
-  }
-};
-
 const isUnder = (hostname: string, domain: string) => hostname === domain || hostname.endsWith(`.${domain}`);
 
 export const isPlatformHostname = (hostname: string) => {
@@ -91,4 +45,43 @@ export const isPlatformHostname = (hostname: string) => {
 
 export const markDomainFailed = (id: string, error: string) => {
   return prisma.appDomain.update({ where: { id }, data: { status: "FAILED", error } });
+};
+
+const ROUTE_CACHE_MS = 30_000;
+const ROUTE_CACHE_LIMIT = 10_000;
+
+const routeCache = new Map<string, { slug: string | null; expiresAt: number }>();
+
+export const normalizeHost = (value: string) => value.split(":")[0].trim().toLowerCase();
+
+export const customDomainSlug = async (hostname: string) => {
+  const host = normalizeHost(hostname);
+  if (!host || isPlatformHostname(host)) {
+    return null;
+  }
+  const cached = routeCache.get(host);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.slug;
+  }
+  const domain = await prisma.appDomain.findUnique({
+    where: { hostname: host },
+    select: { status: true, app: { select: { slug: true, deleting: true } } },
+  });
+  let slug: string | null = null;
+  if (domain && domain.status === "ACTIVE" && !domain.app.deleting) {
+    slug = domain.app.slug;
+  }
+  if (routeCache.size >= ROUTE_CACHE_LIMIT) {
+    routeCache.clear();
+  }
+  routeCache.set(host, { slug, expiresAt: Date.now() + ROUTE_CACHE_MS });
+  return slug;
+};
+
+export const forgetCustomDomain = (hostname: string) => {
+  routeCache.delete(normalizeHost(hostname));
+};
+
+export const releaseDomain = (domain: AppDomain) => {
+  forgetCustomDomain(domain.hostname);
 };

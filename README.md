@@ -1,16 +1,16 @@
 # Reverhost Architecture
 
-Reverhost hosts Node.js apps, AI-built apps, Postgres databases and S3 storage. Everything runs on one VPS behind Nginx Proxy Manager. Image builds run on Google Cloud Build so the VPS only pulls and runs images.
+Reverhost hosts Node.js apps, AI-built apps, Postgres databases and S3 storage. Everything runs on one VPS behind Caddy. Image builds run on Google Cloud Build so the VPS only pulls and runs images.
 
 ```mermaid
 flowchart LR
-    User[Dashboard / CLI] --> NPM[Nginx Proxy Manager]
-    Visitor[App visitors] --> NPM
+    User[Dashboard / CLI] --> Caddy[Caddy]
+    Visitor[App visitors] --> Caddy
 
     subgraph VPS
-        NPM --> API[API]
-        NPM --> MinIO[(MinIO storage)]
-        NPM --> Apps[App containers]
+        Caddy --> API[API]
+        Caddy --> MinIO[(MinIO storage)]
+        Caddy --> Apps[App containers]
         API --> PG[(Postgres)]
         API --> MinIO
         API -->|Docker socket| Apps
@@ -39,12 +39,12 @@ flowchart LR
 
 ## Routing
 
-Nginx Proxy Manager terminates TLS with a wildcard certificate and does all HTTP routing:
+Caddy terminates TLS and does all HTTP routing. Only `*.easyhost.fun` needs a wildcard certificate (Cloudflare DNS challenge); platform hosts use normal per-host certificates:
 
 - `reverhost.com`, `app.`, `api.` go to the API, which serves marketing, the dashboard or the API by Host.
 - `storage.` goes to MinIO, `registry.` to the Docker registry.
 - `<slug>.easyhost.fun` goes to the container `eh-app-<slug>`, resolved by Docker DNS at request time, so a new app needs no routing setup.
-- Custom domains get their own certificate and proxy host, created through the NPM API after DNS is verified.
+- Custom domains use on-demand TLS: once DNS is verified, Caddy gets a certificate on the first visit after asking the API, and asks the API which app the domain belongs to.
 
 ## Deploys
 

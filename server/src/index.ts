@@ -13,7 +13,7 @@ import { resetStuckGenerations } from "./lib/ai-agent.js";
 import { appRoutes } from "./routes/apps.js";
 import { githubRoutes, githubWebhookRoutes } from "./routes/github.js";
 import { wakeRoutes } from "./routes/wake.js";
-import { ensureWakeConfig } from "./lib/npm.js";
+import { caddyRoutes } from "./routes/caddy.js";
 import { adminRoutes } from "./routes/admin.js";
 import { adminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { tokenRoutes } from "./routes/tokens.js";
@@ -58,7 +58,8 @@ const routes = app
   .route("/admin/support", adminSupportRoutes)
   .route("/admin", adminRoutes)
   .route("/admin", adminAnalyticsRoutes)
-  .route("/wake", wakeRoutes);
+  .route("/wake", wakeRoutes)
+  .route("/caddy", caddyRoutes);
 
 export type AppType = typeof routes;
 
@@ -141,7 +142,4 @@ serve({ fetch: server.fetch, port }, (info) => {
   startRegistryGc();
   startBillingWorker();
   startMetricsWorker();
-  if (env.npm) {
-    ensureWakeConfig(env.npm, env.appsDomain).catch((error) => console.error("Failed to set the app wake config in Nginx Proxy Manager", error));
-  }
 });
