@@ -300,7 +300,7 @@ const limits = readLimits();
           <CommandRow command="rever github disconnect --yes">Stop deploying from GitHub.</CommandRow>
         </CommandList>
         <CodeBlock code={githubCode} />
-        <Text tone="muted"><InlineCode>rever deploy</InlineCode> keeps working on a connected app, and <InlineCode>rever redeploy</InlineCode> rebuilds whichever source came last. A push that cannot deploy (no Dockerfile, daily build limit reached) shows up as a failed deployment with the reason in its log. Removing the app's repository from the GitHub App installation disconnects it.</Text>
+        <Text tone="muted"><InlineCode>rever deploy</InlineCode> keeps working on a connected app, and <InlineCode>rever redeploy</InlineCode> rebuilds whichever source came last. A push that cannot deploy (no Dockerfile, monthly build time used up) shows up as a failed deployment with the reason in its log. Removing the app's repository from the GitHub App installation disconnects it.</Text>
       </Stack>
     </Box>
 
@@ -456,7 +456,7 @@ const limits = readLimits();
           <Row><Cell head>Storage</Cell><Cell>{limits.free.buckets} buckets of {limits.free.storage} per account ({limits.pro.buckets} of {limits.pro.storage} on {limits.pro.name}, {limits.enterprise.buckets} of {limits.enterprise.storage} on {limits.enterprise.name})</Cell></Row>
           <Row><Cell head>Database</Cell><Cell>{limits.free.databases} Postgres databases of {limits.free.db} per account ({limits.pro.databases} of {limits.pro.db} on {limits.pro.name}, {limits.enterprise.databases} of {limits.enterprise.db} on {limits.enterprise.name})</Cell></Row>
           <Row><Cell head>AI Builder prompts</Cell><Cell>30 per day, per project</Cell></Row>
-          <Row><Cell head>Builds per day</Cell><Cell>{limits.free.buildsPerDay} ({limits.pro.buildsPerDay} on {limits.pro.name}, unlimited on {limits.enterprise.name}), per account owner</Cell></Row>
+          <Row><Cell head>Build minutes per month</Cell><Cell>{limits.free.buildMinutes} ({limits.pro.buildMinutes} on {limits.pro.name}, unlimited on {limits.enterprise.name}), per account owner, counted from build start to finish, reset on the 1st (UTC)</Cell></Row>
           <Row><Cell head>Concurrent builds</Cell><Cell>1 per app</Cell></Row>
           <Row><Cell head>App container</Cell><Cell>256 MB RAM, 0.5 CPU</Cell></Row>
           <Row><Cell head>Idle apps</Cell><Cell>Sleep after {limits.sleepLabel} without traffic and wake on the next request, which shows a short loading page (always on with paid plans)</Cell></Row>

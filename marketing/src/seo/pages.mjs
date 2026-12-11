@@ -98,7 +98,7 @@ ${fence(deploySteps(framework))}
 
 ${framework.caveat}
 
-Apps run in one region, with no edge network or preview deployments. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan.
+Apps run in one region, with no edge network or preview deployments. One build runs at a time per app, with ${limits.free.buildMinutes} build minutes a month on the free plan.
 
 ## Next steps
 
@@ -569,7 +569,7 @@ const pricingPage = (limits) => {
 | Apps | ${limits.free.apps} | ${limits.pro.apps} | ${limits.enterprise.apps} |
 | Postgres databases | ${limits.free.databases}, ${limits.free.db} each | ${limits.pro.databases}, ${limits.pro.db} each | ${limits.enterprise.databases}, ${limits.enterprise.db} each |
 | Storage buckets | ${limits.free.buckets}, ${limits.free.storage} each | ${limits.pro.buckets}, ${limits.pro.storage} each | ${limits.enterprise.buckets}, ${limits.enterprise.storage} each |
-| Builds per day | ${limits.free.buildsPerDay} | ${limits.pro.buildsPerDay} | Unlimited |
+| Build minutes per month | ${limits.free.buildMinutes} | ${limits.pro.buildMinutes} | Unlimited |
 | Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on | Always on |
 | 24/7 technical support | No | Yes | Yes |
 | AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
@@ -582,7 +582,7 @@ App, database and bucket limits count across every project you own. Upgrade from
 | --- | --- |
 | AI Builder prompts | ${limits.aiPromptsPerDay} per day, per project |
 | Concurrent builds | 1 per app |
-| Builds per day | ${limits.free.buildsPerDay} on ${limits.free.name}, ${limits.pro.buildsPerDay} on ${limits.pro.name}, unlimited on ${limits.enterprise.name}, per account owner |
+| Build minutes per month | ${limits.free.buildMinutes} on ${limits.free.name}, ${limits.pro.buildMinutes} on ${limits.pro.name}, unlimited on ${limits.enterprise.name}, per account owner, reset on the 1st (UTC) |
 | App container | ${limits.appMemoryMb} MB RAM, ${limits.appCpus} CPU |
 | Image size | ${limits.maxImageGb} GB |
 
@@ -857,7 +857,7 @@ ${q("--apply")} saves the template to the app. To use an edited copy instead, sa
 
 ## Limits
 
-Each app gets ${runtimeLimits(limits)}. The free plan includes ${limits.free.apps} apps, ${limits.free.databases} Postgres databases of ${limits.free.db} and ${limits.free.buckets} S3 buckets of ${limits.free.storage} across your account. One build runs at a time per app, with up to ${limits.free.buildsPerDay} builds a day on the free plan. See [pricing and limits](/pricing).
+Each app gets ${runtimeLimits(limits)}. The free plan includes ${limits.free.apps} apps, ${limits.free.databases} Postgres databases of ${limits.free.db} and ${limits.free.buckets} S3 buckets of ${limits.free.storage} across your account. One build runs at a time per app, with ${limits.free.buildMinutes} build minutes a month on the free plan. See [pricing and limits](/pricing).
 
 ## Connect Postgres and S3
 

@@ -34,11 +34,16 @@ pub fn show_billing() -> Result<()> {
         ui::info(&format!("{} {} / {}", ui::bold("Databases"), s(usage, "databases"), s(plan, "databases")));
         ui::info(&format!("{}   {} / {}", ui::bold("Buckets"), s(usage, "buckets"), s(plan, "buckets")));
         ui::info(&format!(
-            "{}    {} per database, {} per bucket, {} builds per day",
+            "{}    {} / {} min this month",
+            ui::bold("Builds"),
+            s(usage, "buildMinutes"),
+            limit_text(&plan["buildMinutesPerMonth"])
+        ));
+        ui::info(&format!(
+            "{}    {} per database, {} per bucket",
             ui::bold("Limits"),
             ui::format_bytes(num(plan, "dbBytes")),
-            ui::format_bytes(num(plan, "storageBytes")),
-            limit_text(&plan["buildsPerDay"])
+            ui::format_bytes(num(plan, "storageBytes"))
         ));
         let projects = list(&overview, "projects");
         if !projects.is_empty() {

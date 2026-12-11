@@ -13,7 +13,7 @@ export type PlanLimits = {
   buckets: number;
   dbBytes: number;
   storageBytes: number;
-  buildsPerDay: number | null;
+  buildMinutesPerMonth: number | null;
   sleepAfterMinutes: number | null;
   support: boolean;
 };
@@ -49,10 +49,10 @@ const sleepFeature = (plan: PlanLimits) => {
 };
 
 const buildsFeature = (plan: PlanLimits) => {
-  if (plan.buildsPerDay === null) {
-    return "Unlimited builds";
+  if (plan.buildMinutesPerMonth === null) {
+    return "Unlimited build minutes";
   }
-  return `${plan.buildsPerDay} builds per day`;
+  return `${plan.buildMinutesPerMonth} build minutes per month`;
 };
 
 export const planFeatures = (plan: PlanLimits) => {

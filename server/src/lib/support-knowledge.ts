@@ -13,9 +13,9 @@ const size = (bytes: number) => {
 };
 
 const planLine = (plan: Plan) => {
-  let builds = "unlimited builds per day";
-  if (plan.buildsPerDay !== null) {
-    builds = `${plan.buildsPerDay} builds per rolling 24 hours`;
+  let builds = "unlimited build minutes";
+  if (plan.buildMinutesPerMonth !== null) {
+    builds = `${plan.buildMinutesPerMonth} build minutes per calendar month (UTC, resets on the 1st, counted from build start to finish)`;
   }
   let sleep = "apps never sleep";
   if (plan.sleepAfterMinutes !== null) {
@@ -47,7 +47,7 @@ Everything lives in a project: apps, databases, buckets and members. The project
 - Redeploy rebuilds the last source; needed after changing env vars or the Dockerfile.
 - Builds run in the cloud, stop after 20 minutes, images must stay under ${size(LIMITS.maxImageBytes)}. Containers get ${size(LIMITS.appMemoryBytes)} memory and half a CPU.
 - Build time secrets: env vars are runtime env. In the Dockerfile use \`RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; <build command>'\`. Never put secrets in ARG or ENV. \`# syntax=\` lines are rejected.
-- Common failures: app not listening on 0.0.0.0:3000, missing env var at build time, npm lockfile out of sync (delete node_modules and package-lock.json, npm install, deploy again), monorepo needs the root directory set in the Build tab, daily build limit reached (wait or upgrade).
+- Common failures: app not listening on 0.0.0.0:3000, missing env var at build time, npm lockfile out of sync (delete node_modules and package-lock.json, npm install, deploy again), monorepo needs the root directory set in the Build tab, monthly build time used up (wait for the 1st of the month UTC or upgrade).
 - Custom domains: Domains tab, add the hostname, create the DNS record shown, then verify.
 - Sleeping apps wake on the next request; Start also wakes them.
 

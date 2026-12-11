@@ -192,7 +192,7 @@ const limits = readLimits();
           <Row><Cell head>URL and HTTPS</Cell><Cell><InlineCode>https://&lt;name&gt;.easyhost.fun</InlineCode> plus custom domains with automatic certificates</Cell></Row>
           <Row><Cell head>Postgres</Cell><Cell>{limits.free.databases} databases of {limits.free.db} each (Postgres 16), with a shadow database for Prisma</Cell></Row>
           <Row><Cell head>Object storage</Cell><Cell>{limits.free.buckets} S3 compatible buckets of {limits.free.storage} each, private by default</Cell></Row>
-          <Row><Cell head>Builds</Cell><Cell>1 at a time per app, {limits.free.buildsPerDay} per day ({limits.pro.buildsPerDay} on {limits.pro.name}, unlimited on {limits.enterprise.name}), images up to {limits.maxImageGb} GB</Cell></Row>
+          <Row><Cell head>Builds</Cell><Cell>1 at a time per app, {limits.free.buildMinutes} build minutes per month ({limits.pro.buildMinutes} on {limits.pro.name}, unlimited on {limits.enterprise.name}), images up to {limits.maxImageGb} GB</Cell></Row>
           <Row tone="highlight"><Cell head>Price</Cell><Cell status="yes">$0 per month, no credit card</Cell></Row>
         </Table>
         <Text tone="muted">The same numbers are listed in the <Link href="/docs#limits">docs</Link>.</Text>

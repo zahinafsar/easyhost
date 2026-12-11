@@ -35,9 +35,9 @@ import {
   TableHeader,
   TableRow,
   Text,
+  UsageMeter,
 } from "@/components/ui";
 import { PageHeader } from "@/components/page-header";
-import { Facts } from "@/components/facts";
 import { api, unwrap } from "@/lib/api";
 import { billingQuery } from "@/lib/queries";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -49,8 +49,6 @@ import { useAuth } from "@/providers/auth-provider";
 
 const POLL_MS = 3000;
 const POLL_LIMIT_MS = 2 * 60 * 1000;
-
-const usageText = (used: number, limit: number) => `${used} / ${limit}`;
 
 export const SubscriptionPage = () => {
   const { user } = useAuth();
@@ -181,15 +179,28 @@ export const SubscriptionPage = () => {
           </Alert>
         )}
 
-        <Facts
-          items={[
-            { label: "Plan", value: data.plan.name },
-            { label: "Apps", value: usageText(data.usage.apps, data.plan.apps) },
-            { label: "Databases", value: usageText(data.usage.databases, data.plan.databases) },
-            { label: "Storage buckets", value: usageText(data.usage.buckets, data.plan.buckets) },
-            { label: "Billing", value: billingLabel },
-          ]}
-        />
+        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div className="flex min-w-0 items-baseline gap-3 border-b border-border px-4 py-3">
+            <span className="text-sm font-medium text-foreground">{data.plan.name} plan</span>
+            <span className="truncate text-xs text-muted-foreground">{billingLabel}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Apps", used: data.usage.apps, limit: data.plan.apps },
+              { label: "Databases", used: data.usage.databases, limit: data.plan.databases },
+              { label: "Storage buckets", used: data.usage.buckets, limit: data.plan.buckets },
+              { label: "Build minutes this month", used: data.usage.buildMinutes, limit: data.plan.buildMinutesPerMonth },
+            ].map((item) => (
+              <UsageMeter
+                key={item.label}
+                label={item.label}
+                used={item.used}
+                limit={item.limit}
+                className="border-b border-border px-4 py-4 last:border-b-0 sm:odd:border-r sm:[&:nth-child(n+3)]:border-b-0 lg:border-r lg:border-b-0 lg:last:border-r-0"
+              />
+            ))}
+          </div>
+        </div>
 
         <Grid cols={3} gap={4}>
           {tiers.map((plan) => {

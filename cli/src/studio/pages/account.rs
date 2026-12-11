@@ -199,14 +199,21 @@ pub fn settings_key(app: &mut App, key: KeyEvent) {
     }
 }
 
+fn build_minutes_text(usage: &Value, plan: &Value) -> String {
+    match plan["buildMinutesPerMonth"].as_u64() {
+        Some(limit) => format!("{} / {}", s(usage, "buildMinutes"), limit),
+        None => format!("{} / unlimited", s(usage, "buildMinutes")),
+    }
+}
+
 fn plan_lines(plan: &Value) -> Vec<Line<'static>> {
     let mut sleep = "Apps never sleep".to_string();
     if let Some(minutes) = plan["sleepAfterMinutes"].as_u64() {
         sleep = format!("Apps sleep after {minutes} min idle");
     }
-    let mut builds = "Unlimited builds".to_string();
-    if let Some(count) = plan["buildsPerDay"].as_u64() {
-        builds = format!("{count} builds per day");
+    let mut builds = "Unlimited build minutes".to_string();
+    if let Some(minutes) = plan["buildMinutesPerMonth"].as_u64() {
+        builds = format!("{minutes} build minutes per month");
     }
     let item = |text: String| {
         Line::from(vec![Span::styled("•  ", Style::new().fg(theme::SUCCESS)), Span::raw(text)])
@@ -291,6 +298,8 @@ pub fn subscription(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
             Span::styled(format!("{} / {}", s(usage, "databases"), s(plan, "databases")), theme::bold()),
             Span::styled("     Buckets ", theme::muted()),
             Span::styled(format!("{} / {}", s(usage, "buckets"), s(plan, "buckets")), theme::bold()),
+            Span::styled("     Build minutes ", theme::muted()),
+            Span::styled(build_minutes_text(usage, plan), theme::bold()),
         ])),
         summary,
     );

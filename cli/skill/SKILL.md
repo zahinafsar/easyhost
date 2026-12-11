@@ -68,7 +68,7 @@ Common fixes:
 - Monorepo: `rever build set --root-dir apps/web`.
 - Build fails: read the stored Dockerfile with `rever build dockerfile show --json`, fix it, send it back with `rever build dockerfile set -f - <<'EOF'`, then `rever redeploy` (rebuilds the last upload, even a failed one).
 - App starts but the URL fails: it is not listening on `0.0.0.0:$PORT`.
-- Daily build limit reached: wait or upgrade (`billing` shows the limit); do not loop deploys.
+- Monthly build time used up: wait for the 1st of the month (UTC) or upgrade (`billing` shows minutes used and the limit); do not loop deploys.
 
 After changing env vars or build settings, run `rever redeploy --json` (rebuilds the last source, upload or GitHub commit). After changing code, run `deploy` again, unless the app deploys from GitHub (`rever github status --json`): then pushing to the connected branch deploys it.
 
@@ -120,6 +120,6 @@ Billing:
 
 ## Limits
 
-Plans are Free, Pro and Enterprise. Each caps the number of apps, databases and storage buckets across the whole account (AI apps count as apps), the size of each database and bucket, and builds per day. Run `billing --json` for the exact numbers instead of guessing. One build at a time per app; memory and CPU per app are capped. A full bucket rejects uploads; a database over its size is blocked. On Free, an app with no traffic for a while goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Paid plans never sleep and include 24/7 technical support.
+Plans are Free, Pro and Enterprise. Each caps the number of apps, databases and storage buckets across the whole account (AI apps count as apps), the size of each database and bucket, and build minutes per month (each build counts from start to finish). Run `billing --json` for the exact numbers instead of guessing. One build at a time per app; memory and CPU per app are capped. A full bucket rejects uploads; a database over its size is blocked. On Free, an app with no traffic for a while goes to sleep (status `SLEEPING`) and wakes on the next request after a short loading page; API clients get a 503 with `Retry-After` while it starts. Paid plans never sleep and include 24/7 technical support.
 
 Docs: https://reverhost.com/docs

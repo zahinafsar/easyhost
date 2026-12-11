@@ -36,12 +36,12 @@ export const UsageMeter = ({
 }: {
   label: React.ReactNode;
   used: number;
-  limit: number;
+  limit: number | null;
   format?: (value: number) => string;
   className?: string;
 }) => {
   let ratio = 0;
-  if (limit > 0) {
+  if (limit !== null && limit > 0) {
     ratio = used / limit;
   }
   let tone: keyof typeof TONES = "success";
@@ -51,10 +51,15 @@ export const UsageMeter = ({
     tone = "warning";
   }
   let usedText = String(used);
-  let limitText = String(limit);
+  let limitText = "Unlimited";
+  if (limit !== null) {
+    limitText = String(limit);
+  }
   if (format) {
     usedText = format(used);
-    limitText = format(limit);
+    if (limit !== null) {
+      limitText = format(limit);
+    }
   }
   return (
     <div data-slot="usage-meter" className={cn("flex min-w-0 flex-col gap-2", className)}>
@@ -64,7 +69,8 @@ export const UsageMeter = ({
           {usedText} / {limitText}
         </span>
       </div>
-      <Progress value={Math.min(used, limit)} max={Math.max(limit, 1)} tone={tone} />
+      {limit === null && <Progress value={0} />}
+      {limit !== null && <Progress value={Math.min(used, limit)} max={Math.max(limit, 1)} tone={tone} />}
     </div>
   );
 };

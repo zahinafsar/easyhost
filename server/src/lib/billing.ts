@@ -58,21 +58,32 @@ export const projectEntitlement = async (projectId: string) => {
   };
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const monthStart = () => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+};
+
+export const buildMinutesUsed = async (ownerId: string) => {
+  const rows = await prisma.$queryRaw<{ seconds: number | null }[]>`
+    SELECT SUM(EXTRACT(EPOCH FROM (COALESCE(d."finishedAt", NOW()) - d."startedAt")))::float8 AS seconds
+    FROM deployments d
+    JOIN apps a ON a.id = d."appId"
+    WHERE a."userId" = ${ownerId} AND d."startedAt" >= ${monthStart()}
+  `;
+  return Math.ceil((rows[0]?.seconds ?? 0) / 60);
+};
 
 export const buildLimitError = async (projectId: string) => {
   const ownerId = await projectOwnerId(projectId);
   const plan = await userPlan(ownerId);
-  if (plan.buildsPerDay === null) {
+  if (plan.buildMinutesPerMonth === null) {
     return null;
   }
-  const used = await prisma.deployment.count({
-    where: { app: { userId: ownerId }, artifactKey: { not: null }, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
-  });
-  if (used < plan.buildsPerDay) {
+  const used = await buildMinutesUsed(ownerId);
+  if (used < plan.buildMinutesPerMonth) {
     return null;
   }
-  return `Daily build limit reached (${plan.buildsPerDay} per day on ${plan.name}). Try again later or upgrade.`;
+  return `Monthly build time used up (${plan.buildMinutesPerMonth} minutes on ${plan.name}). It resets on the 1st of the month (UTC), or upgrade for more.`;
 };
 
 const limitMessage = (plan: Plan, noun: string, pick: (plan: Plan) => number) => {
@@ -173,13 +184,14 @@ export const enforceProject = async (projectId: string, options: EnforceOptions)
 };
 
 export const billingOverview = async (userId: string, country: string | null) => {
-  const [subscription, projects, databases, buckets, apps, account] = await Promise.all([
+  const [subscription, projects, databases, buckets, apps, account, buildMinutes] = await Promise.all([
     prisma.subscription.findUnique({ where: { userId } }),
     prisma.app.findMany({ where: { userId, parentProjectId: null, deleting: false }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true } }),
     prisma.database.findMany({ where: ownedDatabasesWhere(userId), select: { projectId: true, dbName: true } }),
     prisma.bucket.findMany({ where: ownedBucketsWhere(userId), select: { projectId: true, minioName: true } }),
     prisma.app.findMany({ where: ownedAppsWhere(userId), select: { id: true, parentProjectId: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tokenBalance: true, billingCustomerId: true } }),
+    buildMinutesUsed(userId),
   ]);
   const plan = planFor(subscription);
   const sizes = await databaseSizes(databases.map((database) => database.dbName));
@@ -203,7 +215,7 @@ export const billingOverview = async (userId: string, country: string | null) =>
   return {
     plan,
     plans: { free: FREE, pro: PRO, enterprise: ENTERPRISE },
-    usage: { apps: apps.length, databases: databases.length, buckets: buckets.length },
+    usage: { apps: apps.length, databases: databases.length, buckets: buckets.length, buildMinutes },
     subscription: subscription && {
       status: subscription.status,
       plan: subscription.plan,

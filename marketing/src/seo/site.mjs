@@ -229,17 +229,17 @@ export const readLimits = () => {
     return `${match[1]} ${match[2]}`;
   };
   const builds = (source, name) => {
-    if (/buildsPerDay:\s*null/.test(source)) {
+    if (/buildMinutesPerMonth:\s*null/.test(source)) {
       return null;
     }
-    return pick(source, /buildsPerDay:\s*(\d+)/, `${name}.buildsPerDay`);
+    return pick(source, /buildMinutesPerMonth:\s*(\d+)/, `${name}.buildMinutesPerMonth`);
   };
   const plan = (name) => {
     const source = block(name);
-    const buildsPerDay = builds(source, name);
-    let buildsLabel = "Unlimited builds";
-    if (buildsPerDay !== null) {
-      buildsLabel = `${buildsPerDay} builds per day`;
+    const buildMinutes = builds(source, name);
+    let buildsLabel = "Unlimited build minutes";
+    if (buildMinutes !== null) {
+      buildsLabel = `${buildMinutes} build minutes per month`;
     }
     return {
       name: /name:\s*"([^"]+)"/.exec(source)?.[1],
@@ -249,7 +249,7 @@ export const readLimits = () => {
       buckets: pick(source, /buckets:\s*(\d+)/, `${name}.buckets`),
       db: size(source, "dbBytes", name),
       storage: size(source, "storageBytes", name),
-      buildsPerDay,
+      buildMinutes,
       buildsLabel,
       support: /support:\s*true/.test(source),
       source,
