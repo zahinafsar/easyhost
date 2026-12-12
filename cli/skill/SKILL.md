@@ -79,7 +79,7 @@ Projects and runtime:
 - `apps list | create <name> | rename <name> | transfer --to <project-slug> --yes | delete --yes` (transfer moves an app to another project you own; only when the user asks)
 - `deploy [--verbose] [--app <slug>]`, `redeploy`, `start` (also wakes a sleeping app), `stop`
 - `logs [--tail 200]` runtime logs
-- `deployments list`, `deployments log [deploymentId]` build logs
+- `deployments list`, `deployments log [deploymentId]` build logs, `deployments stop [deploymentId]` stops a queued or running build (the active one by default)
 
 Environment and build:
 - `env list | set KEY=VALUE... | unset KEY... | import <file>`

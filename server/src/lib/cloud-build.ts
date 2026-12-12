@@ -143,6 +143,15 @@ export const submitBuild = async (deploymentId: string, context: Buffer, build: 
   return buildId;
 };
 
+export const cancelBuild = async (buildId: string) => {
+  const response = await gcpRequest(`${buildsUrl}/${buildId}:cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  await expectOk(response, "Canceling Cloud Build");
+};
+
 type BuildStatus = {
   status: string;
   statusDetail?: string;

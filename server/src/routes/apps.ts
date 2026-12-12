@@ -14,7 +14,7 @@ import {
   stopVerifying,
 } from "../lib/domains.js";
 import { env } from "../lib/env.js";
-import { enqueueDeployment, queuePosition } from "../lib/build-queue.js";
+import { cancelDeployment, enqueueDeployment, queuePosition } from "../lib/build-queue.js";
 import { deleteApp } from "../lib/delete-project.js";
 import { findProjectApp, projectAppsWhere, resourceSlug, withAppUrl } from "../lib/project-apps.js";
 import { requireProject } from "../middleware/require-project.js";
@@ -357,6 +357,19 @@ export const appRoutes = new Hono<UserEnv>()
       return c.json({ error: "Deployment not found" }, 404);
     }
     return c.json({ deployment: { ...deployment, queuePosition: await queuePosition(deployment) } });
+  })
+  .post("/:id/deployments/:deploymentId/cancel", async (c) => {
+    const app = await findProjectApp(c.get("projectId"), c.req.param("id"));
+    if (!app) {
+      return c.json({ error: "App not found" }, 404);
+    }
+
+    const result = await cancelDeployment(app.id, c.req.param("deploymentId"));
+    if (result.error !== null) {
+      return c.json({ error: result.error }, result.status);
+    }
+    const deployment = await prisma.deployment.findUniqueOrThrow({ where: { id: c.req.param("deploymentId") } });
+    return c.json({ deployment: { ...deployment, queuePosition: null }, message: "Build stopped" });
   })
   .get("/:id/logs", validate("query", logsQuerySchema), async (c) => {
     const app = await findProjectApp(c.get("projectId"), c.req.param("id"));

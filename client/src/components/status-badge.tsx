@@ -11,6 +11,7 @@ const TONES: Record<string, Tone> = {
   IDLE: "muted",
   SLEEPING: "muted",
   SUPERSEDED: "muted",
+  CANCELED: "muted",
   BUILDING: "info",
   DEPLOYING: "info",
   GENERATING: "info",

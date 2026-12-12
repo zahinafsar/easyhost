@@ -83,6 +83,7 @@ enum DeploymentStatus {
   RUNNING
   FAILED
   SUPERSEDED
+  CANCELED
 }
 
 enum DeploymentSource {

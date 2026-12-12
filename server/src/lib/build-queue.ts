@@ -1,8 +1,9 @@
 import type { DeploymentSource } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { LIMITS } from "./limits.js";
-import { runDeployment } from "./deploy.js";
+import { runDeployment, settleCanceledApp } from "./deploy.js";
 import { statusAfterFailedDeploy } from "./sleep.js";
+import { cancelBuild } from "./cloud-build.js";
 
 let active = 0;
 let draining = false;
@@ -89,6 +90,46 @@ export const queuePosition = async (deployment: { status: string; createdAt: Dat
     prisma.deployment.count({ where: { status: "BUILDING" } }),
   ]);
   return queuedAhead + building;
+};
+
+const STOPPED_LOG = "Build stopped\n";
+
+type CancelResult = { error: string; status: 404 | 409 } | { error: null };
+
+export const cancelDeployment = async (appId: string, deploymentId: string): Promise<CancelResult> => {
+  const queued = await prisma.$executeRaw`
+    UPDATE deployments SET status = 'CANCELED', "finishedAt" = NOW(), log = log || ${STOPPED_LOG}
+    WHERE id = ${deploymentId} AND "appId" = ${appId} AND status = 'QUEUED'
+  `;
+  if (queued) {
+    return { error: null };
+  }
+
+  const building = await prisma.$executeRaw`
+    UPDATE deployments SET status = 'CANCELED', "finishedAt" = NOW(), log = log || ${STOPPED_LOG}
+    WHERE id = ${deploymentId} AND "appId" = ${appId} AND status = 'BUILDING' AND step NOT IN ('STARTING', 'ROUTING', 'DONE')
+  `;
+  if (!building) {
+    const deployment = await prisma.deployment.findFirst({ where: { id: deploymentId, appId }, select: { status: true } });
+    if (!deployment) {
+      return { error: "Deployment not found", status: 404 };
+    }
+    if (deployment.status === "BUILDING") {
+      return { error: "The build is done and the app is starting, so it can no longer be stopped", status: 409 };
+    }
+    return { error: "This deployment is not queued or building", status: 409 };
+  }
+
+  const deployment = await prisma.deployment.findUniqueOrThrow({
+    where: { id: deploymentId },
+    select: { cloudBuildId: true, app: { select: { id: true, slug: true } } },
+  });
+  if (deployment.cloudBuildId) {
+    await cancelBuild(deployment.cloudBuildId).catch((error) => console.error(`Could not cancel cloud build ${deployment.cloudBuildId}`, error));
+  }
+  await settleCanceledApp(deployment.app);
+  processQueue().catch((error) => console.error("Build queue failed", error));
+  return { error: null };
 };
 
 const startDeployment = (id: string) => {

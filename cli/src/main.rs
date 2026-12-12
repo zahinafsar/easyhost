@@ -218,6 +218,13 @@ enum DeploymentsCommand {
         #[command(flatten)]
         scope: AppArgs,
     },
+    #[command(about = "Stop a queued or running build (the active one by default)")]
+    Stop {
+        #[arg(value_name = "deploymentId")]
+        deployment_id: Option<String>,
+        #[command(flatten)]
+        scope: AppArgs,
+    },
 }
 
 #[derive(Subcommand)]
@@ -608,6 +615,7 @@ fn run(command: Command) -> Result<()> {
         Command::Deployments(command) => match command {
             DeploymentsCommand::List(scope) => deploy::list_deployments(&scope.scope()),
             DeploymentsCommand::Log { deployment_id, scope } => deploy::deployment_log(deployment_id, &scope.scope()),
+            DeploymentsCommand::Stop { deployment_id, scope } => deploy::stop_deployment(deployment_id, &scope.scope()),
         },
         Command::Env(command) => match command {
             EnvCommand::List(scope) => env::list_env(&scope.scope()),

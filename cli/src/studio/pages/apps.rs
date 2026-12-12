@@ -105,6 +105,20 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     );
 }
 
+fn stoppable_deployment(app: &App) -> Option<String> {
+    let data = app.get(Load::AppDetail)?;
+    list(data, "deployments")
+        .into_iter()
+        .find(|deployment| {
+            let status = s(deployment, "status");
+            if status == "QUEUED" {
+                return true;
+            }
+            status == "BUILDING" && !matches!(s(deployment, "step").as_str(), "STARTING" | "ROUTING" | "DONE")
+        })
+        .map(|deployment| s(&deployment, "id"))
+}
+
 fn detail(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
     let current = app.current_app();
     let status = s(&current, "status");
@@ -114,6 +128,9 @@ fn detail(frame: &mut Frame, app: &App, area: Rect, hits: &mut Hits) {
         if !ai {
             buttons.push(Btn::new('d', "Deploy", Kind::Primary));
             buttons.push(Btn::new('R', "Redeploy", Kind::Secondary));
+            if stoppable_deployment(app).is_some() {
+                buttons.push(Btn::new('X', "Stop build", Kind::Secondary));
+            }
         }
         if status == "RUNNING" {
             buttons.push(Btn::new('S', "Stop", Kind::Secondary));
@@ -608,6 +625,19 @@ fn detail_key(app: &mut App, key: KeyEvent) {
                 vec![Load::AppDetail],
                 After::Deployment,
             );
+            return;
+        }
+        KeyCode::Char('X') if !ai => {
+            if let Some(deployment) = stoppable_deployment(app) {
+                app.mutate(
+                    Method::POST,
+                    format!("/apps/{id}/deployments/{deployment}/cancel"),
+                    Payload::None,
+                    "Build stopped",
+                    vec![Load::AppDetail, Load::Deployment],
+                    After::Nothing,
+                );
+            }
             return;
         }
         KeyCode::Char('s') if status != "RUNNING" => {

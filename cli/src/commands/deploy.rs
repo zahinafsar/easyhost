@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -195,6 +196,7 @@ enum FollowResult {
     Live,
     Failed,
     Superseded,
+    Canceled,
 }
 
 fn finish_step(spinner: &Option<Spinner>, step: &Option<String>, started: Instant) {
@@ -240,6 +242,13 @@ fn follow_deployment(app_id: &str, deployment_id: &str, verbose: bool) -> Result
                 spinner.warn("Replaced by a newer deploy");
             }
             return Ok(FollowResult::Superseded);
+        }
+
+        if status == "CANCELED" {
+            if let Some(spinner) = &spinner {
+                spinner.warn("Build stopped");
+            }
+            return Ok(FollowResult::Canceled);
         }
 
         if status == "FAILED" {
@@ -303,6 +312,12 @@ fn finish(app: &Value, deployment_id: &str, url: &str, result: FollowResult, cwd
     if result == FollowResult::Superseded {
         ui::output(&json!({ "deploymentId": deployment_id, "status": "SUPERSEDED" }), || {
             ui::warn("A newer deploy for this project was queued, so this one was skipped.")
+        });
+        return;
+    }
+    if result == FollowResult::Canceled {
+        ui::output(&json!({ "deploymentId": deployment_id, "status": "CANCELED" }), || {
+            ui::warn("The build was stopped. The app keeps running its current version.")
         });
         return;
     }
@@ -415,6 +430,25 @@ pub fn deployment_log(deployment_id: Option<String>, scope: &Scope) -> Result<()
         } else {
             ui::raw(&log);
         }
+    });
+    Ok(())
+}
+
+pub fn stop_deployment(deployment_id: Option<String>, scope: &Scope) -> Result<()> {
+    let detail = resolve_app_detail(scope)?;
+    let active = list(&detail, "deployments")
+        .into_iter()
+        .find(|deployment| {
+            let status = s(deployment, "status");
+            status == "QUEUED" || status == "BUILDING"
+        })
+        .map(|deployment| s(&deployment, "id"));
+    let Some(id) = deployment_id.or(active) else {
+        ui::fail("No build is queued or running.");
+    };
+    let data = api::post(&format!("/apps/{}/deployments/{id}/cancel", s(&detail["app"], "id")))?;
+    ui::output(&json!({ "deploymentId": id, "status": s(&data["deployment"], "status") }), || {
+        ui::success(&format!("Stopped build {id}"))
     });
     Ok(())
 }

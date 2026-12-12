@@ -349,6 +349,7 @@ const limits = readLimits();
         <CommandList>
           <CommandRow command={"rever logs [--tail <lines>]"}>Runtime logs from the running app.</CommandRow>
           <CommandRow command="rever deployments log [deploymentId]">Full build log. Defaults to the latest deployment.</CommandRow>
+          <CommandRow command="rever deployments stop [deploymentId]">Stop a queued or running build. Defaults to the active build.</CommandRow>
         </CommandList>
         <Text tone="muted">When a deploy fails, read the build log, fix the cause and run <InlineCode>rever deploy</InlineCode> again.</Text>
         <CodeBlock code={logsCode} />

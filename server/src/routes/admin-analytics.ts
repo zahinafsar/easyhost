@@ -104,7 +104,7 @@ const buildStats = async (from: Date, to: Date) => {
       count(*)::int AS total,
       count(*) FILTER (WHERE ${SUCCEEDED})::int AS succeeded,
       count(*) FILTER (WHERE p.status = 'FAILED')::int AS failed,
-      count(*) FILTER (WHERE p.status = 'SUPERSEDED' AND p."imageTag" IS NULL)::int AS cancelled,
+      count(*) FILTER (WHERE p.status = 'CANCELED' OR (p.status = 'SUPERSEDED' AND p."imageTag" IS NULL))::int AS cancelled,
       percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM p."finishedAt" - p."startedAt")) FILTER (WHERE p."startedAt" IS NOT NULL AND p."finishedAt" IS NOT NULL) AS "durationP50",
       percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM p."finishedAt" - p."startedAt")) FILTER (WHERE p."startedAt" IS NOT NULL AND p."finishedAt" IS NOT NULL) AS "durationP95",
       percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM p."startedAt" - p."createdAt")) FILTER (WHERE p."startedAt" IS NOT NULL) AS "waitP50",
@@ -420,7 +420,7 @@ export const adminAnalyticsRoutes = new Hono<UserEnv>()
           ${bucketLabel(range)} AS day,
           count(p.id) FILTER (WHERE ${SUCCEEDED})::int AS succeeded,
           count(p.id) FILTER (WHERE p.status = 'FAILED')::int AS failed,
-          count(p.id) FILTER (WHERE p.status = 'SUPERSEDED' AND p."imageTag" IS NULL)::int AS cancelled,
+          count(p.id) FILTER (WHERE p.status = 'CANCELED' OR (p.status = 'SUPERSEDED' AND p."imageTag" IS NULL))::int AS cancelled,
           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM p."finishedAt" - p."startedAt")) FILTER (WHERE p."startedAt" IS NOT NULL AND p."finishedAt" IS NOT NULL) AS "durationP50"
         FROM ${bucketSeries(range)}
         LEFT JOIN deployments p ON p."createdAt" >= d.day AND p."createdAt" < ${bucketEnd(range)}

@@ -323,7 +323,7 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: "get_deployment",
     title: "Get deployment",
-    description: "Deployment status (QUEUED, BUILDING, RUNNING, FAILED, SUPERSEDED), current step, queue position and the end of the build log.",
+    description: "Deployment status (QUEUED, BUILDING, RUNNING, FAILED, SUPERSEDED, CANCELED), current step, queue position and the end of the build log.",
     input: {
       project,
       app,
@@ -338,6 +338,18 @@ export const MCP_TOOLS: McpTool[] = [
       }
       return data;
     },
+  }),
+  tool({
+    name: "cancel_deployment",
+    title: "Stop build",
+    description: "Stop a queued or building deployment. The app keeps running its current version. Refused once the build is done and the app is starting.",
+    input: {
+      project,
+      app,
+      deployment: z.string().min(1).describe("Deployment id"),
+    },
+    annotations: WRITE,
+    run: ({ project, app, deployment }, api) => api.call("POST", `/apps/${segment(app)}/deployments/${segment(deployment)}/cancel`, { project }),
   }),
   tool({
     name: "get_github",

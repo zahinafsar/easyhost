@@ -24,6 +24,7 @@ export const CLI_COMMANDS = [
   ["deploy", "logs", "rever logs [--tail <lines>]", "Show runtime logs from the running app.", "For build failures, use `rever deployments log` instead."],
   ["deploy", "deployments list", "rever deployments list", "List an app's deployments.", "Shows each deployment's status."],
   ["deploy", "deployments log", "rever deployments log [deploymentId]", "Show the full build log.", "Defaults to the latest deployment."],
+  ["deploy", "deployments stop", "rever deployments stop [deploymentId]", "Stop a queued or running build.", "Defaults to the active build. The app keeps running its current version."],
   ["env", "env list", "rever env list", "List an app's environment variables.", "Agents should avoid printing secret values back to the user."],
   ["env", "env set", "rever env set KEY=VALUE [KEY=VALUE...]", "Set one or more variables.", "Values apply on the next `deploy` or `redeploy`."],
   ["env", "env unset", "rever env unset KEY [KEY...]", "Remove one or more variables.", "The change applies on the next `deploy` or `redeploy`."],

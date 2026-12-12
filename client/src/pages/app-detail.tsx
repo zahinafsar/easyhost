@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleStop, ExternalLink, FileText, Globe, LayoutGrid, List as ListIcon, Play, Plus, RefreshCw, Rocket, Sparkles, Square, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Alert,
@@ -93,15 +93,39 @@ const formatDuration = (start: string | null, end: string | null) => {
 
 const shortId = (id: string) => id.slice(-8);
 
+const LATE_STEPS = ["STARTING", "ROUTING", "DONE"];
+
+const canStop = (deployment: { status: string; step: string }) => {
+  if (deployment.status === "QUEUED") {
+    return true;
+  }
+  return deployment.status === "BUILDING" && !LATE_STEPS.includes(deployment.step);
+};
+
+const useStopBuild = (appId: string) => {
+  return useApiMutation({
+    mutationFn: (deploymentId: string) => unwrap(api.apps[":id"].deployments[":deploymentId"].cancel.$post({ param: { id: appId, deploymentId } })),
+    invalidate: [appsQuery().all, projectsQuery().all],
+    success: "Build stopped",
+  });
+};
+
 const DeploymentDetail = ({ appId, deploymentId, onBack }: { appId: string; deploymentId: string; onBack: () => void }) => {
   const { data } = useQuery(appsQuery().deployment(appId, deploymentId));
+  const stopBuild = useStopBuild(appId);
   return (
     <Stack gap={4}>
-      <HStack>
+      <HStack justify="between">
         <Button variant="secondary" size="sm" onClick={onBack}>
           <ArrowLeft />
           All deployments
         </Button>
+        {data && canStop(data.deployment) && (
+          <Button variant="secondary" size="sm" onClick={() => stopBuild.mutate(deploymentId)} loading={stopBuild.isPending}>
+            <CircleStop />
+            Stop build
+          </Button>
+        )}
       </HStack>
       <Pre tone="terminal" className="h-[32rem] overflow-auto">
         {data?.deployment.log || "Waiting for logs..."}
@@ -798,6 +822,7 @@ export const AppDetailPage = () => {
     invalidate,
     success: "App stopped",
   });
+  const stopBuild = useStopBuild(id);
   const start = useApiMutation({
     mutationFn: () => unwrap(api.apps[":id"].start.$post({ param: { id } })),
     invalidate,
@@ -987,6 +1012,9 @@ export const AppDetailPage = () => {
                         <HStack gap={1} justify="end">
                           <IconButton icon={FileText} label="View log" onClick={() => setSelected(deployment.id)} />
                           <CopyButton value={deployment.id} label="Copy deployment ID" size="icon-sm" />
+                          {canStop(deployment) && (
+                            <IconButton icon={CircleStop} label="Stop build" onClick={() => stopBuild.mutate(deployment.id)} loading={stopBuild.isPending && stopBuild.variables === deployment.id} />
+                          )}
                           {deployment.status === "RUNNING" && (
                             <Link href={app.url} variant="plain" inline={false} aria-label="Visit" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
                               <ExternalLink />

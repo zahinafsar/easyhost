@@ -1,10 +1,10 @@
-import type { DeploymentStep } from "@prisma/client";
+import type { App, DeploymentStep } from "@prisma/client";
 import { prisma } from "./prisma.js";
 import { statusAfterFailedDeploy } from "./sleep.js";
 import { minio, DEPLOY_BUCKET } from "./minio.js";
 import { buildContext, containerName, runContainer, APP_PORT } from "./docker.js";
 import { imageTag, pullImage, removeAppImage } from "./registry.js";
-import { removeSource, sourceObjectName, submitBuild, watchBuild } from "./cloud-build.js";
+import { cancelBuild, removeSource, sourceObjectName, submitBuild, watchBuild } from "./cloud-build.js";
 import { userPlan } from "./billing.js";
 
 const readObject = async (key: string) => {
@@ -48,6 +48,16 @@ const isBuildLine = (line: string) => /^#\d+ /.test(line);
 export const AI_APP_ERROR = "AI apps are changed from the Builder, not deployed.";
 
 export const MISSING_DOCKERFILE_ERROR = "This app has no Dockerfile. Set one in the Build tab or run `rever build dockerfile set -f Dockerfile`.";
+
+const STOPPED_ERROR = "Build stopped";
+
+export const settleCanceledApp = async (app: Pick<App, "id" | "slug">) => {
+  const building = await prisma.deployment.count({ where: { appId: app.id, status: "BUILDING" } });
+  if (building) {
+    return;
+  }
+  await prisma.app.update({ where: { id: app.id }, data: { status: await statusAfterFailedDeploy(app) } });
+};
 
 export const runDeployment = async (deploymentId: string) => {
   const deployment = await prisma.deployment.findUnique({
@@ -103,7 +113,11 @@ export const runDeployment = async (deploymentId: string) => {
       const context = await buildContext(artifact, appEnv, app.dockerfile);
       const plan = await userPlan(app.userId);
       buildId = await submitBuild(deploymentId, context, { tag, rootDir, slug: app.slug, speedup: plan.buildSpeedup });
-      await prisma.deployment.update({ where: { id: deploymentId }, data: { cloudBuildId: buildId } });
+      const saved = await prisma.deployment.updateMany({ where: { id: deploymentId, status: "BUILDING" }, data: { cloudBuildId: buildId } });
+      if (!saved.count) {
+        await cancelBuild(buildId).catch((error) => console.error(`Could not cancel cloud build ${buildId}`, error));
+        throw new Error(STOPPED_ERROR);
+      }
       logger.log(`Building ${tag}`);
     } else {
       logger.log("Server restarted, resuming the build");
@@ -118,7 +132,12 @@ export const runDeployment = async (deploymentId: string) => {
       throw new Error("The app was paused because the project is over its plan limits");
     }
 
-    await setStep("STARTING");
+    await stepUpdate;
+    const starting = await prisma.deployment.updateMany({ where: { id: deploymentId, status: "BUILDING" }, data: { step: "STARTING" } });
+    if (!starting.count) {
+      throw new Error(STOPPED_ERROR);
+    }
+    currentStep = "STARTING";
     logger.log("Downloading image");
     await pullImage(tag, (line) => logger.log(line));
     logger.log("Starting container");
@@ -146,14 +165,21 @@ export const runDeployment = async (deploymentId: string) => {
     await prisma.deployment.update({ where: { id: deploymentId }, data: { status: "RUNNING", finishedAt: new Date() } });
     await prisma.app.update({ where: { id: app.id }, data: { status: "RUNNING", containerId, lastTrafficAt: new Date() } });
   } catch (error) {
-    logger.log(`Deployment failed: ${error instanceof Error ? error.message : String(error)}`);
+    const current = await prisma.deployment.findUnique({ where: { id: deploymentId }, select: { status: true } });
+    if (current?.status !== "CANCELED") {
+      logger.log(`Deployment failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     await logger.close();
     await stepUpdate.catch(() => undefined);
     await removeSource(sourceObjectName(deploymentId));
     if (cleanupImage) {
       await removeAppImage(tag);
     }
-    await prisma.deployment.update({ where: { id: deploymentId }, data: { status: "FAILED", finishedAt: new Date() } });
-    await prisma.app.update({ where: { id: app.id }, data: { status: await statusAfterFailedDeploy(app) } });
+    const failed = await prisma.deployment.updateMany({ where: { id: deploymentId, status: "BUILDING" }, data: { status: "FAILED", finishedAt: new Date() } });
+    if (failed.count) {
+      await prisma.app.update({ where: { id: app.id }, data: { status: await statusAfterFailedDeploy(app) } });
+    } else {
+      await settleCanceledApp(app);
+    }
   }
 };

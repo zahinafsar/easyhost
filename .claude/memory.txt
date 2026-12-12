@@ -382,3 +382,4 @@
 - Superseded images: AR tag deleted, AR cleanup policy deletes untagged versions after 1 day. App delete removes the AR package and the cache tarball
 - GCS lifecycle must only delete `sources/` and `log-` prefixes (gcb-shell.sh), otherwise caches vanish after 1 day
 - Open question: whether a customer RUN step can reach the GCE metadata server on Cloud Build and get the builder SA token (would expose all images and caches); not tested yet
+- Stop build (2026-12-12): DeploymentStatus CANCELED. User can stop QUEUED deployments or BUILDING ones before step STARTING (after that it is refused with 409). Dashboard (app deployments table + log view), CLI `rever deployments stop`, studio `X`, MCP `cancel_deployment`. Not in the admin queue (user choice). Cloud Build is canceled via `builds/<id>:cancel`; admin analytics counts CANCELED as cancelled
