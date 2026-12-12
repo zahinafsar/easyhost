@@ -1,35 +1,20 @@
 import path from "node:path";
-import { GoogleAuth } from "google-auth-library";
 import { env } from "./env.js";
-import { REGISTRY_USER } from "./registry.js";
 import { LIMITS } from "./limits.js";
 import { SOURCE_DIR } from "./docker.js";
+import { ARTIFACT_HOST, GCP_REGION, gcpRequest } from "./gcp.js";
 
-const REGION = "europe-west3";
-const REGISTRY_SECRET = "registry-password";
 const BUILDER_IMAGE = "docker:27.5.1-cli";
+const CACHE_IMAGE = "gcr.io/cloud-builders/gcloud";
 const BUILD_TIMEOUT = "1200s";
 const POLL_MS = 3000;
-const REQUEST_TIMEOUT_MS = 30000;
 const UPLOAD_TIMEOUT_MS = 300000;
 const MAX_WATCH_FAILURES = 20;
+const CACHE_DIR = "/workspace/buildcache";
+const NEW_CACHE_DIR = "/workspace/buildcache-new";
+const METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 
-const auth = new GoogleAuth({
-  credentials: {
-    client_email: env.gcp.serviceAccount.clientEmail,
-    private_key: env.gcp.serviceAccount.privateKey,
-  },
-  scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-});
-
-const buildsUrl = `https://cloudbuild.googleapis.com/v1/projects/${env.gcp.projectId}/locations/${REGION}/builds`;
-
-const request = async (url: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS) => {
-  const token = await auth.getAccessToken();
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
-};
+const buildsUrl = `https://cloudbuild.googleapis.com/v1/projects/${env.gcp.projectId}/locations/${GCP_REGION}/builds`;
 
 const expectOk = async (response: Response, action: string) => {
   if (response.ok) {
@@ -45,7 +30,7 @@ const objectUrl = (name: string) => {
 
 const uploadSource = async (name: string, body: Buffer) => {
   const url = `https://storage.googleapis.com/upload/storage/v1/b/${env.gcp.bucket}/o?uploadType=media&name=${encodeURIComponent(name)}`;
-  const response = await request(url, {
+  const response = await gcpRequest(url, {
     method: "POST",
     headers: { "Content-Type": "application/gzip" },
     body: new Uint8Array(body),
@@ -55,7 +40,7 @@ const uploadSource = async (name: string, body: Buffer) => {
 
 export const removeSource = async (name: string) => {
   try {
-    await request(objectUrl(name), { method: "DELETE" });
+    await gcpRequest(objectUrl(name), { method: "DELETE" });
   } catch {
     return;
   }
@@ -63,11 +48,30 @@ export const removeSource = async (name: string) => {
 
 const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
 
+const escapeSubstitutions = (script: string) => script.replaceAll("$", "$$$$");
+
 const MB = 1024 * 1024;
 
 export type BuildRequest = {
   tag: string;
   rootDir: string;
+  slug: string;
+};
+
+const cacheObjectName = (slug: string) => `cache/${slug}.tar`;
+
+const cacheUrl = (slug: string) => quote(`gs://${env.gcp.bucket}/${cacheObjectName(slug)}`);
+
+export const removeBuildCache = async (slug: string) => {
+  await removeSource(cacheObjectName(slug));
+};
+
+const restoreScript = (slug: string) => {
+  return [
+    `mkdir -p ${CACHE_DIR}`,
+    `if gcloud storage cp ${cacheUrl(slug)} ${CACHE_DIR}.tar > /dev/null 2>&1 && tar -xf ${CACHE_DIR}.tar -C ${CACHE_DIR}; then echo "Restored build cache"; else echo "No build cache yet"; fi`,
+    `rm -f ${CACHE_DIR}.tar`,
+  ].join("\n");
 };
 
 const buildScript = ({ tag, rootDir }: BuildRequest) => {
@@ -75,15 +79,25 @@ const buildScript = ({ tag, rootDir }: BuildRequest) => {
   const maxMb = Math.floor(LIMITS.maxImageBytes / MB);
   return [
     "set -e",
-    `docker buildx build --progress=plain --load --secret id=appenv,src=appenv -f Dockerfile -t ${tag} ${source}`,
+    "docker buildx create --use --driver docker-container > /dev/null",
+    `CACHE_FROM=""`,
+    `if [ -f ${CACHE_DIR}/index.json ]; then CACHE_FROM="--cache-from type=local,src=${CACHE_DIR}"; fi`,
+    `docker buildx build --progress=plain --load $CACHE_FROM --cache-to type=local,dest=${NEW_CACHE_DIR},mode=max,ignore-error=true --secret id=appenv,src=appenv -f Dockerfile -t ${tag} ${source}`,
     `SIZE=$(docker image inspect -f '{{.Size}}' ${tag})`,
     `echo "Image size: $((SIZE / ${MB})) MB"`,
     `if [ "$SIZE" -gt ${LIMITS.maxImageBytes} ]; then echo "Image is $((SIZE / ${MB})) MB, the limit is ${maxMb} MB. Use a smaller base image or a multi-stage build."; exit 1; fi`,
-    `echo "$REGISTRY_PASSWORD" | docker login ${env.registry.host} -u ${REGISTRY_USER} --password-stdin`,
+    `TOKEN=$(wget -qO- --header 'Metadata-Flavor: Google' ${METADATA_TOKEN_URL} | sed -n 's/.*"access_token" *: *"\\([^"]*\\)".*/\\1/p')`,
+    `echo "$TOKEN" | docker login https://${ARTIFACT_HOST} -u oauth2accesstoken --password-stdin > /dev/null`,
     `docker push ${tag}`,
-  ]
-    .join("\n")
-    .replaceAll("$", "$$$$");
+  ].join("\n");
+};
+
+const saveScript = (slug: string) => {
+  return [
+    `if [ -f ${NEW_CACHE_DIR}/index.json ]; then`,
+    `  if tar -cf ${NEW_CACHE_DIR}.tar -C ${NEW_CACHE_DIR} . && gcloud storage cp ${NEW_CACHE_DIR}.tar ${cacheUrl(slug)} > /dev/null 2>&1; then echo "Saved build cache"; else echo "Could not save build cache"; fi`,
+    "fi",
+  ].join("\n");
 };
 
 export const sourceObjectName = (deploymentId: string) => `sources/${deploymentId}.tgz`;
@@ -92,27 +106,16 @@ export const submitBuild = async (deploymentId: string, context: Buffer, build: 
   const source = sourceObjectName(deploymentId);
   await uploadSource(source, context);
 
-  const response = await request(buildsUrl, {
+  const response = await gcpRequest(buildsUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       source: { storageSource: { bucket: env.gcp.bucket, object: source } },
       steps: [
-        {
-          name: BUILDER_IMAGE,
-          entrypoint: "sh",
-          args: ["-c", buildScript(build)],
-          secretEnv: ["REGISTRY_PASSWORD"],
-        },
+        { name: CACHE_IMAGE, entrypoint: "bash", args: ["-c", escapeSubstitutions(restoreScript(build.slug))] },
+        { name: BUILDER_IMAGE, entrypoint: "sh", args: ["-c", escapeSubstitutions(buildScript(build))] },
+        { name: CACHE_IMAGE, entrypoint: "bash", args: ["-c", escapeSubstitutions(saveScript(build.slug))] },
       ],
-      availableSecrets: {
-        secretManager: [
-          {
-            versionName: `projects/${env.gcp.projectId}/secrets/${REGISTRY_SECRET}/versions/latest`,
-            env: "REGISTRY_PASSWORD",
-          },
-        ],
-      },
       serviceAccount: `projects/${env.gcp.projectId}/serviceAccounts/${env.gcp.serviceAccount.clientEmail}`,
       logsBucket: `gs://${env.gcp.bucket}`,
       options: { logging: "GCS_ONLY" },
@@ -135,14 +138,14 @@ type BuildStatus = {
 };
 
 const getBuild = async (buildId: string) => {
-  const response = await expectOk(await request(`${buildsUrl}/${buildId}`), "Reading Cloud Build status");
+  const response = await expectOk(await gcpRequest(`${buildsUrl}/${buildId}`), "Reading Cloud Build status");
   return (await response.json()) as BuildStatus;
 };
 
 const logObject = (buildId: string) => `log-${buildId}.txt`;
 
 const readLog = async (buildId: string, offset: number) => {
-  const response = await request(`${objectUrl(logObject(buildId))}?alt=media`, {
+  const response = await gcpRequest(`${objectUrl(logObject(buildId))}?alt=media`, {
     headers: { Range: `bytes=${offset}-` },
   });
   if (response.status === 404 || response.status === 416) {
@@ -153,7 +156,7 @@ const readLog = async (buildId: string, offset: number) => {
 };
 
 const logSize = async (buildId: string) => {
-  const response = await request(objectUrl(logObject(buildId)));
+  const response = await gcpRequest(objectUrl(logObject(buildId)));
   if (response.status === 404) {
     return 0;
   }

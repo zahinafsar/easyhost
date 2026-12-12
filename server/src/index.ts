@@ -27,7 +27,6 @@ import { env } from "./lib/env.js";
 import { isNoindexFile, marketingRedirect } from "./lib/marketing-redirects.js";
 import { API_PORT } from "./lib/docker.js";
 import { startBuildQueue } from "./lib/build-queue.js";
-import { startRegistryGc } from "./lib/registry.js";
 
 const app = new Hono().basePath("/api");
 
@@ -139,7 +138,6 @@ serve({ fetch: server.fetch, port }, (info) => {
   console.log(`Reverhost API listening on http://localhost:${info.port}`);
   resetStuckGenerations().catch((error) => console.error("Failed to reset AI generations", error));
   startBuildQueue().catch((error) => console.error("Build queue failed to start", error));
-  startRegistryGc();
   startBillingWorker();
   startMetricsWorker();
 });

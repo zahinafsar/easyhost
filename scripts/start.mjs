@@ -51,7 +51,6 @@ Reverhost is running.
   Dashboard  https://app.reverhost.com
   API        https://api.reverhost.com
   Storage    https://storage.reverhost.com
-  Registry   https://registry.reverhost.com
   Apps       https://<app>.easyhost.fun
 
 Logs: npm run logs

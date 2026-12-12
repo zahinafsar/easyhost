@@ -1,38 +1,25 @@
-import { PassThrough } from "node:stream";
 import { env } from "./env.js";
 import { docker, removeImage } from "./docker.js";
-import { prisma } from "./prisma.js";
+import { ARTIFACT_HOST, ARTIFACT_REPO, GCP_REGION, gcpAccessToken, gcpRequest } from "./gcp.js";
 
-export const REGISTRY_USER = "easyhost";
-const REGISTRY_REPO_PREFIX = "apps";
-const GC_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const GC_TIMEOUT_MS = 10 * 60 * 1000;
-
-const MANIFEST_TYPES = [
-  "application/vnd.oci.image.index.v1+json",
-  "application/vnd.oci.image.manifest.v1+json",
-  "application/vnd.docker.distribution.manifest.list.v2+json",
-  "application/vnd.docker.distribution.manifest.v2+json",
-].join(", ");
-
-export const APP_IMAGE_PREFIX = `${env.registry.host}/${REGISTRY_REPO_PREFIX}/`;
+export const APP_IMAGE_PREFIX = `${ARTIFACT_HOST}/${env.gcp.projectId}/${ARTIFACT_REPO}/`;
 
 export const imageTag = (slug: string, deploymentId: string) => `${APP_IMAGE_PREFIX}${slug}:${deploymentId.toLowerCase()}`;
 
-const authHeader = () => {
-  return `Basic ${Buffer.from(`${REGISTRY_USER}:${env.registry.password}`).toString("base64")}`;
+const packageUrl = (slug: string) => {
+  return `https://artifactregistry.googleapis.com/v1/projects/${env.gcp.projectId}/locations/${GCP_REGION}/repositories/${ARTIFACT_REPO}/packages/${encodeURIComponent(slug)}`;
 };
 
 const parseTag = (tag: string) => {
   if (!tag.startsWith(APP_IMAGE_PREFIX)) {
     return null;
   }
-  const rest = tag.slice(env.registry.host.length + 1);
+  const rest = tag.slice(APP_IMAGE_PREFIX.length);
   const index = rest.lastIndexOf(":");
   if (index === -1) {
     return null;
   }
-  return { repository: rest.slice(0, index), reference: rest.slice(index + 1) };
+  return { slug: rest.slice(0, index), reference: rest.slice(index + 1) };
 };
 
 const removeFromRegistry = async (tag: string) => {
@@ -40,17 +27,8 @@ const removeFromRegistry = async (tag: string) => {
   if (!parsed) {
     return;
   }
-  const manifestUrl = (reference: string) => `${env.registry.url}/v2/${parsed.repository}/manifests/${reference}`;
   try {
-    const head = await fetch(manifestUrl(parsed.reference), {
-      method: "HEAD",
-      headers: { Authorization: authHeader(), Accept: MANIFEST_TYPES },
-    });
-    const digest = head.headers.get("docker-content-digest");
-    if (!head.ok || !digest) {
-      return;
-    }
-    await fetch(manifestUrl(digest), { method: "DELETE", headers: { Authorization: authHeader() } });
+    await gcpRequest(`${packageUrl(parsed.slug)}/tags/${encodeURIComponent(parsed.reference)}`, { method: "DELETE" });
   } catch (error) {
     console.error(`Failed to remove ${tag} from the registry`, error);
   }
@@ -61,9 +39,17 @@ export const removeAppImage = async (tag: string) => {
   await removeFromRegistry(tag);
 };
 
+export const removeAppPackage = async (slug: string) => {
+  try {
+    await gcpRequest(packageUrl(slug), { method: "DELETE" });
+  } catch (error) {
+    console.error(`Failed to remove ${slug} images from the registry`, error);
+  }
+};
+
 export const pullImage = async (tag: string, onLog: (line: string) => void) => {
   const stream = await docker.pull(tag, {
-    authconfig: { username: REGISTRY_USER, password: env.registry.password, serveraddress: env.registry.host },
+    authconfig: { username: "oauth2accesstoken", password: await gcpAccessToken(), serveraddress: ARTIFACT_HOST },
   });
   await new Promise<void>((resolve, reject) => {
     docker.modem.followProgress(
@@ -83,61 +69,4 @@ export const pullImage = async (tag: string, onLog: (line: string) => void) => {
     );
   });
   onLog("Image downloaded");
-};
-
-const findRegistryContainer = async () => {
-  const containers = await docker.listContainers({
-    filters: { label: ["com.docker.compose.project=easyhost", "com.docker.compose.service=registry"] },
-  });
-  if (!containers.length) {
-    return null;
-  }
-  return containers[0].Id;
-};
-
-const execGc = async (containerId: string) => {
-  const exec = await docker.getContainer(containerId).exec({
-    Cmd: ["registry", "garbage-collect", "/etc/docker/registry/config.yml", "--delete-untagged"],
-    AttachStdout: true,
-    AttachStderr: true,
-  });
-  const stream = await exec.start({ hijack: true, stdin: false });
-  const sink = new PassThrough();
-  sink.resume();
-  docker.modem.demuxStream(stream, sink, sink);
-  let timer: NodeJS.Timeout | undefined;
-  await Promise.race([
-    new Promise<void>((resolve) => {
-      stream.on("end", () => resolve());
-      stream.on("close", () => resolve());
-    }),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(() => {
-        stream.destroy();
-        resolve();
-      }, GC_TIMEOUT_MS);
-    }),
-  ]);
-  clearTimeout(timer);
-};
-
-const collectGarbage = async () => {
-  const building = await prisma.deployment.count({ where: { status: "BUILDING" } });
-  if (building) {
-    return;
-  }
-  const containerId = await findRegistryContainer();
-  if (!containerId) {
-    return;
-  }
-  await execGc(containerId);
-};
-
-export const startRegistryGc = () => {
-  if (!env.isProduction) {
-    return;
-  }
-  setInterval(() => {
-    collectGarbage().catch((error) => console.error("Registry garbage collection failed", error));
-  }, GC_INTERVAL_MS);
 };

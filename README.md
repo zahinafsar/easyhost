@@ -14,16 +14,17 @@ flowchart LR
         API --> PG[(Postgres)]
         API --> MinIO
         API -->|Docker socket| Apps
-        Registry[(Registry)] --> Apps
     end
 
     subgraph Google Cloud
         GCB[Cloud Build]
         Gemini[Gemini]
+        AR[(Artifact Registry)]
     end
 
     API --> GCB
-    GCB --> Registry
+    GCB --> AR
+    AR --> Apps
     API --> Gemini
     API --> Resend[Resend account email]
     Visitor -.->|TLS :5432| PG
@@ -42,7 +43,7 @@ flowchart LR
 Caddy terminates TLS and does all HTTP routing. Only `*.easyhost.fun` needs a wildcard certificate (Cloudflare DNS challenge); platform hosts use normal per-host certificates:
 
 - `reverhost.com`, `app.`, `api.` go to the API, which serves marketing, the dashboard or the API by Host.
-- `storage.` goes to MinIO, `registry.` to the Docker registry.
+- `storage.` goes to MinIO.
 - `<slug>.easyhost.fun` goes to the container `eh-app-<slug>`, resolved by Docker DNS at request time, so a new app needs no routing setup.
 - Custom domains use on-demand TLS: once DNS is verified, Caddy gets a certificate on the first visit after asking the API, and asks the API which app the domain belongs to.
 
@@ -51,7 +52,7 @@ Caddy terminates TLS and does all HTTP routing. Only `*.easyhost.fun` needs a wi
 1. `rever deploy` uploads the source as a tarball, stored in MinIO.
 2. The API queues the build in Postgres. Workers claim jobs with `FOR UPDATE SKIP LOCKED`, run a few at once, and never two for the same app.
 3. The API generates a Dockerfile from the detected package manager, build and start commands (overridable per app) and uploads the context to Cloud Storage.
-4. Cloud Build builds the image and pushes it to the self-hosted registry. The API streams the build log into the deployment.
+4. Cloud Build restores the app's layer cache from Cloud Storage, builds the image, pushes it to Artifact Registry and saves the new cache. The API streams the build log into the deployment.
 5. The API pulls the image and replaces the app container. Old images are deleted.
 
 App env is passed to builds as a BuildKit secret, never as build args. Builds in progress resume after an API restart.

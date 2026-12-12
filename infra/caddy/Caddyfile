@@ -44,12 +44,6 @@ storage.{$PLATFORM_DOMAIN} {
 	reverse_proxy easyhost-minio:9000
 }
 
-registry.{$PLATFORM_DOMAIN} {
-	reverse_proxy easyhost-registry:5000 {
-		flush_interval -1
-	}
-}
-
 {$USERDB_PUBLIC_HOST} {
 	tls {
 		issuer acme

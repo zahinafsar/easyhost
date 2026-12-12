@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { env } from "./env.js";
 import { LIMITS } from "./limits.js";
+import { ARTIFACT_HOST } from "./gcp.js";
 
 const resourceName = z
   .string()
@@ -183,7 +184,7 @@ const dockerfileSchema = z
   .transform((value) => value.replace(/\r\n/g, "\n").trim())
   .refine((value) => !value || /^\s*FROM\s+\S+/im.test(value), "Dockerfile needs a FROM instruction")
   .refine((value) => !/^\s*#\s*syntax\s*=/im.test(value), "Custom BuildKit frontends (# syntax=) are not allowed")
-  .refine((value) => !new RegExp(escapeRegExp(env.registry.host), "i").test(value), "Dockerfile cannot reference the platform registry")
+  .refine((value) => !new RegExp(escapeRegExp(`${ARTIFACT_HOST}/${env.gcp.projectId}`), "i").test(value), "Dockerfile cannot reference the platform registry")
   .transform((value) => value || null);
 
 export const updateBuildSchema = z.object({

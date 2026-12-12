@@ -374,3 +374,11 @@
 - Free plan apps, databases and buckets raised from 3 to 5 each (2026-12-12), only `FREE` in plans.ts; everything else reads it
 - GitHub button labels (2026-12-12): Connect GitHub while no installation is linked, Connect repository (opens the repo/branch dialog) after; same label in Settings card and empty Deployments state
 - GitHub repo picker (2026-12-12) is inline in the app Settings GitHub card (GithubSettings / GithubConnectForm in app-detail.tsx), no dialog; empty Deployments state button (GithubStart) opens the same GithubConnectForm in a dialog; OAuth returnTo is ?tab=settings
+
+## Artifact Registry replaces the self-hosted registry, build layer cache (2026-12-12)
+- App images now go to Artifact Registry `europe-west3-docker.pkg.dev/<GCP_PROJECT_ID>/apps/<slug>:<deploymentId>` (constants in server/src/lib/gcp.ts, which also holds the shared GoogleAuth + gcpRequest). registry/registry-init services, registry.reverhost.com Caddy block, registry GC, REGISTRY_URL/REGISTRY_PASSWORD env and the Secret Manager `registry-password` are gone
+- Layer cache: per app tarball `cache/<slug>.tar` in GCB_BUCKET, restored and saved by gcloud steps around the docker step (buildx docker-container driver, type=local cache, mode=max). Chosen over a registry cache because a registry cache needs a registry login during the build, and BuildKit would then let a customer Dockerfile FROM another app's image (the text check in validations.ts is bypassable with ARG concatenation)
+- AR login happens in the build step only after the size check, with a metadata server token (user oauth2accesstoken); the VPS pulls with a token from the service account key
+- Superseded images: AR tag deleted, AR cleanup policy deletes untagged versions after 1 day. App delete removes the AR package and the cache tarball
+- GCS lifecycle must only delete `sources/` and `log-` prefixes (gcb-shell.sh), otherwise caches vanish after 1 day
+- Open question: whether a customer RUN step can reach the GCE metadata server on Cloud Build and get the builder SA token (would expose all images and caches); not tested yet

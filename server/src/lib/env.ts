@@ -29,8 +29,6 @@ const REQUIRED = [
   "GCP_PROJECT_ID",
   "GCB_BUCKET",
   "GCP_SERVICE_ACCOUNT_KEY",
-  "REGISTRY_URL",
-  "REGISTRY_PASSWORD",
   "GITHUB_APP_ID",
   "GITHUB_APP_SLUG",
   "GITHUB_APP_CLIENT_ID",
@@ -106,11 +104,6 @@ const readServiceAccount = () => {
   return { clientEmail: parsed.client_email, privateKey: parsed.private_key };
 };
 
-const registryUrl = url("REGISTRY_URL");
-if (registryUrl.protocol !== "https:" || registryUrl.pathname !== "/") {
-  throw new Error("Environment variable REGISTRY_URL must be an https origin like https://registry.reverhost.com");
-}
-
 const matching = (name: EnvName, pattern: RegExp, hint: string) => {
   const value = raw(name).trim();
   if (!pattern.test(value)) {
@@ -184,9 +177,4 @@ export const env = {
     serviceAccount: readServiceAccount(),
   },
   github: readGithub(),
-  registry: {
-    url: registryUrl.origin,
-    host: registryUrl.host,
-    password: raw("REGISTRY_PASSWORD"),
-  },
 };

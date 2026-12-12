@@ -100,7 +100,7 @@ export const runDeployment = async (deploymentId: string) => {
       logger.log(`Building with the app Dockerfile in /${rootDir}`);
       logger.log("Sending source to the build server");
       const context = await buildContext(artifact, appEnv, app.dockerfile);
-      buildId = await submitBuild(deploymentId, context, { tag, rootDir });
+      buildId = await submitBuild(deploymentId, context, { tag, rootDir, slug: app.slug });
       await prisma.deployment.update({ where: { id: deploymentId }, data: { cloudBuildId: buildId } });
       logger.log(`Building ${tag}`);
     } else {
