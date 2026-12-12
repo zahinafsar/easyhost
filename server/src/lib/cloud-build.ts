@@ -6,12 +6,13 @@ import { ARTIFACT_HOST, GCP_REGION, gcpRequest } from "./gcp.js";
 
 const BUILDER_IMAGE = "docker:27.5.1-cli";
 const CACHE_IMAGE = "gcr.io/cloud-builders/gcloud";
-const BUILD_TIMEOUT = "1200s";
+const BUILD_TIMEOUT = "1800s";
 const POLL_MS = 3000;
 const UPLOAD_TIMEOUT_MS = 300000;
 const MAX_WATCH_FAILURES = 20;
 const CACHE_DIR = "/workspace/buildcache";
 const NEW_CACHE_DIR = "/workspace/buildcache-new";
+const PUSHED_MARKER = "Image pushed, deploying while the build cache is saved";
 const METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 
 const buildsUrl = `https://cloudbuild.googleapis.com/v1/projects/${env.gcp.projectId}/locations/${GCP_REGION}/builds`;
@@ -82,13 +83,15 @@ const buildScript = ({ tag, rootDir }: BuildRequest) => {
     "docker buildx create --use --driver docker-container > /dev/null",
     `CACHE_FROM=""`,
     `if [ -f ${CACHE_DIR}/index.json ]; then CACHE_FROM="--cache-from type=local,src=${CACHE_DIR}"; fi`,
-    `docker buildx build --progress=plain --load $CACHE_FROM --cache-to type=local,dest=${NEW_CACHE_DIR},mode=max,ignore-error=true --secret id=appenv,src=appenv -f Dockerfile -t ${tag} ${source}`,
+    `docker buildx build --progress=plain --load $CACHE_FROM --secret id=appenv,src=appenv -f Dockerfile -t ${tag} ${source}`,
     `SIZE=$(docker image inspect -f '{{.Size}}' ${tag})`,
     `echo "Image size: $((SIZE / ${MB})) MB"`,
     `if [ "$SIZE" -gt ${LIMITS.maxImageBytes} ]; then echo "Image is $((SIZE / ${MB})) MB, the limit is ${maxMb} MB. Use a smaller base image or a multi-stage build."; exit 1; fi`,
     `TOKEN=$(wget -qO- --header 'Metadata-Flavor: Google' ${METADATA_TOKEN_URL} | sed -n 's/.*"access_token" *: *"\\([^"]*\\)".*/\\1/p')`,
     `echo "$TOKEN" | docker login https://${ARTIFACT_HOST} -u oauth2accesstoken --password-stdin > /dev/null`,
     `docker push ${tag}`,
+    `echo ${quote(PUSHED_MARKER)}`,
+    `docker buildx build --progress=quiet $CACHE_FROM --cache-to type=local,dest=${NEW_CACHE_DIR},mode=max,ignore-error=true --secret id=appenv,src=appenv -f Dockerfile ${source} > /dev/null 2>&1 || true`,
   ].join("\n");
 };
 
@@ -167,14 +170,21 @@ const logSize = async (buildId: string) => {
 
 const RUNNING = ["PENDING", "QUEUED", "WORKING"];
 
+const stripStep = (line: string) => line.replace(/^Step #\d+: /, "");
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const watchBuild = async (buildId: string, onLine: (line: string) => void, resumed: boolean) => {
   let offset = 0;
   if (resumed) {
     offset = await logSize(buildId);
+    const earlier = await readLog(buildId, 0);
+    if (earlier.split("\n").some((line) => stripStep(line) === PUSHED_MARKER)) {
+      return;
+    }
   }
   let partial = "";
+  let pushed = false;
 
   const drain = async () => {
     const chunk = await readLog(buildId, offset);
@@ -185,7 +195,14 @@ export const watchBuild = async (buildId: string, onLine: (line: string) => void
     const lines = (partial + chunk).split("\n");
     partial = lines.pop() ?? "";
     for (const line of lines) {
-      onLine(line.replace(/^Step #\d+: /, ""));
+      if (pushed) {
+        return;
+      }
+      const text = stripStep(line);
+      onLine(text);
+      if (text === PUSHED_MARKER) {
+        pushed = true;
+      }
     }
   };
 
@@ -196,6 +213,9 @@ export const watchBuild = async (buildId: string, onLine: (line: string) => void
       build = await getBuild(buildId);
       await drain();
       failures = 0;
+      if (pushed) {
+        return;
+      }
     } catch (error) {
       failures += 1;
       if (failures >= MAX_WATCH_FAILURES) {
@@ -207,8 +227,11 @@ export const watchBuild = async (buildId: string, onLine: (line: string) => void
     }
     if (!RUNNING.includes(build.status)) {
       await drain();
+      if (pushed) {
+        return;
+      }
       if (partial) {
-        onLine(partial.replace(/^Step #\d+: /, ""));
+        onLine(stripStep(partial));
       }
       if (build.status !== "SUCCESS") {
         let message = `Build ${build.status.toLowerCase()}`;
