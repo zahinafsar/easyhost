@@ -5,6 +5,7 @@ import { minio, DEPLOY_BUCKET } from "./minio.js";
 import { buildContext, containerName, runContainer, APP_PORT } from "./docker.js";
 import { imageTag, pullImage, removeAppImage } from "./registry.js";
 import { removeSource, sourceObjectName, submitBuild, watchBuild } from "./cloud-build.js";
+import { userPlan } from "./billing.js";
 
 const readObject = async (key: string) => {
   const stream = await minio.getObject(DEPLOY_BUCKET, key);
@@ -100,7 +101,8 @@ export const runDeployment = async (deploymentId: string) => {
       logger.log(`Building with the app Dockerfile in /${rootDir}`);
       logger.log("Sending source to the build server");
       const context = await buildContext(artifact, appEnv, app.dockerfile);
-      buildId = await submitBuild(deploymentId, context, { tag, rootDir, slug: app.slug });
+      const plan = await userPlan(app.userId);
+      buildId = await submitBuild(deploymentId, context, { tag, rootDir, slug: app.slug, speedup: plan.buildSpeedup });
       await prisma.deployment.update({ where: { id: deploymentId }, data: { cloudBuildId: buildId } });
       logger.log(`Building ${tag}`);
     } else {

@@ -57,6 +57,7 @@ export type BuildRequest = {
   tag: string;
   rootDir: string;
   slug: string;
+  speedup: number;
 };
 
 const cacheObjectName = (slug: string) => `cache/${slug}.tar`;
@@ -103,6 +104,13 @@ const saveScript = (slug: string) => {
   ].join("\n");
 };
 
+const buildOptions = (speedup: number) => {
+  if (speedup === 1) {
+    return { logging: "GCS_ONLY" };
+  }
+  return { logging: "GCS_ONLY", machineType: "E2_HIGHCPU_8" };
+};
+
 export const sourceObjectName = (deploymentId: string) => `sources/${deploymentId}.tgz`;
 
 export const submitBuild = async (deploymentId: string, context: Buffer, build: BuildRequest) => {
@@ -121,7 +129,7 @@ export const submitBuild = async (deploymentId: string, context: Buffer, build: 
       ],
       serviceAccount: `projects/${env.gcp.projectId}/serviceAccounts/${env.gcp.serviceAccount.clientEmail}`,
       logsBucket: `gs://${env.gcp.bucket}`,
-      options: { logging: "GCS_ONLY" },
+      options: buildOptions(build.speedup),
       timeout: BUILD_TIMEOUT,
       tags: ["easyhost", `deployment-${deploymentId.toLowerCase()}`],
     }),

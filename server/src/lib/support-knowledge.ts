@@ -17,6 +17,9 @@ const planLine = (plan: Plan) => {
   if (plan.buildMinutesPerMonth !== null) {
     builds = `${plan.buildMinutesPerMonth} build minutes per calendar month (UTC, resets on the 1st, counted from build start to finish)`;
   }
+  if (plan.buildSpeedup > 1) {
+    builds += `, ${plan.buildSpeedup}x faster builds`;
+  }
   let sleep = "apps never sleep";
   if (plan.sleepAfterMinutes !== null) {
     sleep = `apps sleep after ${plan.sleepAfterMinutes} minutes without traffic and wake on the next request`;
@@ -45,7 +48,7 @@ Everything lives in a project: apps, databases, buckets and members. The project
 - App page tabs: Deployments, Logs, Environment, Build (Dockerfile and root directory), Domains, Settings (rename, GitHub, transfer, delete).
 - Source comes from the rever CLI (\`rever deploy\` in the project folder) or from GitHub (Settings tab, GitHub card, Connect GitHub; every push to the chosen branch deploys).
 - Redeploy rebuilds the last source; needed after changing env vars or the Dockerfile.
-- Builds run in the cloud, stop after 20 minutes, images must stay under ${size(LIMITS.maxImageBytes)}. Containers get ${size(LIMITS.appMemoryBytes)} memory and half a CPU.
+- Builds run in the cloud, stop after 30 minutes, images must stay under ${size(LIMITS.maxImageBytes)}. Containers get ${size(LIMITS.appMemoryBytes)} memory and half a CPU.
 - Build time secrets: env vars are runtime env. In the Dockerfile use \`RUN --mount=type=secret,id=appenv,target=/run/secrets/appenv sh -c 'set -a; . /run/secrets/appenv; set +a; <build command>'\`. Never put secrets in ARG or ENV. \`# syntax=\` lines are rejected.
 - Common failures: app not listening on 0.0.0.0:3000, missing env var at build time, npm lockfile out of sync (delete node_modules and package-lock.json, npm install, deploy again), monorepo needs the root directory set in the Build tab, monthly build time used up (wait for the 1st of the month UTC or upgrade).
 - Custom domains: Domains tab, add the hostname, create the DNS record shown, then verify.

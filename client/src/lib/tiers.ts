@@ -14,6 +14,7 @@ export type PlanLimits = {
   dbBytes: number;
   storageBytes: number;
   buildMinutesPerMonth: number | null;
+  buildSpeedup: number;
   sleepAfterMinutes: number | null;
   support: boolean;
 };
@@ -63,6 +64,9 @@ export const planFeatures = (plan: PlanLimits) => {
     buildsFeature(plan),
     sleepFeature(plan),
   ];
+  if (plan.buildSpeedup > 1) {
+    features.splice(4, 0, `${plan.buildSpeedup}x faster builds`);
+  }
   if (plan.support) {
     features.push("24/7 technical support");
   }

@@ -12,6 +12,7 @@ export type Plan = {
   dbBytes: number;
   storageBytes: number;
   buildMinutesPerMonth: number | null;
+  buildSpeedup: number;
   sleepAfterMinutes: number | null;
   support: boolean;
 };
@@ -25,7 +26,8 @@ export const FREE: Plan = {
   buckets: 5,
   dbBytes: 128 * MB,
   storageBytes: 256 * MB,
-  buildMinutesPerMonth: 500,
+  buildMinutesPerMonth: 300,
+  buildSpeedup: 1,
   sleepAfterMinutes: 60,
   support: false,
 };
@@ -39,7 +41,8 @@ export const PRO: Plan = {
   buckets: 10,
   dbBytes: 256 * MB,
   storageBytes: 512 * MB,
-  buildMinutesPerMonth: 1000,
+  buildMinutesPerMonth: 500,
+  buildSpeedup: 1,
   sleepAfterMinutes: null,
   support: true,
 };
@@ -53,7 +56,8 @@ export const ENTERPRISE: Plan = {
   buckets: 50,
   dbBytes: 256 * MB,
   storageBytes: 512 * MB,
-  buildMinutesPerMonth: null,
+  buildMinutesPerMonth: 800,
+  buildSpeedup: 4,
   sleepAfterMinutes: null,
   support: true,
 };

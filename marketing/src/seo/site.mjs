@@ -251,6 +251,7 @@ export const readLimits = () => {
       storage: size(source, "storageBytes", name),
       buildMinutes,
       buildsLabel,
+      buildSpeedup: pick(source, /buildSpeedup:\s*(\d+)/, `${name}.buildSpeedup`),
       support: /support:\s*true/.test(source),
       source,
     };
@@ -308,6 +309,9 @@ export const planFeatures = (plan, limits) => {
     plan.buildsLabel,
     sleep,
   ];
+  if (plan.buildSpeedup > 1) {
+    features.splice(4, 0, `${plan.buildSpeedup}x faster builds`);
+  }
   if (plan.support) {
     features.push("24/7 technical support");
   }

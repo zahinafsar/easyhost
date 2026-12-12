@@ -569,7 +569,8 @@ const pricingPage = (limits) => {
 | Apps | ${limits.free.apps} | ${limits.pro.apps} | ${limits.enterprise.apps} |
 | Postgres databases | ${limits.free.databases}, ${limits.free.db} each | ${limits.pro.databases}, ${limits.pro.db} each | ${limits.enterprise.databases}, ${limits.enterprise.db} each |
 | Storage buckets | ${limits.free.buckets}, ${limits.free.storage} each | ${limits.pro.buckets}, ${limits.pro.storage} each | ${limits.enterprise.buckets}, ${limits.enterprise.storage} each |
-| Build minutes per month | ${limits.free.buildMinutes} | ${limits.pro.buildMinutes} | Unlimited |
+| Build minutes per month | ${limits.free.buildMinutes} | ${limits.pro.buildMinutes} | ${limits.enterprise.buildMinutes} |
+| Build speed | Standard | Standard | ${limits.enterprise.buildSpeedup}x faster |
 | Idle apps | Sleep after ${limits.sleepLabel} without traffic, wake on the next request | Always on | Always on |
 | 24/7 technical support | No | Yes | Yes |
 | AI tokens | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go | First AI app and build free, then pay as you go |
@@ -582,7 +583,7 @@ App, database and bucket limits count across every project you own. Upgrade from
 | --- | --- |
 | AI Builder prompts | ${limits.aiPromptsPerDay} per day, per project |
 | Concurrent builds | 1 per app |
-| Build minutes per month | ${limits.free.buildMinutes} on ${limits.free.name}, ${limits.pro.buildMinutes} on ${limits.pro.name}, unlimited on ${limits.enterprise.name}, per account owner, reset on the 1st (UTC) |
+| Build minutes per month | ${limits.free.buildMinutes} on ${limits.free.name}, ${limits.pro.buildMinutes} on ${limits.pro.name}, ${limits.enterprise.buildMinutes} on ${limits.enterprise.name}, per account owner, reset on the 1st (UTC) |
 | App container | ${limits.appMemoryMb} MB RAM, ${limits.appCpus} CPU |
 | Image size | ${limits.maxImageGb} GB |
 
